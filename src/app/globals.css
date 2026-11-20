@@ -1620,3 +1620,126 @@ details.le-section > summary {
     transition: none;
   }
 }
+
+/* ---------- SEO assistant: flat, numbered FAQ list ---------- */
+.seo-faq {
+  border-top: 1px solid var(--color-line);
+}
+.seo-faq-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--color-line);
+}
+.seo-faq-num {
+  display: flex;
+  height: 24px;
+  width: 24px;
+  flex-shrink: 0;
+  margin-top: 6px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--color-sage-soft);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-sage-ink);
+}
+.seo-faq-q,
+.seo-faq-a {
+  display: block;
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  padding: 5px 8px;
+  color: var(--color-text);
+  transition: background-color 0.15s, border-color 0.15s;
+}
+.seo-faq-q {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.seo-faq-a {
+  margin-top: 2px;
+  resize: none;
+  field-sizing: content;
+  min-height: 2.2em;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--color-muted);
+}
+.seo-faq-q::placeholder,
+.seo-faq-a::placeholder {
+  color: #9aa3a1;
+  font-weight: 400;
+}
+.seo-faq-q:hover,
+.seo-faq-a:hover {
+  background: var(--color-paper);
+}
+.seo-faq-q:focus,
+.seo-faq-a:focus {
+  outline: none;
+  background: var(--color-white);
+  border-color: var(--color-line);
+  box-shadow: 0 0 0 3px rgb(20 35 38 / 0.06);
+}
+.seo-faq-a:focus {
+  color: var(--color-text);
+}
+.seo-faq-remove {
+  display: flex;
+  height: 30px;
+  width: 30px;
+  flex-shrink: 0;
+  margin-top: 3px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--color-muted);
+  opacity: 0;
+  transition: opacity 0.15s, background-color 0.15s, color 0.15s;
+}
+.seo-faq-item:hover .seo-faq-remove,
+.seo-faq-item:focus-within .seo-faq-remove,
+.seo-faq-remove:focus-visible {
+  opacity: 1;
+}
+.seo-faq-remove:hover {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+.seo-faq-remove:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+@media (hover: none) {
+  .seo-faq-remove {
+    opacity: 1;
+  }
+}
+.seo-faq-add {
+  margin-top: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 8px;
+  padding: 6px 10px 6px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-sage-ink);
+}
+.seo-faq-add:hover {
+  background: var(--color-sage-soft);
+}
+@media (prefers-reduced-motion: reduce) {
+  .seo-faq-q,
+  .seo-faq-a,
+  .seo-faq-remove {
+    transition: none;
+  }
+}

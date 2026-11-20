@@ -41,7 +41,7 @@ export function SeoAssistant({ ed }) {
   };
 
   return (
-    <section className="mt-6 rounded-lg border border-line p-4" aria-labelledby="seo-assistant">
+    <section className="mt-6 border-t border-line pt-5" aria-labelledby="seo-assistant">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-xl">
           <h3 id="seo-assistant" className="text-[15px] font-semibold text-ink">
@@ -96,41 +96,53 @@ export function SeoAssistant({ ed }) {
             />
           </label>
           <fieldset>
-            <legend className="label">Questions buyers ask ({(seo.faq || []).length} / {LIMITS.faq[1]})</legend>
-            <div className="mt-2 space-y-3">
+            <legend className="flex w-full items-baseline justify-between gap-3">
+              <span className="text-xs font-semibold text-ink">Questions buyers ask</span>
+              <span className="text-xs text-muted">
+                {(seo.faq || []).length} of {LIMITS.faq[1]}
+              </span>
+            </legend>
+            <p className="mt-1 text-xs text-muted">Shown as an FAQ on the listing page. Click any text to edit it.</p>
+            <ol className="seo-faq mt-3">
               {(seo.faq || []).map((f, i) => (
-                <div key={i} className="rounded-md border border-line p-3">
-                  <div className="flex items-start gap-2">
+                <li key={i} className="seo-faq-item group">
+                  <span className="seo-faq-num" aria-hidden="true">
+                    {i + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
                     <input
-                      className="input flex-1"
+                      className="seo-faq-q"
                       aria-label={`Question ${i + 1}`}
+                      placeholder="Write a question buyers ask…"
                       value={f.question}
                       maxLength={LIMITS.question[1]}
                       onChange={(e) => setFaq(i, { question: e.target.value })}
                     />
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      aria-label={`Remove question ${i + 1}`}
-                      onClick={() => setSeo({ faq: seo.faq.filter((_, j) => j !== i) })}
-                    >
-                      <Icon name="x" />
-                    </button>
+                    <textarea
+                      className="seo-faq-a"
+                      rows={1}
+                      aria-label={`Answer ${i + 1}`}
+                      placeholder="Answer it using only this listing's details…"
+                      value={f.answer}
+                      maxLength={LIMITS.answer[1]}
+                      onChange={(e) => setFaq(i, { answer: e.target.value })}
+                    />
                   </div>
-                  <textarea
-                    className="textarea mt-2"
-                    rows={2}
-                    aria-label={`Answer ${i + 1}`}
-                    value={f.answer}
-                    maxLength={LIMITS.answer[1]}
-                    onChange={(e) => setFaq(i, { answer: e.target.value })}
-                  />
-                </div>
+                  <button
+                    type="button"
+                    className="seo-faq-remove"
+                    aria-label={`Remove question ${i + 1}`}
+                    title="Remove question"
+                    onClick={() => setSeo({ faq: seo.faq.filter((_, j) => j !== i) })}
+                  >
+                    <Icon name="trash3" />
+                  </button>
+                </li>
               ))}
-            </div>
+            </ol>
             {(seo.faq || []).length < LIMITS.faq[1] && (
-              <button type="button" className="btn btn-ghost btn-sm mt-2" onClick={() => setSeo({ faq: [...(seo.faq || []), { question: '', answer: '' }] })}>
-                <Icon name="plus" />
+              <button type="button" className="seo-faq-add" onClick={() => setSeo({ faq: [...(seo.faq || []), { question: '', answer: '' }] })}>
+                <Icon name="plus-lg" />
                 Add a question
               </button>
             )}
