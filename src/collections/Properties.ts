@@ -1,7 +1,8 @@
 import type { CollectionConfig } from 'payload';
 import { invalidateCmsCache } from '@/lib/payloadCacheHooks';
 import { indexNowProperty, indexNowPropertyDelete } from '@/lib/server/indexNow';
-import { notifyDeveloperSubscribers } from '@/lib/server/propertyNotifications';
+import { notifyAgencyBrokers, notifyDeveloperSubscribers } from '@/lib/server/propertyNotifications';
+import { finishListingAutofill, hasPublished } from '@/lib/listingPublication';
 import { MAX_PROPERTY_BROKERS } from '@/lib/propertyBrokers';
 
 export const Properties: CollectionConfig = {
@@ -15,7 +16,15 @@ export const Properties: CollectionConfig = {
     read: () => true,
   },
   hooks: {
-    afterChange: [invalidateCmsCache, notifyDeveloperSubscribers, indexNowProperty],
+    beforeChange: [({ data, originalDoc }) => {
+      const snapshot = data.appData ?? originalDoc?.appData;
+      if (snapshot && (data.status === 'published' || originalDoc?.status === 'published' || hasPublished(snapshot) || originalDoc?.appData?.slugLocked)) {
+        data.appData = { ...snapshot };
+        finishListingAutofill(data.appData);
+      }
+      return data;
+    }],
+    afterChange: [invalidateCmsCache, notifyAgencyBrokers, notifyDeveloperSubscribers, indexNowProperty],
     afterDelete: [invalidateCmsCache, indexNowPropertyDelete],
   },
   fields: [

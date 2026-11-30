@@ -2,6 +2,25 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MAX_PROPERTY_BROKERS, brokerIdsOf } from '../src/lib/propertyBrokers';
 import { propertyData, listingFromProperty } from '../src/lib/server/member-properties';
+import { notifyAgencyBrokers } from '../src/lib/server/propertyNotifications';
+import { notificationHref } from '../src/lib/notificationLinks';
+
+test('open listing publication notifies once and an assignment triggers its own notification', async () => {
+  let writes = 0;
+  const req = { payload: { db: { drizzle: { execute: async () => { writes++; } } } } };
+  const draft = { id: 9, ownerType: 'agency', ownerAgency: 7, status: 'draft', appData: { brokerAccess: 'agency' }, brokers: [] };
+  const published = { ...draft, status: 'published' };
+  const notify = (doc: any, previousDoc?: any) => notifyAgencyBrokers({ doc, previousDoc, req } as any);
+  await notify(draft);
+  assert.equal(writes, 0);
+  await notify(published, draft);
+  assert.equal(writes, 1);
+  await notify({ ...published, title: 'Edited title' }, published);
+  assert.equal(writes, 1);
+  await notify({ ...published, brokers: [5] }, published);
+  assert.equal(writes, 2);
+  assert.equal(notificationHref({ eventKey: 'agency-property:9:stamp:5' }), '/my-agencies');
+});
 
 test('a property has up to five brokers, de-duplicated, as string IDs', () => {
   assert.equal(MAX_PROPERTY_BROKERS, 5);

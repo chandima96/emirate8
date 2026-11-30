@@ -22,11 +22,14 @@ function services(payload, config = {}) {
       if (id === '@/lib/agencyBrokerReview') return load('../agencyBrokerReview');
       if (id === '@/config/plans') return load('../../config/plans');
       if (id === '@/lib/payloadCacheHooks') return { invalidateCmsCache: async () => {} };
+      if (id === 'next/server') return { NextResponse: Response };
+      if (id === '@payloadcms/db-postgres') return { sql: (parts) => parts.join('?') };
+      if (id === '@/lib/propertyBrokers') return load('../propertyBrokers');
       if (id === 'server-only') return {};
       if (id === 'payload') return { getPayload: async () => payload };
       if (id === 'payload/shared') return payloadCookies;
       if (id === '@payload-config') return { __esModule: true, default: Promise.resolve(config) };
-      if (id.startsWith('./')) return load(id.slice(2));
+      if (id.startsWith('.')) return load(path.join(path.dirname(name), id));
       throw new Error('Unexpected service dependency: ' + id);
     };
     vm.runInNewContext(outputText, { exports, require, console }, { filename });
@@ -47,6 +50,44 @@ test('workspace and session member context rejects suspended members and other c
     assert.equal(await load('memberContext').getMemberContext(headers), null);
     assert.equal((await load('session').getSession(headers)).data.user, null);
   }
+});
+
+test('open agency properties check membership, publication and capacity against the locked roster', async () => {
+  let locked = false;
+  let writes = 0;
+  const property = { ownerAgency: 7, ownerType: 'agency', status: 'published', appData: { brokerAccess: 'agency' }, brokers: [1, 2, 3, 4] };
+  const payload = {
+    db: {
+      beginTransaction: async () => 'tx',
+      sessions: { tx: { db: { execute: async () => { locked = true; } } } },
+      commitTransaction: async () => { locked = false; },
+      pool: { query: async () => ({ rowCount: 0 }) },
+    },
+    find: async ({ where }) => {
+      const ownerMemberId = where['appData.ownerMemberId'].equals;
+      return { docs: [{ id: ownerMemberId, appData: { ownerMemberId } }] };
+    },
+    findByID: async () => { assert.ok(locked); return property; },
+    update: async ({ data, req }) => {
+      assert.ok(locked);
+      assert.equal(req.transactionID, 'tx');
+      Object.assign(property, data);
+      writes++;
+    },
+  };
+  const { joinAgencyProperty } = services(payload)('roleWorkspace/joinAgencyProperty');
+  const join = async (id, agencyId) => (await joinAgencyProperty({ payload, member: { id, accountType: 'broker', profile: { agencyId } } }, 77)).status;
+  assert.equal(await join(5, 99), 403);
+  assert.equal(await join(5, 7), 200);
+  assert.equal(await join(5, 7), 200);
+  assert.equal(await join(6, 7), 409);
+  assert.equal(writes, 1);
+  property.brokers = [];
+  property.appData.brokerAccess = 'all';
+  assert.equal(await join(6, 99), 200);
+  property.status = 'draft';
+  assert.equal(await join(7, 99), 403);
+  assert.equal(writes, 2);
 });
 
 test('anonymous callers cannot change accounts, delete accounts, or update enquiries', async () => {

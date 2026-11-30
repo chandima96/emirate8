@@ -31,7 +31,7 @@ export function SeoAssistant({ ed }) {
       seo &&
       !(await ed.confirm({
         title: 'Write the SEO content again?',
-        body: 'The SEO title, meta description and FAQ below will be replaced. A new listing title and description are offered for review in their fields; your text stays until you choose to use them.',
+        body: 'The SEO title, meta description and FAQ below will be replaced.' + (ed.suggestSeoFields ? ' You can review the suggested listing title and description in their fields.' : ''),
         ok: 'Generate SEO',
         cancel: 'Keep it',
       }))
@@ -49,8 +49,7 @@ export function SeoAssistant({ ed }) {
           </h3>
           <p className="mt-1 text-xs text-muted">
             An SEO title, meta description and FAQ for search engines and AI assistants, written only from this
-            listing’s details. It also suggests a clearer listing title and description for you to review. It runs
-            after autofill and uses AI credits.
+            listing’s details. Generating SEO uses AI credits.
           </p>
         </div>
         <button type="button" className="btn btn-outline btn-sm" disabled={run.busy} onClick={generate}>
