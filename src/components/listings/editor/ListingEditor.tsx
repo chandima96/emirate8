@@ -34,6 +34,7 @@ import { DesignerStep } from './DesignerStep';
 import { hydrateEditor, projectListing, validateEditorStep, editorReadiness } from './designer-model';
 import { publicListing } from '@/lib/publicListing';
 import { PreviewModal } from './PreviewModal';
+import { finishListingAutofill, hasPublished } from '@/lib/listingPublication';
 import { LISTING_AI_PRIVATE_FIELDS } from '@/lib/listingAutofill';
 import { readAiResponse } from '@/components/ai/AiCredits';
 import { BrokerPicker } from './BrokerPicker';
@@ -72,6 +73,7 @@ function initialState(id, q) {
   const owner = currentUser();
   const base = hydrateEditor(prepare(existing ? clone(existing) : blankListing()));
   const L = projectListing(existing ? base : withPresets(base, owner));
+  if (hasPublished(L)) finishListingAutofill(L);
   if (owner?.type === 'developer' || owner?.type === 'owner') {
     L.ownerType = 'developer';
     L.ownerDeveloper = owner.id;
@@ -168,7 +170,7 @@ export function ListingEditor({ id = undefined }) {
   const isAgency = actsForAgency(user);
   const totalSteps = STEPS + (isAgency ? 1 : 0);
   const reviewStep = totalSteps;
-  const stepNames = isAgency ? [...NAMES.slice(0, 7), 'Team brokers', NAMES[7]] : NAMES;
+  const stepNames = isAgency ? [...NAMES.slice(0, 7), 'Broker access', NAMES[7]] : NAMES;
   const schemaStep = (uiStep: number) => (isAgency && uiStep === reviewStep ? STEPS : uiStep);
   const stepErrors = (uiStep: number) => isAgency && uiStep === 8 ? [] : validateEditorStep(schemaStep(uiStep), L, user);
   const verified = user.credentialStatus === 'verified';
@@ -177,6 +179,14 @@ export function ListingEditor({ id = undefined }) {
   // Photos AI listing found (attached image files, photos on linked pages). They stay here, outside the
   // draft, until the user picks which to add in Photos & media.
   const [aiPhotos, setAiPhotos] = useState<AiPhoto[]>([]);
+  function clearAiPhotos() {
+    setAiPhotos((photos) => {
+      for (const photo of photos) {
+        if (photo.kind === 'file') URL.revokeObjectURL(photo.preview);
+      }
+      return [];
+    });
+  }
   useEffect(() => {
     if (!isDeveloper) return;
     fetch('/api/role-workspace?editorContext=1', { credentials: 'same-origin', cache: 'no-store' })
@@ -228,7 +238,10 @@ export function ListingEditor({ id = undefined }) {
   /* ---------- AI review state ---------- */
   // Kept in the draft (editor.ai) so AI-filled badges and pending suggestions survive a refresh.
   type AiChange = { before: any; applied: any };
-  const aiState = L.editor?.ai || {};
+  const publishedOnce = hasPublished(saved) || hasPublished(L);
+  // Published listings start with an empty review. Fresh suggestions live in this editing session.
+  const [sessionReview, setSessionReview] = useState<Record<string, any>>({});
+  const aiState = publishedOnce ? sessionReview : L.editor?.ai || {};
   const aiChanges: Record<string, AiChange> = aiState.changes || {};
   const aiAmenChanges: Record<string, AiChange> = aiState.amen || {};
   const aiPlanChange: AiChange | null = aiState.plan || null;
@@ -236,12 +249,14 @@ export function ListingEditor({ id = undefined }) {
   // Which wizard step each AI-fillable answer lives on.
   const stepFor: Record<string, number> = { purpose: 1, category: 1, ptype: 1, devStatus: 1, stage: 1, txn: 1, emirate: 2, communityId: 2, subcommunity: 2, mapLocation: 2, buildingName: 2, developer: 2, street: 2, bedrooms: 3, bathrooms: 3, parking: 3, unitArea: 3, builtUpArea: 3, plotArea: 3, floorBand: 3, amenities: 3, furnishing: 3, condition: 3, occupancy: 3, completionYear: 3, handoverQ: 3, handoverY: 3, tenure: 3, askingPrice: 4, possession: 4, unitPrice: 4, annualRent: 4, serviceCharge: 4, serviceBasis: 4, title: 5, description: 5, locHighlights: 5 };
   const stepOf = (key: string) => stepFor[key] || (S.STEP_OF[key.replace(/(Max|Multi)$/, '')] ?? 0) + 1;
-  const patchAi = (field: 'changes' | 'amen' | 'plan' | 'suggestions', next: any) =>
-    update((prev) => {
-      const current = prev.editor?.ai || {};
+  const patchAi = (field: 'changes' | 'amen' | 'plan' | 'suggestions', next: any) => {
+    const patch = (current) => {
       const value = typeof next === 'function' ? next(current[field] || (field === 'plan' ? null : {})) : next;
-      return setIn(prev, 'editor.ai', { ...current, [field]: value });
-    });
+      return { ...current, [field]: value };
+    };
+    if (publishedOnce) setSessionReview(patch);
+    else update((prev) => setIn(prev, 'editor.ai', patch(prev.editor?.ai || {})));
+  };
   const setAiChanges = (next: Record<string, AiChange>) => patchAi('changes', next);
   const setAiAmenChanges = (next: Record<string, AiChange>) => patchAi('amen', next);
   const setAiPlanChange = (next: AiChange | null) => patchAi('plan', next);
@@ -272,6 +287,12 @@ export function ListingEditor({ id = undefined }) {
       });
       const out = await readAiResponse(response);
       if (!response.ok) throw new Error(out.error || 'SEO could not be written.');
+      if (hasPublished(savedRef.current) || hasPublished(Lref.current)) {
+        setField('seo', out.seo);
+        setSeoIssues(Array.isArray(out.issues) ? out.issues : []);
+        toast('SEO title, meta description and FAQ are ready in Marketing.');
+        return;
+      }
       const current = Lref.current.editor.d;
       const fills: Record<string, string> = {};
       const pending: Record<string, AiSuggestion> = {};
@@ -336,7 +357,7 @@ export function ListingEditor({ id = undefined }) {
     'Permit, contact & visibility',
     'Review checklist & go live',
   ];
-  const stepHints = isAgency ? [...baseHints.slice(0, 7), 'Assign a broker', baseHints[7]] : baseHints;
+  const stepHints = isAgency ? [...baseHints.slice(0, 7), 'Choose broker access', baseHints[7]] : baseHints;
   const [collapsed, setCollapsed] = useState(false);
 
   /* ---------- validation ---------- */
@@ -454,6 +475,7 @@ export function ListingEditor({ id = undefined }) {
       const next = { ...(getListing(result.id) || result) };
       DERIVED.forEach((k) => delete next[k]);
       const wasNew = !savedRef.current || savedRef.current.id !== next.id;
+      if (!hasPublished(savedRef.current) && hasPublished(next)) clearAiPhotos();
       savedRef.current = next;
       setSaved(clone(next));
       if (editRevision.current === revision) {
@@ -464,6 +486,7 @@ export function ListingEditor({ id = undefined }) {
         setNote({ text: 'Saved just now' });
       } else {
         Lref.current = { ...Lref.current, slug: next.slug };
+        if (hasPublished(next)) finishListingAutofill(Lref.current);
         setL(Lref.current);
         setNote({ text: 'Unsaved changes' });
       }
@@ -644,6 +667,7 @@ export function ListingEditor({ id = undefined }) {
     developerBrokers,
     isAgency,
     agencyBrokers,
+    suggestSeoFields: !publishedOnce,
     aiPhotos,
     setAiPhotos,
   };
@@ -665,14 +689,20 @@ export function ListingEditor({ id = undefined }) {
     return found.length;
   };
   const applyAiSuggestions = (suggestions: Record<string, any>, selected: string[], candidates?: Record<string, { value: any; sources: string[] }[]>, photos?: AiFoundPhotos) => {
+    if (!publishedOnce && hasPublished(savedRef.current)) return { filled: 0, missing: 0, review: 0, kept: 0 };
+    if (publishedOnce) {
+      setSessionReview({});
+      clearAiPhotos();
+    }
     const photoCount = offerAiPhotos(photos);
     const next = clone(Lref.current);
     const data = { ...next.editor.d };
-    const changes = { ...aiChanges };
+    const changes = publishedOnce ? {} : { ...aiChanges };
     const amenities = { ...(next.editor.amen || {}) };
-    const amenChanges = { ...aiAmenChanges };
+    const amenChanges = publishedOnce ? {} : { ...aiAmenChanges };
     const pending: Record<string, AiSuggestion> = {};
-    let planChange = aiPlanChange;
+    const previousPlanChange = publishedOnce ? null : aiPlanChange;
+    let planChange = previousPlanChange;
     let milestones = next.editor.milestones;
     let filled = 0, kept = 0;
     // An amount and its AED / % basis belong together: if either one would need review, both do.
@@ -767,19 +797,19 @@ export function ListingEditor({ id = undefined }) {
     // user wrote themselves is never changed; only an empty one or the one AI filled in this run.
     if (selected.includes('booking') && !isBlank(suggestions.booking)) {
       const rows = milestones || [];
-      const planIsAi = !rows.length || planChange !== aiPlanChange;
+      const planIsAi = !rows.length || planChange !== previousPlanChange;
       if (!rows.some((r) => r.trigger === 'booking') && planIsAi) {
         milestones = [
           { id: uid('ms'), name: 'Booking', mode: suggestions.bookingBasis === 'aed' ? 'aed' : 'pct', value: String(suggestions.booking), trigger: 'booking', when: '' },
           ...rows,
         ];
-        planChange = { before: planChange !== aiPlanChange ? planChange.before : next.editor.milestones, applied: milestones };
+        planChange = { before: planChange !== previousPlanChange ? planChange.before : next.editor.milestones, applied: milestones };
         filled++;
       } else kept++;
     }
     ed.set('editor.d', data);
     ed.set('editor.amen', amenities);
-    if (planChange !== aiPlanChange) {
+    if (planChange !== previousPlanChange) {
       ed.set('editor.milestones', milestones);
       setAiPlanChange(planChange);
     }
@@ -832,7 +862,7 @@ export function ListingEditor({ id = undefined }) {
     setAiAmenChanges({});
     setAiChanges({});
     setAiSuggestions({});
-    setAiPhotos((current) => { current.forEach((p) => p.kind === 'file' && URL.revokeObjectURL(p.preview)); return []; });
+    clearAiPhotos();
     toast('AI changes undone. Your later edits have been kept.');
   };
   const aiStates: Record<string, AiFieldState> = {};
@@ -921,11 +951,18 @@ export function ListingEditor({ id = undefined }) {
     const uiStep = i + 1;
     if (isAgency && uiStep === 8) return (
       <div key={uiStep}>
-        <h2 className="h3" tabIndex={-1}>Assign team brokers</h2>
-        <p className="mt-1 text-[13px] text-muted">Choose up to 5 brokers from your agency who handle this listing. Existing broker listings stay under their original owner.</p>
+        <h2 className="h3" tabIndex={-1}>Broker access</h2>
+        <p className="mt-1 text-[13px] text-muted">Up to five brokers can represent this listing. Open listings let eligible brokers add themselves after publication.</p>
         <div className="mt-6 max-w-xl">
           {!canAssignTeamMember && <p className="mb-4 rounded-md border border-sage/30 bg-sage-soft/40 p-3 text-sm text-sage-ink">This listing already belongs to your broker account. Its ownership and brokers will stay unchanged.</p>}
-          <BrokerPicker
+          {canAssignTeamMember && <label className="mb-4 block text-sm font-medium">Broker access
+            <select className="input mt-2" value={L.brokerAccess || 'assigned'} onChange={(event) => setField('brokerAccess', event.target.value)}>
+              <option value="assigned">Assign team brokers</option>
+              <option value="agency">Open for agency brokers</option>
+              <option value="all">Open for all brokers</option>
+            </select>
+          </label>}
+          {(!L.brokerAccess || L.brokerAccess === 'assigned') && <BrokerPicker
             id="agency-listing-brokers"
             label="Brokers for this listing (optional)"
             options={agencyBrokers}
@@ -933,7 +970,7 @@ export function ListingEditor({ id = undefined }) {
             disabled={!canAssignTeamMember}
             onChange={(ids) => setField('brokers', ids)}
             emptyText="No broker team members yet. Invite a broker by email to add them to listings."
-          />
+          />}
           <Link href="/agency-team" className="btn btn-outline btn-sm mt-4"><Icon name="people" />Invite or manage team members</Link>
         </div>
       </div>
@@ -980,6 +1017,7 @@ export function ListingEditor({ id = undefined }) {
       <div className="mt-6 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_clamp(320px,32%,400px)]">
         <aside aria-label="AI autofill" className="min-w-0 space-y-4 lg:sticky lg:top-24 lg:col-start-2 lg:row-start-1">
           <AiAutofill
+            key={publishedOnce ? 'published' : 'draft'}
             id="listing-ai"
             context="listing"
             current={L.editor.d}

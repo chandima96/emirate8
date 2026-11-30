@@ -1,5 +1,7 @@
+import { finishListingAutofill, hasPublished } from '../listingPublication';
 import { slugify } from '../utils';
 import { brokerIdsOf } from '../propertyBrokers';
+import { withLockedProperty } from './lockedProperty';
 import type { Payload } from 'payload';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -80,6 +82,7 @@ export function listingFromProperty(doc: any) {
   // The canonical broker list (properties_rels) wins over the workspace copy; the retired single field is dropped.
   listing.brokers = doc.brokers !== undefined ? brokerIdsOf({ brokers: doc.brokers }) : brokerIdsOf(listing);
   delete listing.primaryBroker;
+  if (hasPublished(listing)) finishListingAutofill(listing);
   // Merge the canonical permit group with appData so older records that do
   // not yet have the document relationship still retain their uploaded file.
   if (doc.permit || doc.appData?.permit) {
@@ -354,31 +357,28 @@ export async function syncMemberProperties(payload: Payload, memberId: number, s
       savedListings.push({ id: listingId, slug });
       continue;
     }
-    try {
-      if (match) {
-        await payload.update({ collection: 'properties', id: match.id, data: data as any, overrideAccess: true });
-      } else {
-        await payload.create({ collection: 'properties', data: data as any, overrideAccess: true });
-      }
-    } catch (error) {
-      // Keep saving the listing when a deployment has not yet applied the
-      // permit-document relationship migration. The uploaded Media ID remains
-      // in appData, while number and expiry still save to the permit group.
-      if (!data.permit?.document) throw error;
-      const fallbackData = {
-        ...data,
-        permit: { number: data.permit.number, expiry: data.permit.expiry },
-      };
-      if (match) {
-        await payload.update({
-          collection: 'properties',
-          id: match.id,
-          data: fallbackData as any,
-          overrideAccess: true,
+    const persist = async (next: typeof data) => {
+      if (!match) {
+        await payload.create({ collection: 'properties', data: next as any, overrideAccess: true });
+      } else if (match.ownerAgency && next.ownerType === 'agency') {
+        await withLockedProperty(payload, match.id, async (current, req) => {
+          if (!current) throw new Error('The agency property no longer exists.');
+          if (['all', 'agency'].includes(next.appData.brokerAccess)) {
+            next.brokers = brokerIdsOf(current).map(Number);
+            next.appData.brokers = next.brokers.map(String);
+          }
+          await payload.update({ collection: 'properties', id: match.id, data: next as any, overrideAccess: true, req });
         });
       } else {
-        await payload.create({ collection: 'properties', data: fallbackData as any, overrideAccess: true });
+        await payload.update({ collection: 'properties', id: match.id, data: next as any, overrideAccess: true });
       }
+    };
+    try {
+      await persist(data);
+    } catch (error) {
+      // Older deployments keep the document in appData until the permit relationship migration runs.
+      if (!data.permit?.document) throw error;
+      await persist({ ...data, permit: { ...data.permit, document: undefined } });
     }
     savedListings.push({ id: listingId, slug });
   }

@@ -15,6 +15,7 @@ import {
  * view for reactive client rendering; it does not persist records locally.
  */
 import { read, write, writeImmediate, clearAll, hydrate, cache, setAuthenticated, flushWrites, getVersion } from './storage';
+import { finishListingAutofill, hasPublished } from './listingPublication';
 import { uid, slugify, clone } from './utils';
 import { PLANS, STATUS, LEGACY_STATUS, USD_PEG } from '@/config/reference';
 import { planIdForAudience, demoPlanPrice } from '@/config/plans';
@@ -916,7 +917,7 @@ export function saveListing(l) {
     while (taken[sl]) sl = base + '-' + i++;
     l.slug = sl;
   }
-  if (l.status === 'published') l.slugLocked = true;
+  if (hasPublished(l)) finishListingAutofill(l);
   if (!saveData(d)) return { error: 'storage' };
   normalize(l);
   return l;

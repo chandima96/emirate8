@@ -35,6 +35,9 @@ async function listingBrokersState(payload: any, memberId: number, value: any) {
   if (tooMany) return { error: `A property can have at most ${MAX_PROPERTY_BROKERS} brokers.` };
 
   const teamBroker = member.accountType === 'agency' && member.profile?.agency?.agencyRole === 'agency_broker';
+  if (member.accountType !== 'agency' || teamBroker) {
+    value = { ...value, listings: value.listings.map((listing: any) => listing && { ...listing, brokerAccess: 'assigned' }) };
+  }
   if (member.accountType === 'broker' || teamBroker) {
     const own = await payload.find({ collection: 'brokers', where: { 'appData.ownerMemberId': { equals: memberId } }, limit: 5, depth: 0, overrideAccess: true });
     const self = (own.docs as any[]).find((doc) => Number(doc.appData?.ownerMemberId) === memberId);
@@ -80,7 +83,9 @@ async function listingBrokersState(payload: any, memberId: number, value: any) {
    * The whole workspace is saved at once, so rejecting stale stored brokers would block every save.
    */
   const storedBrokers = (listing: any) => new Set(brokerIdsOf(existingByListingId.get(String(listing?.id || ''))));
-  const assignments = [...new Set(value.listings.filter(agencyControlled).flatMap((listing: any) => brokerIdsOf(listing)))];
+  const isOpen = (listing: any) => ['agency', 'all'].includes(listing?.brokerAccess);
+  const manualListings = value.listings.filter((listing: any) => agencyControlled(listing) && !isOpen(listing));
+  const assignments = [...new Set(manualListings.flatMap((listing: any) => brokerIdsOf(listing)))];
   const eligibleBrokerIds = new Set<string>();
   if (assignments.length) {
     const [team, brokers] = await Promise.all([
@@ -93,7 +98,7 @@ async function listingBrokersState(payload: any, memberId: number, value: any) {
     for (const broker of brokers.docs as any[]) {
       if (eligibleMemberIds.has(String(broker.appData?.ownerMemberId))) eligibleBrokerIds.add(String(broker.id));
     }
-    for (const listing of value.listings.filter(agencyControlled)) {
+    for (const listing of manualListings) {
       const stored = storedBrokers(listing);
       if (brokerIdsOf(listing).some((id) => !stored.has(id) && !eligibleBrokerIds.has(id))) {
         return { error: 'Choose brokers who belong to your agency team.' };
@@ -113,6 +118,7 @@ async function listingBrokersState(payload: any, memberId: number, value: any) {
           // can receive agency ownership or team brokers.
           return {
             ...listing,
+            brokerAccess: 'assigned',
             ownerType: existing.ownerType,
             ownerAgency: existing.ownerAgency,
             ownerDeveloper: existing.ownerDeveloper,
@@ -124,7 +130,8 @@ async function listingBrokersState(payload: any, memberId: number, value: any) {
         }
         return {
           ...listing,
-          brokers: brokerIdsOf(listing).filter((id) => eligibleBrokerIds.has(id)),
+          brokerAccess: isOpen(listing) ? listing.brokerAccess : 'assigned',
+          brokers: isOpen(listing) ? brokerIdsOf(existing) : brokerIdsOf(listing).filter((id) => eligibleBrokerIds.has(id)),
           ownerType: 'agency',
           ownerAgency: agencyId,
         };
