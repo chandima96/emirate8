@@ -20,10 +20,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     return NextResponse.json({ error: 'The team API is available to agency API keys only.' }, { status: 403, headers });
   }
   const { id } = await params;
-  const entry = findTeamMember(await feedTeam(auth.feed, agencyId), decodeURIComponent(id));
+  const entry = findTeamMember(await feedTeam(auth.payload, auth.feed, agencyId), decodeURIComponent(id));
   recordFeedUse(auth.payload, auth.feed);
   if (!entry) {
     return NextResponse.json({ error: 'No team member with this ID or slug, or their profile is private.' }, { status: 404, headers });
   }
-  return NextResponse.json({ data: { ...entry.member, properties: entry.properties } }, { headers });
+  return NextResponse.json({ data: { ...entry.member, properties: entry.properties } }, { headers: { ...headers, 'Cache-Control': 'private, no-store' } });
 }

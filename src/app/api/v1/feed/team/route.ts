@@ -26,11 +26,11 @@ export async function GET(request: NextRequest) {
   if (role && !['broker', 'manager', 'viewer'].includes(role)) {
     return NextResponse.json({ error: 'Invalid query.', details: ['role must be "broker", "manager" or "viewer".'] }, { status: 400, headers });
   }
-  const team = await feedTeam(auth.feed, agencyId);
+  const team = await feedTeam(auth.payload, auth.feed, agencyId);
   recordFeedUse(auth.payload, auth.feed);
 
   const members = team
     .filter(({ member }) => !role || member.role === role)
     .map(({ member, properties }) => ({ ...member, properties }));
-  return NextResponse.json({ data: members, meta: { total: members.length, generatedAt: new Date().toISOString() } }, { headers });
+  return NextResponse.json({ data: members, meta: { total: members.length, generatedAt: new Date().toISOString() } }, { headers: { ...headers, 'Cache-Control': 'private, no-store' } });
 }

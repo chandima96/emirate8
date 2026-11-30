@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { agencyFeedTeam } from '../src/lib/server/agencyFeedTeam';
 import {
   DEFAULT_FEED,
   applyFeedChange,
@@ -205,6 +206,26 @@ test('feed brokers carry an id and slug, and the broker filter matches either', 
   assert.deepEqual(byId.data.map((p) => p.id), ['a2']);
   const bySlug = queryFeed(props, readFeedQuery(new URLSearchParams('broker=omar')));
   assert.deepEqual(bySlug.data.map((p) => p.id), ['a1']);
+});
+
+test('agency team counts use assigned broker rows even when the listing creator lacks a public portfolio', () => {
+  const profiles = [18, 41, 90].map(id => ({ id, name: 'Broker ' + id, organizationIds: ['7'], agencyRole: 'agency_broker' }));
+  const doc = {
+    id: 99, appData: { id: 'marina', ownerMemberId: 72, brokers: [] }, title: 'Marina',
+    status: 'published', ownerAgency: { id: 7 }, brokers: [
+      { id: 18, appData: { ownerMemberId: '41' } }, { id: 19, appData: { ownerMemberId: 41 } },
+      { id: 22, appData: { ownerMemberId: 90 } },
+    ],
+  };
+  const result = agencyFeedTeam([
+    doc, { ...doc, ownerAgency: 8 }, { ...doc, status: 'draft' }, { ...doc, display: { visible: false } },
+    { ...doc, appData: { id: 'excluded' } },
+  ], profiles, '7', { ...DEFAULT_FEED, excluded: ['excluded'] });
+  const assigned = findTeamMember(result, '41')!;
+  assert.equal(assigned.member.assignedProperties, 1);
+  assert.deepEqual(assigned.properties.map(p => p.id), ['marina']);
+  assert.equal(findTeamMember(result, '90')?.member.assignedProperties, 1);
+  assert.equal(findTeamMember(result, '18')?.member.assignedProperties, 0);
 });
 
 test('team members expose public profile fields only, with their role and assigned count', () => {

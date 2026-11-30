@@ -6,13 +6,13 @@ import configPromise from '@payload-config';
 import { getPayload, type Payload } from 'payload';
 import { NextResponse } from 'next/server';
 import { loadPublicData } from './publicData';
+import { agencyFeedTeam } from './agencyFeedTeam';
 import {
   DEFAULT_FEED,
   canUseFeedAccount,
   isInFeed,
   normalizeFeedConfig,
   toFeedProperty,
-  toFeedTeamMember,
   type FeedConfig,
   type FeedEnquirySigner,
 } from '@/lib/propertyFeed';
@@ -281,18 +281,14 @@ export function feedAgencyId(feed: any) {
  * private are left out), each with the agency's published properties assigned to them that are in the feed.
  * A team broker's own listings are theirs, not the agency's, so they are not included.
  */
-export async function feedTeam(feed: any, agencyId: string) {
-  const data = await loadPublicData();
-  const config = feedConfigOf(feed);
-  const signer = enquirySigner(feed.id);
-  const agencyListings = (await publishedListings()).filter(
-    (l) => idOf(l.ownerAgency) === agencyId && isInFeed(config, l.id),
-  );
-  return (data.memberBrokers as any[])
-    .filter((p) => p.organizationIds.includes(agencyId) && p.agencyRole && p.agencyRole !== 'agency_admin')
-    .map((profile) => {
-      const assigned = agencyListings.filter((l) => (l.brokerProfiles || []).some((b: any) => String(b?.id) === String(profile.id)));
-      return { member: toFeedTeamMember(profile, assigned.length), properties: assigned.map((l) => toFeedProperty(l, signer)) };
-    })
-    .sort((a, b) => String(a.member.name).localeCompare(String(b.member.name)));
+export async function feedTeam(payload: Payload, feed: any, agencyId: string) {
+  const [data, properties] = await Promise.all([
+    loadPublicData(),
+    payload.find({
+      collection: 'properties',
+      where: { and: [{ ownerAgency: { equals: agencyId } }, { status: { equals: 'published' } }, { 'display.visible': { not_equals: false } }] },
+      pagination: false, depth: 1, overrideAccess: true,
+    }),
+  ]);
+  return agencyFeedTeam(properties.docs, data.memberBrokers, agencyId, feedConfigOf(feed), enquirySigner(feed.id));
 }
