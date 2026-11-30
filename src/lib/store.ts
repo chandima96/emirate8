@@ -280,6 +280,7 @@ export function refreshData() {
       refreshPublic ? refreshPublicData() : Promise.resolve(null),
       fetch('/api/app-session', { credentials: 'same-origin', cache: 'no-store' }),
     ]);
+    if (getVersion() !== version) return;
     if (publicData) lastPublicRefreshAt = Date.now();
     if (!sessionResponse.ok) throw new Error('Could not refresh account data.');
     const sessionData = await sessionResponse.json();
@@ -289,6 +290,7 @@ export function refreshData() {
         fetch('/api/app-state', { credentials: 'same-origin', cache: 'no-store' }),
         fetch('/api/app-enquiries', { credentials: 'same-origin', cache: 'no-store' }),
       ]);
+      if (getVersion() !== version) return;
       if (!stateResponse.ok || !enquiriesResponse.ok) throw new Error('Could not refresh workspace data.');
       const state = await stateResponse.json();
       const enquiries = await enquiriesResponse.json();

@@ -337,18 +337,7 @@ export function ListingEditor({ id = undefined }) {
     'Review checklist & go live',
   ];
   const stepHints = isAgency ? [...baseHints.slice(0, 7), 'Assign a broker', baseHints[7]] : baseHints;
-  // Direction of the last move, so the next step slides in from the matching side.
-  const [dir, setDir] = useState<'fwd' | 'back'>('fwd');
-  const railRef = useRef<HTMLOListElement>(null);
-  useEffect(() => {
-    // Keep the current step chip visible in the horizontal (mobile) rail without scrolling the page.
-    const rail = railRef.current;
-    const current = rail?.querySelector<HTMLElement>('[aria-current="step"]');
-    if (!rail || !current || rail.scrollWidth <= rail.clientWidth) return;
-    const left = current.offsetLeft - (rail.clientWidth - current.offsetWidth) / 2;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    rail.scrollTo({ left: Math.max(left, 0), behavior: reduce ? 'auto' : 'smooth' });
-  }, [step]);
+  const [collapsed, setCollapsed] = useState(false);
 
   /* ---------- validation ---------- */
   function focusEl(elId) {
@@ -371,19 +360,14 @@ export function ListingEditor({ id = undefined }) {
   /* ---------- navigation ---------- */
   const formRef = useRef<HTMLFormElement>(null);
   const go = useCallback((n, focus) => {
-    setDir(n < stepRef.current ? 'back' : 'fwd');
+    setCollapsed(false);
     setStep(n);
     if (focus)
       setTimeout(() => {
-        const h = document.querySelector('[data-step="' + n + '"] h2');
-        (h as HTMLElement)?.focus({ preventScroll: true });
-        // Land on the top of the form, below the sticky workspace bar, not on the AI section above it.
-        const form = formRef.current;
-        if (!form) return;
-        const bar = document.querySelector('header')?.getBoundingClientRect().bottom || 0;
-        const top = form.getBoundingClientRect().top + window.scrollY - Math.max(bar, 0) - 16;
+        const header = formRef.current?.querySelector<HTMLButtonElement>(`#listing-step-${n}`);
+        header?.focus({ preventScroll: true });
         const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        window.scrollTo({ top: Math.max(top, 0), behavior: reduce ? 'auto' : 'smooth' });
+        header?.scrollIntoView({ block: 'start', behavior: reduce ? 'instant' : 'smooth' });
       }, 30);
   }, []);
 
@@ -993,37 +977,48 @@ export function ListingEditor({ id = undefined }) {
         </div>
       </div>
 
-      <div className="mt-6 space-y-4">
-        <AiAutofill
-          id="listing-ai"
-          context="listing"
-          current={L.editor.d}
-          onApply={applyAiSuggestions}
-          onReview={() => go(aiFirstStep.current, true)}
-          onUndo={undoAiChanges}
-          onManual={() => go(1, true)}
-          hideSummary
-        />
-        {(Object.keys(aiChanges).length > 0 || Object.keys(aiAmenChanges).length > 0 || Object.keys(aiSuggestions).length > 0 || !!aiPlanChange) && <AiNotice filled={aiFilled} edited={aiEdited} missing={aiMissingRequired} review={Object.keys(aiSuggestions).length} onUndo={undoAiChanges} />}
-        {seoBusy && (
-          <p className="flex items-center gap-2 text-[13px] text-muted" role="status">
-            <Icon name="stars" />
-            Writing the SEO title, description and FAQ from these details…
-          </p>
-        )}
-        {!seoBusy && seoError && (
-          <p className="text-[13px] text-warn" role="alert">
-            SEO: {seoError}{' '}
-            <button type="button" className="underline" onClick={() => void runSeo()}>
-              Try again
-            </button>
-          </p>
-        )}
-      </div>
+      <div className="mt-6 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_clamp(320px,32%,400px)]">
+        <aside aria-label="AI autofill" className="min-w-0 space-y-4 lg:sticky lg:top-24 lg:col-start-2 lg:row-start-1">
+          <AiAutofill
+            id="listing-ai"
+            context="listing"
+            current={L.editor.d}
+            onApply={applyAiSuggestions}
+            onReview={() => go(aiFirstStep.current, true)}
+            onUndo={undoAiChanges}
+            sidebar
+            hideSummary
+          />
+          {(Object.keys(aiChanges).length > 0 || Object.keys(aiAmenChanges).length > 0 || Object.keys(aiSuggestions).length > 0 || !!aiPlanChange) && <AiNotice onReview={() => go(aiFirstStep.current, true)} filled={aiFilled} edited={aiEdited} missing={aiMissingRequired} review={Object.keys(aiSuggestions).length} onUndo={undoAiChanges} />}
+          {seoBusy && (
+            <p className="flex items-center gap-2 text-[13px] text-muted" role="status">
+              <Icon name="stars" />
+              Writing the SEO title, description and FAQ from these details…
+            </p>
+          )}
+          {!seoBusy && seoError && (
+            <p className="text-[13px] text-warn" role="alert">
+              SEO: {seoError}{' '}
+              <button type="button" className="underline" onClick={() => void runSeo()}>
+                Try again
+              </button>
+            </p>
+          )}
+        </aside>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[264px_minmax(0,1fr)]">
-        <aside className="min-w-0 lg:sticky lg:top-24 lg:self-start">
-          <div className="wz-progress mb-3 lg:mb-4 lg:px-3">
+        <form
+          ref={formRef}
+          className="min-w-0 space-y-3 lg:col-start-1 lg:row-start-1"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (step < totalSteps && check(step)) {
+              go(step + 1, true);
+              saveInBackground();
+            }
+          }}
+        >
+          <div className="wz-progress mb-4">
             <div className="flex items-baseline justify-between gap-3">
               <p className="font-display text-[22px] leading-none font-semibold text-ink" aria-hidden="true">
                 <span key={step} className="wz-count inline-block">{step}</span>
@@ -1044,162 +1039,138 @@ export function ListingEditor({ id = undefined }) {
               <span style={{ transform: `scaleX(${doneCount / totalSteps})` }} />
             </div>
           </div>
-        <ol
-          ref={railRef}
-          className="wz-rail no-scrollbar flex gap-1 overflow-x-auto lg:flex-col lg:gap-0"
-          aria-label="Listing steps"
-        >
-          {stepNames.map((name, i) => {
+          {sections.map((content, i) => {
             const k = i + 1;
-            const isDone = k !== step && done[i];
+            const expanded = step === k && !collapsed;
             return (
-              <li key={k} className={cx('wz-item', done[i] && 'is-done', k === step && 'is-current')}>
-                <button
-                  type="button"
-                  className={cx(
-                    'wz-step flex w-full items-center gap-2.5 rounded px-3 py-2 text-left text-[13px] whitespace-nowrap lg:items-start lg:py-2.5',
-                    k === step && 'is-current',
-                    isDone && 'is-done',
-                  )}
-                  aria-current={k === step ? 'step' : undefined}
-                  disabled={saving}
-                  onClick={async () => {
-                    if (k > step && !check(step)) return;
-                    if (k !== step) setErrors({});
-                    go(k, true);
-                    if (k > step) saveInBackground();
-                  }}
-                >
-                  <span className="step-dot shrink-0">
-                    {isDone ? <Icon name="check-lg" aria-hidden="true" /> : k}
-                    {isDone && <span className="sr-only"> (complete)</span>}
-                  </span>
-                  <span className="min-w-0 lg:flex-1">
-                    <span className="block">{stepLabel[k] || name}</span>
-                    <span className="wz-hint hidden truncate text-2xs font-normal text-muted lg:block">{stepHints[i]}</span>
-                  </span>
-                  {(aiFilledByStep[k] > 0 || aiReviewByStep[k] > 0) && (
-                    <span className="ml-auto inline-flex items-center gap-1 pl-2 lg:mt-0.5">
-                      {aiFilledByStep[k] > 0 && (
-                        <span
-                          className="inline-flex h-5 items-center gap-0.5 rounded-full bg-[#ecebff] px-1.5 text-[10px] font-semibold text-[#4338a8]"
-                          title={`${aiFilledByStep[k]} field${aiFilledByStep[k] === 1 ? '' : 's'} filled by AI`}
-                        >
-                          <Icon name="stars" aria-hidden="true" />
-                          {aiFilledByStep[k]}
-                          <span className="sr-only"> filled by AI</span>
-                        </span>
-                      )}
-                      {aiReviewByStep[k] > 0 && (
-                        <span
-                          className="inline-flex h-5 items-center gap-0.5 rounded-full bg-warn-soft px-1.5 text-[10px] font-semibold text-warn"
-                          title={`${aiReviewByStep[k]} AI suggestion${aiReviewByStep[k] === 1 ? '' : 's'} to review`}
-                        >
-                          <Icon name="exclamation-circle" aria-hidden="true" />
-                          {aiReviewByStep[k]}
-                          <span className="sr-only"> to review</span>
-                        </span>
-                      )}
+              <section key={k} data-step={k} className="listing-editor-panel card">
+                <h2>
+                  <button
+                    id={`listing-step-${k}`} type="button" disabled={saving}
+                    aria-expanded={expanded} aria-controls={`listing-panel-${k}`}
+                    className="flex w-full scroll-mt-24 items-center gap-3 rounded-md px-4 py-4 text-left transition-colors hover:bg-mist focus-visible:outline-2 sm:px-5"
+                    onClick={() => {
+                      if (k === step) return setCollapsed(!collapsed);
+                      if (k > step && !check(step)) {
+                        setCollapsed(false);
+                        return;
+                      }
+                      setErrors({});
+                      go(k, true);
+                      if (k > step) saveInBackground();
+                    }}
+                  >
+                    <span className={cx('grid size-8 shrink-0 place-items-center rounded-full text-sm font-semibold', expanded ? 'bg-ink text-white' : 'bg-mist text-ink')}>
+                      {done[i] && !expanded ? <><Icon name="check-lg" /><span className="sr-only">Step {k} complete</span></> : k}
                     </span>
-                  )}
-                </button>
-              </li>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-ink">{stepLabel[k] || stepNames[i]}</span>
+                      <span className="block text-xs font-normal text-muted">{stepHints[i]}</span>
+                    </span>
+                    {(aiFilledByStep[k] > 0 || aiReviewByStep[k] > 0) && (
+                      <span className="ml-auto inline-flex items-center gap-1 pl-2 lg:mt-0.5">
+                        {aiFilledByStep[k] > 0 && (
+                          <span
+                            className="inline-flex h-5 items-center gap-0.5 rounded-full bg-[#ecebff] px-1.5 text-[10px] font-semibold text-[#4338a8]"
+                            title={`${aiFilledByStep[k]} field${aiFilledByStep[k] === 1 ? '' : 's'} filled by AI`}
+                          >
+                            <Icon name="stars" aria-hidden="true" />
+                            {aiFilledByStep[k]}
+                            <span className="sr-only"> filled by AI</span>
+                          </span>
+                        )}
+                        {aiReviewByStep[k] > 0 && (
+                          <span
+                            className="inline-flex h-5 items-center gap-0.5 rounded-full bg-warn-soft px-1.5 text-[10px] font-semibold text-warn"
+                            title={`${aiReviewByStep[k]} AI suggestion${aiReviewByStep[k] === 1 ? '' : 's'} to review`}
+                          >
+                            <Icon name="exclamation-circle" aria-hidden="true" />
+                            {aiReviewByStep[k]}
+                            <span className="sr-only"> to review</span>
+                          </span>
+                        )}
+                      </span>
+                    )}
+                    <span aria-hidden="true" className={cx('motion-safe:transition-transform', expanded && 'rotate-180')}><Icon name="chevron-down" /></span>
+                  </button>
+                </h2>
+                <div id={`listing-panel-${k}`} hidden={!expanded} className="border-t border-line px-5 pt-5 motion-safe:animate-[authFade_180ms_ease-out] sm:px-7 lg:px-8">
+                  {content}
+                  {expanded && <>
+                    {Object.keys(shownErrors).length > 0 && (
+                      <button
+                        type="button"
+                        className="mt-8 flex w-full items-center gap-2 rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-left text-sm font-medium text-danger"
+                        onClick={() => {
+                          const first = document.querySelector(
+                            '[data-step="' + step + '"] .field.invalid, [data-step="' + step + '"] .err:not(:empty)',
+                          );
+                          const target = first?.querySelector('input, select, textarea, button') || first;
+                          if (target) {
+                            const id = (target as HTMLElement).id;
+                            if (id) focusListingField(id);
+                            else target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                          }
+                        }}
+                      >
+                        <Icon name="exclamation-circle" />
+                        <span className="flex-1">
+                          {Object.keys(shownErrors).length === 1
+                            ? '1 field in this step needs attention.'
+                            : Object.keys(shownErrors).length + ' fields in this step need attention.'}
+                        </span>
+                        <span className="text-xs underline">Show me</span>
+                      </button>
+                    )}
+                    <div className={cx('wz-footer', Object.keys(shownErrors).length > 0 ? 'mt-4' : 'mt-8')}>
+                      <div className="wz-segs" aria-hidden="true">
+                        {stepNames.map((_, i) => (
+                          <span key={i} className={cx(i + 1 < step && 'is-past', i + 1 === step && 'is-current')} />
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+                        {step > 1 && (
+                          <button type="button" className="btn btn-ghost" onClick={() => { setErrors({}); go(step - 1, true); }}>
+                            <Icon name="arrow-left" />
+                            Back
+                          </button>
+                        )}
+                        <span className="text-xs text-muted">
+                          {step < totalSteps ? (
+                            <>
+                              <span className="hidden sm:inline">Next: </span>
+                              <span className="font-medium text-ink">{stepLabel[step + 1] || stepNames[step]}</span>
+                            </>
+                          ) : (
+                            <>Final step · {ready.complete ? 'checklist complete' : 'finish the checklist'}</>
+                          )}
+                        </span>
+                        <div className="ml-auto flex flex-wrap gap-2">
+                          {step === reviewStep ? (
+                            <>
+                              <button type="button" className="btn btn-outline" onClick={() => setPreviewOpen(true)}>
+                                <Icon name="eye" />
+                                Preview Listing
+                              </button>
+                              <button type="button" className="btn btn-dark" disabled={publishing} aria-busy={publishing} onClick={publish}>
+                                <Icon name={publishing ? 'hourglass-split' : 'send'} />
+                                {publishing ? 'Publishing…' : publishLabel}
+                              </button>
+                            </>
+                          ) : (
+                            <button type="submit" className="btn btn-dark wz-next">
+                              Continue
+                              <Icon name="arrow-right" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </>}
+                </div>
+              </section>
             );
           })}
-        </ol>
-        </aside>
-
-        <form
-          ref={formRef}
-          className="listing-editor-panel card min-w-0 scroll-mt-24 p-5 pb-0 sm:p-7 sm:pb-0 lg:p-8 lg:pb-0"
-          data-dir={dir}
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (step < totalSteps && check(step)) {
-              go(step + 1, true);
-              saveInBackground();
-            }
-          }}
-        >
-          {sections.map((s, i) => (
-            <section key={i} data-step={i + 1} hidden={step !== i + 1} className="wz-panel">
-              <p className="wz-eyebrow mb-2 text-2xs font-semibold tracking-[0.08em] text-muted uppercase">
-                Step {i + 1} of {totalSteps}
-              </p>
-              {s}
-            </section>
-          ))}
-
-          {Object.keys(shownErrors).length > 0 && (
-            <button
-              type="button"
-              className="mt-8 flex w-full items-center gap-2 rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-left text-sm font-medium text-danger"
-              onClick={() => {
-                const first = document.querySelector(
-                  '[data-step="' + step + '"] .field.invalid, [data-step="' + step + '"] .err:not(:empty)',
-                );
-                const target = first?.querySelector('input, select, textarea, button') || first;
-                if (target) {
-                  const id = (target as HTMLElement).id;
-                  if (id) focusListingField(id);
-                  else target.scrollIntoView({ block: 'center', behavior: 'smooth' });
-                }
-              }}
-            >
-              <Icon name="exclamation-circle" />
-              <span className="flex-1">
-                {Object.keys(shownErrors).length === 1
-                  ? '1 field in this step needs attention.'
-                  : Object.keys(shownErrors).length + ' fields in this step need attention.'}
-              </span>
-              <span className="text-xs underline">Show me</span>
-            </button>
-          )}
-          <div className={cx('wz-footer', Object.keys(shownErrors).length > 0 ? 'mt-4' : 'mt-8')}>
-          <div className="wz-segs" aria-hidden="true">
-            {stepNames.map((_, i) => (
-              <span key={i} className={cx(i + 1 < step && 'is-past', i + 1 === step && 'is-current')} />
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3 py-4">
-            {step > 1 && (
-              <button type="button" className="btn btn-ghost" onClick={() => { setErrors({}); go(step - 1, true); }}>
-                <Icon name="arrow-left" />
-                Back
-              </button>
-            )}
-            <span className="text-xs text-muted">
-              {step < totalSteps ? (
-                <>
-                  <span className="hidden sm:inline">Next: </span>
-                  <span className="font-medium text-ink">{stepLabel[step + 1] || stepNames[step]}</span>
-                </>
-              ) : (
-                <>Final step · {ready.complete ? 'checklist complete' : 'finish the checklist'}</>
-              )}
-            </span>
-            <div className="ml-auto flex flex-wrap gap-2">
-              {step === reviewStep ? (
-                <>
-                  <button type="button" className="btn btn-outline" onClick={() => setPreviewOpen(true)}>
-                    <Icon name="eye" />
-                    Preview Listing
-                  </button>
-                  <button type="button" className="btn btn-dark" disabled={publishing} aria-busy={publishing} onClick={publish}>
-                    <Icon name={publishing ? 'hourglass-split' : 'send'} />
-                    {publishing ? 'Publishing…' : publishLabel}
-                  </button>
-                </>
-              ) : (
-                <button type="submit" className="btn btn-dark wz-next">
-                  Continue
-                  <Icon name="arrow-right" />
-                </button>
-              )}
-            </div>
-          </div>
-          </div>
         </form>
       </div>
 

@@ -30,6 +30,7 @@ type Props = {
   id?: string;
   /** Start with the resource panel open (e.g. arriving via #autofill). */
   defaultOpen?: boolean;
+  sidebar?: boolean;
 };
 
 const COPY = {
@@ -130,10 +131,11 @@ function collectCandidates(sources: { label: string; suggestions: Record<string,
   return out;
 }
 
-export function AiAutofill({ context, current, onApply, onReview, onUndo, onManual, hideSummary = false, id = 'ai-autofill', defaultOpen = false }: Props) {
+export function AiAutofill({ context, current, onApply, onReview, onUndo, onManual, hideSummary = false, id = 'ai-autofill', defaultOpen = false, sidebar = false }: Props) {
   const C = COPY[context];
   const { out: noCredits } = useAiCredits();
-  const [open, setOpen] = useState(defaultOpen);
+  const [bannerOpen, setOpen] = useState(defaultOpen);
+  const open = sidebar || bannerOpen;
   const [entering, setEntering] = useState(false);
   const [res, setRes] = useState<Res[]>([]);
   const [text, setText] = useState('');
@@ -378,9 +380,52 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
     </li>
   );
 
+  function trackOrb(event: React.PointerEvent<HTMLDivElement>) {
+    if (event.pointerType === 'touch' || reduce()) return;
+    const header = event.currentTarget;
+    const bounds = header.getBoundingClientRect();
+    header.style.setProperty('--orb-x', String(2 * (event.clientX - bounds.left) / bounds.width - 1));
+    header.style.setProperty('--orb-y', String(2 * (event.clientY - bounds.top) / bounds.height - 1));
+  }
+
+  function resetOrb(event: React.PointerEvent<HTMLDivElement>) {
+    event.currentTarget.style.removeProperty('--orb-x');
+    event.currentTarget.style.removeProperty('--orb-y');
+  }
+
+  const bannerVisual = (
+    <div className="ai-banner__visual" aria-hidden="true">
+      <div className="ai-doc">
+        <i />
+        <i />
+        <i />
+        <i />
+        <i />
+        <i />
+      </div>
+      <div className="ai-orb-wrap">
+        <div className="ai-orb">
+          <span className="ai-orb__rim" />
+        </div>
+      </div>
+      <span className="ai-sparkle" style={{ left: '72%', top: '16%', '--s': '11px', '--d': '.6s' } as React.CSSProperties} />
+      <span className="ai-sparkle" style={{ left: '88%', top: '52%', '--s': '8px', '--d': '2.4s' } as React.CSSProperties} />
+    </div>
+  );
+
   return (
-    <div className={'e8p e8p--ai' + (open ? ' is-open' : '') + (busy ? ' is-busy' : '')} data-ai-autofill={context}>
-      <section className="ai-banner ai-banner--listing aif-banner" aria-labelledby={id + '-bt'}>
+    <div className={'e8p e8p--ai' + (sidebar ? ' aif-sidebar aif-glass' : '') + (open ? ' is-open' : '') + (busy ? ' is-busy' : '')} data-ai-autofill={context}>
+      {sidebar ? (
+        <div
+          className="aif-sidebar__hero ai-banner--listing"
+          onPointerMove={trackOrb}
+          onPointerLeave={resetOrb}
+          onPointerCancel={resetOrb}
+        >
+          {bannerVisual}
+          <h2 id={id + '-sidebar-title'} className="aif-sidebar__title">AI autofill</h2>
+        </div>
+      ) : <section className="ai-banner ai-banner--listing aif-banner" aria-labelledby={id + '-bt'}>
         <div className="ai-banner__aura" aria-hidden="true" />
         <AiCreditsCard />
         <div className="ai-banner__content">
@@ -411,42 +456,26 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
             Review the extracted details before publishing.
           </p>
         </div>
-        <div className="ai-banner__visual" aria-hidden="true">
-          <div className="ai-doc">
-            <i />
-            <i />
-            <i />
-            <i />
-            <i />
-            <i />
-          </div>
-          <div className="ai-orb-wrap" style={{ '--orb-size': '140px' } as React.CSSProperties}>
-            <div className="ai-orb">
-              <span className="ai-orb__rim" />
-            </div>
-          </div>
-          <span className="ai-sparkle" style={{ left: '72%', top: '16%', '--s': '11px', '--d': '.6s' } as React.CSSProperties} />
-          <span className="ai-sparkle" style={{ left: '88%', top: '52%', '--s': '8px', '--d': '2.4s' } as React.CSSProperties} />
-        </div>
-      </section>
+        {bannerVisual}
+      </section>}
 
       <div className={'aif-panel' + (entering ? ' is-entering' : '')} id={id + '-panel'} hidden={!open} onAnimationEnd={() => setEntering(false)}>
         <div className="aif-panel__head">
-          <span className="aif-orb" aria-hidden="true" />
+          {!sidebar && <span className="aif-orb" aria-hidden="true" />}
           <div>
-            <h3 id={id + '-pt'} tabIndex={-1}>
+            {!sidebar && <h3 id={id + '-pt'} tabIndex={-1}>
               {C.panel}
-            </h3>
-            <p>{C.support}</p>
+            </h3>}
+            <p>{sidebar ? 'Paste property details, add a listing link, or upload a brochure.' : C.support}</p>
           </div>
-          <button type="button" className="aif-x" aria-label={'Close ' + C.panel} onClick={() => toggle(false)}>
+          {!sidebar && <button type="button" className="aif-x" aria-label={'Close ' + C.panel} onClick={() => toggle(false)}>
             <Icon name="x-lg" />
-          </button>
+          </button>}
         </div>
         <form
           className={'aif-composer' + (drag ? ' is-drag' : '')}
           noValidate
-          aria-labelledby={id + '-pt'}
+          aria-labelledby={id + (sidebar ? '-sidebar-title' : '-pt')}
           aria-busy={busy || undefined}
           onSubmit={(e) => {
             e.preventDefault();
@@ -551,7 +580,7 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
             ref={ta}
             id={id + '-t'}
             rows={3}
-            placeholder={C.ph}
+            placeholder={sidebar ? 'e.g. Two-bedroom apartment in Dubai Marina?' : C.ph}
             value={text}
             disabled={busy}
             onChange={(e) => setText(e.target.value)}
@@ -572,7 +601,7 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
             }}
           />
           <div className="aif-row">
-            <div className="aif-plus" ref={plusWrap}>
+            {!sidebar && <div className="aif-plus" ref={plusWrap}>
               <button type="button" className="aif-circle" aria-label="Add documents or links" aria-haspopup="menu" aria-expanded={menu} aria-controls={id + '-m'} disabled={busy} onClick={() => { setMenu(!menu); if (!menu) setTimeout(() => menuRef.current?.querySelector('button')?.focus(), 0); }}>
                 <Icon name="plus-lg" />
               </button>
@@ -590,18 +619,18 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
                   </span>
                 </button>
               </div>
-            </div>
+            </div>}
             <button type="button" className="aif-pill" disabled={busy} onClick={() => pick('url')}>
               <Icon name="link-45deg" />
               Add link
             </button>
             <button type="button" className="aif-pill" disabled={busy} onClick={() => pick('file')}>
               <Icon name="file-earmark-arrow-up" />
-              {C.upload}
+              {sidebar ? 'Upload file' : C.upload}
             </button>
             <button type="submit" className="aif-go" disabled={!canGo}>
               <Icon name="stars" />
-              <span>{busy ? 'Processing' : C.action}</span>
+              <span>{busy ? 'Processing' : sidebar ? 'Autofill listing' : C.action}</span>
             </button>
           </div>
           <input
@@ -619,7 +648,7 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
           />
         </form>
         <p className="aif-limits">
-          Up to {MAX_ITEMS} items ({MAX_LINKS} links) · 20 MB per file · 22 MB in total. Pasted text is input for extraction, not a message.
+          Up to {MAX_ITEMS} items ({MAX_LINKS} links) · 20 MB per file · 22 MB total.{!sidebar && ' Pasted text is input for extraction, not a message.'}
         </p>
         <AiCreditsBadge className="aif-credits" />
 
