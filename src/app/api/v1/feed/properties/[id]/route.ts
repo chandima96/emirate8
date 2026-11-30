@@ -1,10 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { findFeedProperty } from '@/lib/propertyFeed';
 import {
-  authenticateFeedRequest,
+  startFeedRequest,
   FEED_CORS,
   feedProperties,
-  rateLimit,
   recordFeedUse,
 } from '@/lib/server/propertyFeed';
 
@@ -17,13 +16,9 @@ export function OPTIONS() {
 }
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const auth = await authenticateFeedRequest(request);
-  if (auth.error) return NextResponse.json({ error: auth.error }, { status: auth.status, headers: FEED_CORS });
-  const limit = rateLimit(auth.hash);
-  const headers = { ...FEED_CORS, ...limit.headers, 'Cache-Control': 'private, max-age=60' };
-  if (!limit.allowed) {
-    return NextResponse.json({ error: 'Rate limit exceeded. Try again in a minute.' }, { status: 429, headers: { ...headers, 'Retry-After': '60' } });
-  }
+  const started = await startFeedRequest(request);
+  if (started.response) return started.response;
+  const { auth, headers } = started;
 
   const { id } = await params;
   const property = findFeedProperty(await feedProperties(auth.feed), decodeURIComponent(id));

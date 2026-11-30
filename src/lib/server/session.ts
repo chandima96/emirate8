@@ -1,4 +1,8 @@
 import 'server-only';
+import { memberRole } from './roleWorkspace/member';
+
+import { agencyBrokerReview, REVIEW_REQUIRED } from '@/lib/agencyBrokerReview';
+
 import { result, isRecord } from './result';
 import configPromise from '@payload-config';
 import { getPayload, type Payload } from 'payload';
@@ -18,7 +22,7 @@ export function toAppUser(member: Record<string, any>) {
     legalName: profile.legalName || member.name,
     email: member.email,
     mobile: member.mobile || '',
-    type: member.accountType === 'owner' ? 'developer' : member.accountType,
+    type: memberRole(member),
     credentialStatus: member.credentialStatus || 'pending',
     plan: member.plan || (member.accountType === 'agency' ? 'agency-bronze' : member.accountType === 'developer' ? 'developer-bronze' : 'broker-bronze'),
     adminCreated: member.adminCreated === true,
@@ -48,6 +52,15 @@ export async function updateSession(patch: unknown, requestHeaders: Headers) {
 
   const existing = await payload.findByID({ collection: 'members', id: user.id, overrideAccess: true });
   const profile = existing.profile && typeof existing.profile === 'object' ? existing.profile : {};
+  const review = agencyBrokerReview(existing);
+  if (review) {
+    if (review !== 'submit' || patch.credentialStatus !== 'pending' ||
+        Object.keys(patch).some((key) => !['credentials', 'credentialStatus', 'name', 'mobile'].includes(key)) ||
+        !isRecord(patch.credentials) || !/^\d{3,8}$/.test(String(patch.credentials.brn)) ||
+        !patch.credentials.expiry || !patch.credentials.cardFile) {
+      return result({ error: REVIEW_REQUIRED }, { status: 403 });
+    }
+  }
   const allowed = [
     'credentials',
     'privacy',
@@ -67,6 +80,17 @@ export async function updateSession(patch: unknown, requestHeaders: Headers) {
     nextProfile.controlRole = (profile as Record<string, unknown>).controlRole;
   }
   else delete nextProfile.controlRole;
+
+  for (const key of ['agency', 'agencyId'] as const) {
+    const original = (profile as Record<string, any>)[key];
+    if (key === 'agency' && isRecord(original) && isRecord(nextProfile.agency)) {
+      nextProfile.agency = { ...nextProfile.agency, agencyId: original.agencyId, agencyRole: original.agencyRole };
+    } else if (original !== undefined) nextProfile[key] = original;
+    else delete nextProfile[key];
+  }
+  // The invitation flow owns onboarding eligibility. Account edits cannot set or clear it.
+  if ((profile as Record<string, unknown>).agencyBrokerOnboarding === true) nextProfile.agencyBrokerOnboarding = true;
+  else delete nextProfile.agencyBrokerOnboarding;
 
   const updated = await payload.update({
     collection: 'members',

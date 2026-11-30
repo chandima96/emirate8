@@ -1,3 +1,4 @@
+import { agencyBrokerReview, REVIEW_REQUIRED } from '@/lib/agencyBrokerReview';
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/server/session';
 import { searchCatalogue } from '@/lib/listingCatalogue';
@@ -8,6 +9,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   const session = await getSession(request.headers);
+  if (agencyBrokerReview(session.data.user)) return NextResponse.json({ error: REVIEW_REQUIRED }, { status: 403 });
   const user = session.data.user;
   if (!user) return NextResponse.json({ error: 'Sign in to search buildings.' }, { status: 401 });
   if (!['broker', 'agency', 'developer', 'owner'].includes(user.type))

@@ -1,3 +1,6 @@
+import { agencyRosterWhere } from '@/lib/server/brokerMemberships';
+import { memberRole } from '@/lib/server/roleWorkspace/member';
+import { agencyBrokerReview, REVIEW_REQUIRED } from '@/lib/agencyBrokerReview';
 import { NextResponse } from 'next/server';
 import configPromise from '@payload-config';
 import { getPayload } from 'payload';
@@ -81,11 +84,11 @@ async function listingBrokersState(payload: any, memberId: number, value: any) {
   const eligibleBrokerIds = new Set<string>();
   if (assignments.length) {
     const [team, brokers] = await Promise.all([
-      payload.find({ collection: 'members', where: { or: [{ 'profile.agency.agencyId': { equals: agencyId } }, { 'profile.agencyId': { equals: agencyId } }] }, limit: 500, depth: 0, overrideAccess: true }),
+      payload.find({ collection: 'members', where: await agencyRosterWhere(payload, agencyId), limit: 500, depth: 0, overrideAccess: true }),
       payload.find({ collection: 'brokers', where: { id: { in: assignments } }, limit: assignments.length, depth: 0, overrideAccess: true }),
     ]);
     const eligibleMemberIds = new Set((team.docs as any[])
-      .filter((item) => item.profile?.agency?.agencyRole === 'agency_broker')
+      .filter((item) => memberRole(item) === 'broker')
       .map((item) => String(item.id)));
     for (const broker of brokers.docs as any[]) {
       if (eligibleMemberIds.has(String(broker.appData?.ownerMemberId))) eligibleBrokerIds.add(String(broker.id));
@@ -134,6 +137,8 @@ export async function GET(request: Request) {
   const context = await getContext(request);
   if (!context) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
 
+  if (agencyBrokerReview(context.user)) return NextResponse.json({ state: {} }, { headers: { 'Cache-Control': 'no-store' } });
+
   const { docs } = await context.payload.find({
     collection: 'member-state',
     where: { member: { equals: context.user.id } },
@@ -166,6 +171,8 @@ export async function PUT(request: Request) {
   const context = await getContext(request);
   if (!context) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
 
+  if (agencyBrokerReview(context.user)) return NextResponse.json({ error: REVIEW_REQUIRED }, { status: 403 });
+
   let body: { key?: unknown; value?: unknown };
   try {
     body = await request.json();
@@ -195,15 +202,6 @@ export async function PUT(request: Request) {
 
   let value = body.value;
   if (body.key === `data:${context.user.id}`) {
-    const member: any = await context.payload.findByID({ collection: 'members', id: context.user.id, depth: 0, overrideAccess: true });
-    const agencyRole = member.profile?.agency?.agencyRole;
-    if (member.accountType === 'agency' && agencyRole === 'agency_broker' && Array.isArray((value as any)?.listings)) {
-      const credentials = member.profile?.credentials || {};
-      const hasCredentials = /^\d{3,8}$/.test(String(credentials.brn || '')) && Boolean(credentials.expiry) && Boolean(credentials.cardFile);
-      if (!hasCredentials || member.credentialStatus !== 'verified') {
-        return NextResponse.json({ error: 'Complete RERA credential verification before adding property listings.' }, { status: 403 });
-      }
-    }
     const brokersState = await listingBrokersState(context.payload, Number(context.user.id), value);
     if (brokersState.error) return NextResponse.json({ error: brokersState.error }, { status: 403 });
     value = brokersState.value;
@@ -245,6 +243,8 @@ export async function PUT(request: Request) {
 export async function DELETE(request: Request) {
   const context = await getContext(request);
   if (!context) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+
+  if (agencyBrokerReview(context.user)) return NextResponse.json({ error: REVIEW_REQUIRED }, { status: 403 });
 
   let body: { key?: unknown };
   try {

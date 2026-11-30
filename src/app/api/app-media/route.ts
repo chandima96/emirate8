@@ -1,3 +1,4 @@
+import { agencyBrokerReview, REVIEW_REQUIRED } from '@/lib/agencyBrokerReview';
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import configPromise from '@payload-config';
@@ -12,6 +13,8 @@ export async function POST(request: Request) {
   if (!user || user.collection !== 'members') {
     return NextResponse.json({ error: 'Sign in to upload media.' }, { status: 401 });
   }
+
+  if (agencyBrokerReview(user)) return NextResponse.json({ error: REVIEW_REQUIRED }, { status: 403 });
 
   let form: FormData;
   try {

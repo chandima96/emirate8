@@ -1,4 +1,7 @@
 import 'server-only';
+import { belongsToAgency } from './brokerMemberships';
+import { agencyBrokerReview, REVIEW_REQUIRED } from '@/lib/agencyBrokerReview';
+
 import { result, isRecord } from './result';
 import configPromise from '@payload-config';
 import { getPayload } from 'payload';
@@ -64,6 +67,8 @@ export async function getEnquiries(requestHeaders: Headers) {
     return result({ error: 'Authentication required.' }, { status: 401 });
   }
 
+  if (agencyBrokerReview(user)) return result({ enquiries: [] });
+
   const or: any[] = [{ brokerMember: { equals: user.id } }, { fromMember: { equals: user.id } }];
   const agencyId = overseenAgencyId(user);
   if (agencyId) or.push({ agency: { equals: agencyId } });
@@ -112,8 +117,8 @@ async function resolveRecipient(payload: any, brokerId: string, listingAgencyId:
   const member = found.docs[0];
   if (!member) return NO_RECIPIENT;
 
-  const agencyId = memberAgencyId(member);
-  if (!agencyId || agencyId !== listingAgencyId) return { ...NO_RECIPIENT, brokerMember: Number(member.id) };
+  const agencyId = listingAgencyId;
+  if (!agencyId || !(await belongsToAgency(payload, member, agencyId))) return { ...NO_RECIPIENT, brokerMember: Number(member.id) };
   const agencies = await payload.find({
     collection: 'agencies',
     where: { id: { equals: agencyId } },
@@ -180,6 +185,7 @@ export async function updateEnquiryStatus(body: unknown, requestHeaders: Headers
     return result({ error: 'Authentication required.' }, { status: 401 });
   }
 
+  if (agencyBrokerReview(user)) return result({ error: REVIEW_REQUIRED }, { status: 403 });
   if (!isRecord(body)) return result({ error: 'Invalid enquiry.' }, { status: 400 });
   if (typeof body.id !== 'string' || !['new', 'in_progress', 'closed', 'replied'].includes(String(body.status))) {
     return result({ error: 'A valid enquiry and status are required.' }, { status: 400 });

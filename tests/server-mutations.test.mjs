@@ -19,6 +19,7 @@ function services(payload, config = {}) {
     const exports = {};
     const require = (id) => {
       if (id === 'node:crypto') return crypto;
+      if (id === '@/lib/agencyBrokerReview') return load('../agencyBrokerReview');
       if (id === '@/config/plans') return load('../../config/plans');
       if (id === '@/lib/payloadCacheHooks') return { invalidateCmsCache: async () => {} };
       if (id === 'server-only') return {};
@@ -155,6 +156,22 @@ test('only enquiries about an agency-owned listing also reach the agency inbox',
   assert.equal(created.data.brokerMember, 6);
   assert.equal(created.data.agency, 7);
   assert.equal(created.data.agencyName, 'Elite Realty');
+});
+
+test('a broker on two agency teams uses the broker dashboard and enquiries reach only the listing agency', async () => {
+  const created = {};
+  const member = { id: 6, accountType: 'agency', profile: { agency: { agencyId: 2, agencyRole: 'agency_broker' } } };
+  const payload = enquiryPayload([member], created);
+  const load = services({
+    ...payload,
+    db: { pool: { query: async (_sql, [memberId, agencyId]) => ({ rowCount: memberId === 6 && Number(agencyId) === 7 ? 1 : 0 }) } },
+  });
+  assert.equal(load('session').toAppUser(member).type, 'broker');
+  assert.equal(load('roleWorkspace/member').memberRole(member), 'broker');
+  await load('enquiries').createEnquiry({ ...enquiryBody, brokerId: 6, propertyId: 'agency-listing' }, new Headers());
+  assert.equal(created.data.agency, 7);
+  await load('enquiries').createEnquiry({ ...enquiryBody, brokerId: 6 }, new Headers());
+  assert.equal(created.data.agency, undefined);
 });
 
 test('agency admins read agency enquiries; agency brokers only read their own', async () => {

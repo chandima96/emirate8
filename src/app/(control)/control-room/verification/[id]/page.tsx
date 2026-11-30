@@ -218,13 +218,15 @@ export default function MemberVerificationPage() {
     })();
   }, [params.id, router]);
 
+  const reviewingBroker = member?.accountType === 'broker' || member?.profile?.agency?.agencyRole === 'agency_broker';
+
   const decide = async (status: 'verified' | 'rejected') => {
     if (!member) return;
     if (status === 'rejected' && !rejectionReason.trim()) {
       setError('Enter a reason so the member knows what must be corrected.');
       return;
     }
-    const checks = member.accountType === 'broker' ? brokerChecks(member) : memberChecks(member);
+    const checks = reviewingBroker ? brokerChecks(member) : memberChecks(member);
     if (status === 'verified' && !checks.every((check) => checkedFields[check.key] === true)) {
       setError('Tick every verification field after comparing it with the document.');
       return;
@@ -258,7 +260,7 @@ export default function MemberVerificationPage() {
   }
 
   const credentials = member.profile?.credentials && typeof member.profile.credentials === 'object' ? member.profile.credentials : {};
-  const checks = member.accountType === 'broker' ? brokerChecks(member) : memberChecks(member);
+  const checks = reviewingBroker ? brokerChecks(member) : memberChecks(member);
 
   return (
     <main className="min-h-screen bg-paper px-5 py-8 lg:px-10">
@@ -290,23 +292,23 @@ export default function MemberVerificationPage() {
               <div>
                 <p className="eyebrow">Uploaded evidence</p>
                 <h2 className="mt-2 font-display text-2xl font-semibold">
-                  {member.accountType === 'broker' ? 'RERA card document' : 'Registration documents'}
+                  {reviewingBroker ? 'RERA card document' : 'Registration documents'}
                 </h2>
               </div>
               <Icon name="file-check" className="text-sage-deep" />
             </div>
             <div className="mt-6">
-              <EvidenceView value={member.accountType === 'broker' ? credentials.cardFile : credentials.cardFile || credentials.licenceFile} />
+              <EvidenceView value={reviewingBroker ? credentials.cardFile : credentials.cardFile || credentials.licenceFile} />
             </div>
           </section>
 
           <section className="rounded-2xl border border-line bg-white p-5 shadow-sm sm:p-7">
             <p className="eyebrow">Submitted values</p>
             <h2 className="mt-2 font-display text-2xl font-semibold">
-              {member.accountType === 'broker' ? 'RERA card checks' : 'Member checks'}
+              {reviewingBroker ? 'RERA card checks' : 'Member checks'}
             </h2>
             <p className="mt-2 text-sm text-muted">
-              {member.accountType === 'broker' ? 'Check these three values directly against the card.' : 'Review the submitted data and available evidence.'}
+              {reviewingBroker ? 'Check these three values directly against the card.' : 'Review the submitted data and available evidence.'}
             </p>
             <div className="mt-6 space-y-3">
               {checks.map((check) => (
@@ -325,7 +327,7 @@ export default function MemberVerificationPage() {
                   </div>
                   <p className="mt-2 text-[10px] font-semibold tracking-[.12em] text-muted uppercase">Filled during registration</p>
                   <p className="mt-1 text-sm font-semibold">{check.submitted}</p>
-                  {member.accountType === 'broker' && <p className="mt-2 text-xs text-muted">Compare with the RERA card shown beside this panel.</p>}
+                  {reviewingBroker && <p className="mt-2 text-xs text-muted">Compare with the RERA card shown beside this panel.</p>}
                 </label>
               ))}
             </div>

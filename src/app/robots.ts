@@ -4,6 +4,7 @@ import { SITE_URL } from '@/lib/siteUrl';
 /** Private areas no crawler should index. */
 const PRIVATE = [
   '/dashboard',
+  '/my-agencies',
   '/agency-dashboard',
   '/developer-dashboard',
   '/account',

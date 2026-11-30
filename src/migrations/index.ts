@@ -1,3 +1,5 @@
+import * as brokerAgencyMemberships from './20261130_000001_broker_agency_memberships';
+import * as feedRequestWindows from './20261130_000000_feed_request_windows';
 import * as aiCredits from './20261118_000000_ai_credits';
 import * as enquiryAgency from './20261118_000001_enquiry_agency';
 import * as seoContent from './20261119_000000_seo_content';
@@ -99,4 +101,6 @@ export const migrations = [
   { up: propertyBrokers.up, down: propertyBrokers.down, name: '20261126_000001_property_brokers' },
   { up: enquiryFeed.up, down: enquiryFeed.down, name: '20261127_000000_enquiry_feed' },
   { up: teamBrokerOwnListings.up, down: teamBrokerOwnListings.down, name: '20261127_000001_team_broker_own_listings' },
+  { up: feedRequestWindows.up, down: feedRequestWindows.down, name: '20261130_000000_feed_request_windows' },
+  { up: brokerAgencyMemberships.up, down: brokerAgencyMemberships.down, name: '20261130_000001_broker_agency_memberships' },
 ];

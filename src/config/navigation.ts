@@ -193,6 +193,7 @@ export const RAIL_BROKER = [
 
 export const WORKSPACE_NAV = [
   { label: 'Dashboard', href: '/dashboard', key: 'overview', icon: 'grid-1x2' },
+  { label: 'My Agencies', href: '/my-agencies', key: 'myAgencies', icon: 'building' },
   { label: 'My Listings', href: '/listings', key: 'listings', icon: 'buildings' },
   { label: 'Enquiries', href: '/enquiries', key: 'enquiries', icon: 'inbox' },
   { label: 'Profile', href: '/profile', key: 'profile', icon: 'person-badge' },
