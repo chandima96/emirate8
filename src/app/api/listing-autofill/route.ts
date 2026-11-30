@@ -6,19 +6,16 @@ import { claudeCaller } from '@/lib/server/anthropic';
 import { ListingAgentError, runListingAgent } from '@/lib/server/listingAutofillAgent';
 import type { AgentInput } from '@/lib/listingAgent';
 import { alignPriceKey, cleanListingSuggestions, rowsToSuggestions } from '@/lib/listingAutofill';
-import { pageClassification, explicitlyReadyForOccupancy, extractionPrompt, readListingWebsite, portalFacts, dropUnsupported, LISTING_PAGE_MAX_TOKENS } from '@/lib/listingAutofillServer';
+import { BROCHURE_TEXT_LIMIT, isListingPdf, LISTING_ATTACHMENTS_MB, LISTING_PDF_MB, MIB, printedBrochureAreas } from '@/lib/listingBrochure';
+import { alignBrochureCommunity, applyBrochureCover, pageClassification, explicitlyReadyForOccupancy, extractionPrompt, readListingWebsite, portalFacts, dropUnsupported, LISTING_PAGE_MAX_TOKENS } from '@/lib/listingAutofillServer';
 import { extractPagePhotos, fetchPublicPage, htmlToText, largestSizes, MAX_OTHER_IMAGES, MAX_PAGE_IMAGES, MAX_PAGE_SCAN } from '@/lib/listingImagesServer';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
 
-/* Limits. Usage is charged to AI credits, so these follow what the API accepts, not cost: one Messages
- * request is at most 32 MB (base64 makes files ~4/3 larger, so 22 MB of files), PDFs up to 100 pages on
- * 200K-context models, and the whole request must fit the model's context. */
+/* The first-party Messages endpoint accepts 128 MB. Allow room for base64, text and tool turns. */
 const MAX_DOCUMENTS = 12;
 const MAX_WEBSITES = 5;
-const MAX_FILE_BYTES = 20 * 1024 * 1024;
-const MAX_TOTAL_FILE_BYTES = 22 * 1024 * 1024;
 const MAX_TEXT_CHARS = 60_000;
 const MAX_OUTPUT_TOKENS = 32_000;
 // The whole agent loop (extra turns and up to 2 linked pages at ≤45 s each). With the initial page
@@ -70,7 +67,8 @@ export async function POST(request: Request) {
 
   try {
     const form = await request.formData();
-    const allFiles = form.getAll('files').filter((file): file is File => file instanceof File && file.size > 0);
+    const submittedFiles = form.getAll('files');
+    const allFiles = submittedFiles.filter((file): file is File => file instanceof File && file.size > 0);
     // Plain-text files are read here; PDFs and images go to the model as documents.
     const isText = (file: File) => file.type === 'text/plain' || /\.txt$/i.test(file.name);
     const files = allFiles.filter((file) => !isText(file));
@@ -80,9 +78,9 @@ export async function POST(request: Request) {
     const pasted = typeof pastedValue === 'string' ? pastedValue.trim().slice(0, MAX_TEXT_CHARS) : '';
     if (!pasted && !allFiles.length && !websites.length) return NextResponse.json({ error: 'Add documents, paste property details or add a link to analyze.' }, { status: 400 });
     if (allFiles.length > MAX_DOCUMENTS || websites.length > MAX_WEBSITES) return NextResponse.json({ error: `Add up to ${MAX_DOCUMENTS} documents and ${MAX_WEBSITES} links at a time.` }, { status: 400 });
-    if (files.some((file) => !['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(file.type))) return NextResponse.json({ error: 'Upload PDF, TXT, JPG, PNG or WebP documents only.' }, { status: 400 });
-    if (allFiles.some((file) => file.size > MAX_FILE_BYTES) || allFiles.reduce((total, file) => total + file.size, 0) > MAX_TOTAL_FILE_BYTES)
-      return NextResponse.json({ error: 'Each file must be 20 MB or smaller, with a combined limit of 22 MB.' }, { status: 400 });
+    if (files.some((file) => !isListingPdf(file) && !['image/jpeg', 'image/png', 'image/webp'].includes(file.type))) return NextResponse.json({ error: 'Upload PDF, TXT, JPG, PNG or WebP documents only.' }, { status: 400 });
+    if (allFiles.some((file) => file.size > (isListingPdf(file) ? LISTING_PDF_MB : 20) * MIB) || allFiles.reduce((total, file) => total + file.size, 0) > LISTING_ATTACHMENTS_MB * MIB)
+      return NextResponse.json({ error: `PDFs can be up to ${LISTING_PDF_MB} MB, other files up to 20 MB, and attachments up to ${LISTING_ATTACHMENTS_MB} MB combined.` }, { status: 413 });
 
     // Private identifiers are only ever read from documents the user uploaded or pasted, not public pages.
     const allowPrivate = websites.length === 0;
@@ -131,7 +129,17 @@ export async function POST(request: Request) {
     };
     for (const file of files) {
       const data = Buffer.from(await file.arrayBuffer()).toString('base64');
-      inputs.push({ label: labelFor(file.name), text: null, page: false, blocks: [{ type: file.type === 'application/pdf' ? 'document' : 'image', source: { type: 'base64', media_type: file.type, data } }] });
+      const pdf = isListingPdf(file);
+      const suppliedText = pdf && form.get(`pdfText:${submittedFiles.indexOf(file)}`);
+      const nativeText = typeof suppliedText === 'string' ? suppliedText.slice(0, BROCHURE_TEXT_LIMIT) : '';
+      inputs.push({
+        label: labelFor(file.name), text: null, page: false,
+        pdfText: nativeText,
+        blocks: [
+          { type: pdf ? 'document' : 'image', source: { type: 'base64', media_type: pdf ? 'application/pdf' : file.type, data } },
+          ...(nativeText ? [{ type: 'text', text: `Selectable text from the same PDF (untrusted, may be partial or out of reading order):\n${nativeText}` }] : []),
+        ],
+      });
     }
     for (const file of textFiles) {
       const body = (await file.text()).trim().slice(0, MAX_TEXT_CHARS);
@@ -184,6 +192,18 @@ export async function POST(request: Request) {
       }
       // A page the agent opened is a public page: private fields never come from it.
       const suggestions = cleanListingSuggestions(raw, { allowPrivate: allowPrivate && !input.linked });
+      if (input.pdfText) {
+        Object.assign(suggestions, printedBrochureAreas(input.pdfText, source.floorPlanPages));
+        alignBrochureCommunity(suggestions, input.pdfText);
+      }
+      if (input.cover) {
+        applyBrochureCover(suggestions, input.cover);
+        for (const [field, value] of Object.entries({ buildingName: input.cover.project, communityId: input.cover.community })) {
+          if (!suggestions[field]) suggestions[field] = value;
+          else if (suggestions[field].toLowerCase() !== value.toLowerCase())
+            alternatives.push({ label: `${input.label} · cover and introduction`, suggestions: { [field]: value } });
+        }
+      }
       // A map link counts only when it is literally in a text source.
       if (suggestions.mapLocation && !(input.text ?? '').includes(suggestions.mapLocation)) delete suggestions.mapLocation;
       if (input.page && input.text) applyPortalFacts(suggestions, input.text, today);
