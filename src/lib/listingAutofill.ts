@@ -84,7 +84,7 @@ export const LISTING_AI_HINTS: Record<string, string> = {
   balconyArea: 'Balcony or terrace area only.',
   floorBand: 'Only when explicitly stated: "Mid Floor" gives mid, "High floor" gives high.',
   storeys: 'Number of storeys of a villa or townhouse, only when stated: "G+2" gives 3, "G+1" gives 2, "spans two floors" gives 2.',
-  amenities: 'Features stated for this property, as amenity IDs, ONE ROW PER AMENITY, each quoting the words that name it. This includes the shared facilities the page lists for the building or project. Map by meaning: swimming / infinity / family / lap pools give sh_pool; kids_pool only for a named children\'s or kids\' pool; gym, fitness centre or fitness zone gives sh_gym; kids\' play areas or playgrounds give play; sauna only when a sauna is named (a spa, jacuzzi or wellness facility is not a sauna); steam only for a named steam room; padel / tennis / basketball / multi-sport courts give courts; lounge only for a residents\', rooftop or movie lounge; concierge for concierge; coworking or business centre gives cowork; landscaped or communal gardens, lawns or parks give communal; "Lobby in Building", "Reception" or "Welcome Center" give reception; lifts or elevators give lift; security, security staff or CCTV give sec; "Covered Parking" gives covered_parking; "Allocated Parking" or "Parking Spaces" give allocated_parking; basement parking gives basement_parking; storage areas give storage; laundry rooms give laundry; kitchen appliances give appliances; "Built in Wardrobes" give wardrobes; "Walk-in Closet" gives walkin; "Central A/C" gives central_ac; "Balcony" gives balcony; a terrace gives terrace; a private garden gives garden; a private pool gives priv_pool (a private jacuzzi is not a pool); a private gym gives priv_gym; barbecue gives bbq. Never add a facility the page does not name: no balcony, lift, security, reception, sauna or lounge just because it is a tower, has a spa or is luxury. "See all amenities (13)" means the list shown is partial: never invent the hidden ones.',
+  amenities: 'Features stated for this property, as amenity IDs, ONE ROW PER AMENITY, each quoting the words that name it. This includes the shared facilities the page lists for the building or project. Map by meaning: swimming / infinity / family / lap pools give sh_pool; kids_pool only for a named children\'s or kids\' pool; gym, fitness centre or fitness zone gives sh_gym; kids\' play areas or playgrounds give play; sauna only when a sauna is named (a spa, jacuzzi or wellness facility is not a sauna); steam only for a named steam room; padel / tennis / basketball / multi-sport courts give courts; lounge only for a residents\', rooftop or movie lounge; concierge for concierge; coworking or business centre gives cowork; landscaped or communal gardens, lawns or parks give communal; "Lobby in Building", "Reception" or "Welcome Center" give reception; lifts or elevators give lift; security, security staff or CCTV give sec; "Covered Parking" gives covered_parking; allocated, assigned or reserved parking gives allocated_parking; general parking facilities establish neither allocation nor cover; basement parking gives basement_parking; storage areas give storage; laundry rooms give laundry; kitchen appliances give appliances; "Built in Wardrobes" give wardrobes; "Walk-in Closet" gives walkin; "Central A/C" gives central_ac; "Balcony" gives balcony; a terrace gives terrace; a private garden gives garden; a private pool gives priv_pool (a private jacuzzi is not a pool); a private gym gives priv_gym; barbecue gives bbq. Never add a facility the page does not name: no balcony, lift, security, reception, sauna or lounge just because it is a tower, has a spa or is luxury. "See all amenities (13)" means the list shown is partial: never invent the hidden ones.',
   // Condition, views & specification
   furnishing: 'As stated. "Furnished or unfurnished" gives ["furnished","unfurnished"].',
   condition: '"Upgraded: Yes" gives renovated; brand_new only for a new, never-occupied unit stated as such.',
@@ -250,7 +250,7 @@ const VALUE_SCHEMA = {
 
 /** `labels` restricts the source labels; pass [] to allow any string (the autofill agent checks labels
  * itself, so its tool schema stays the same across requests and the prompt prefix stays cached). */
-export function listingAiOutputSchema(includePrivate: boolean, labels: string[]) {
+export function listingAiOutputSchema(includePrivate: boolean, labels: string[], hasFloorPlanTables = false) {
   const key = { type: 'string', enum: listingAiKeys(includePrivate) };
   return {
     type: 'object', additionalProperties: false, required: ['sources'],
@@ -258,9 +258,10 @@ export function listingAiOutputSchema(includePrivate: boolean, labels: string[])
       sources: {
         type: 'array',
         items: {
-          type: 'object', additionalProperties: false, required: ['label', 'fields', 'conflicts'],
+          type: 'object', additionalProperties: false, required: ['label', 'fields', 'conflicts', ...(hasFloorPlanTables ? ['floorPlanPages'] : [])],
           properties: {
             label: labels.length ? { type: 'string', enum: labels } : { type: 'string' },
+            ...(hasFloorPlanTables ? { floorPlanPages: { type: 'string', description: 'For this source only: write "all" if all its labelled floor-plan tables describe the advertised project, comma-separated printed table page numbers if only some apply, or "" if none apply or the scope is unclear. The server reads the exact area values from those rows.' } } : {}),
             fields: {
               type: 'array',
               items: {
@@ -288,6 +289,15 @@ function isListKey(key: string) {
   return key === 'amenities' || key === 'ptype' || f?.kind === 'multi' || !!f?.multiOk;
 }
 
+// A brochure's "ample parking facilities" supports neither of these more specific form choices.
+function amenitySupported(value: unknown, quote: string) {
+  if (value === 'lounge' && /\bhall\b/i.test(quote) && !/\blounge\b/i.test(quote)) return false;
+  if (!/\bparking\b/i.test(quote)) return true;
+  if (value === 'covered_parking') return /\b(?:covered|sheltered|indoor|basement|underground|garage|carport)\b/i.test(quote);
+  if (value === 'allocated_parking') return /\b(?:allocated|assigned|dedicated|reserved|included|per (?:unit|home|apartment))\b/i.test(quote);
+  return true;
+}
+
 /** Turns the model's {key, value, evidence} rows into the suggestions object the cleaner expects.
  * A list field may come as one row per value (each with its own quote): those rows are joined into one
  * list, and `evidence[key]` is then an array with one quote per value. Any other repeated key keeps its
@@ -298,7 +308,15 @@ export function rowsToSuggestions(rows: unknown) {
   const quote = (row: any) => (typeof row.evidence === 'string' ? row.evidence : '');
   for (const row of Array.isArray(rows) ? rows : []) {
     if (!row || typeof row.key !== 'string') continue;
-    const { key, value } = row;
+    const key = row.key;
+    let value = row.value;
+    if (key === 'amenities') {
+      const supported = (item: any) => amenitySupported(item?.name ?? item, quote(row));
+      if (Array.isArray(value)) {
+        value = value.filter(supported);
+        if (!value.length) continue;
+      } else if (!supported(value)) continue;
+    }
     if (!Object.prototype.hasOwnProperty.call(suggestions, key)) {
       suggestions[key] = value;
       evidence[key] = quote(row);
@@ -385,10 +403,11 @@ export function cleanListingSuggestions(input: unknown, opts: { allowPrivate?: b
     if (value == null || value === '' || (Array.isArray(value) && !value.length)) continue;
     const f = S.FIELDS[key];
     if (key === 'amenities') {
-      if (Array.isArray(value)) {
+      const amenities = typeof value === 'string' ? [value] : value;
+      if (Array.isArray(amenities)) {
         // The value schema is a union; now and then the model answers in the payment-plan row shape
         // ({"name":"sh_pool","value":"Swimming Pool",…}), where the amenity ID is in "name".
-        const named = value.map((item: any) => (item && typeof item === 'object' && typeof item.name === 'string' ? item.name : item));
+        const named = amenities.map((item: any) => (item && typeof item === 'object' && typeof item.name === 'string' ? item.name : item));
         const ids = [...new Set(named.filter((id): id is string => typeof id === 'string' && Object.prototype.hasOwnProperty.call(S.AMENITY, id)))];
         if (ids.length) out[key] = ids;
       }

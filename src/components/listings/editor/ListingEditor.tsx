@@ -6,8 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Icon } from '@/components/ui/Icon';
-import { AiField as Field, AiNotice, AiReviewContext, AiStatus, type AiFieldState, type AiSuggestion } from '@/components/ui/AiAssist';
-import { AiAutofill, type AiFoundPhotos } from '@/components/profiles/AiAutofill';
+import { AiField as Field, AiReviewContext, AiStatus, type AiFieldState, type AiSuggestion } from '@/components/ui/AiAssist';
+import { AiAutofill, AiChatMessage, type AiFoundPhotos } from '@/components/profiles/AiAutofill';
 import type { AiPhoto } from './AiPhotoSuggestions';
 import { useFeedback } from '@/components/providers/FeedbackProvider';
 import { useStoreVersion } from '@/hooks/useStore';
@@ -154,7 +154,6 @@ export function ListingEditor({ id = undefined }) {
   const savingRef = useRef(false);
   const editRevision = useRef(0);
   const [previewOpen, setPreviewOpen] = useState(false);
-  const aiFirstStep = useRef(1);
   const Lref = useRef(L);
   const dirtyRef = useRef(false);
   const stepRef = useRef(step);
@@ -270,6 +269,7 @@ export function ListingEditor({ id = undefined }) {
   // has waits as a suggestion in its field. Charged to the member's AI credits.
   const [seoBusy, setSeoBusy] = useState(false);
   const [seoError, setSeoError] = useState('');
+  const [seoReply, setSeoReply] = useState('');
   const [seoIssues, setSeoIssues] = useState<string[]>([]);
   const seoQueued = useRef(false);
   const seoRunning = useRef(false);
@@ -278,6 +278,7 @@ export function ListingEditor({ id = undefined }) {
     seoRunning.current = true;
     setSeoBusy(true);
     setSeoError('');
+    setSeoReply('');
     try {
       const response = await fetch('/api/listing-seo', {
         method: 'POST',
@@ -290,7 +291,7 @@ export function ListingEditor({ id = undefined }) {
       if (hasPublished(savedRef.current) || hasPublished(Lref.current)) {
         setField('seo', out.seo);
         setSeoIssues(Array.isArray(out.issues) ? out.issues : []);
-        toast('SEO title, meta description and FAQ are ready in Marketing.');
+        setSeoReply('The meta description and FAQ are ready in Marketing.');
         return;
       }
       const current = Lref.current.editor.d;
@@ -310,11 +311,10 @@ export function ListingEditor({ id = undefined }) {
         return setIn(next, 'editor.ai', { ...ai, changes, suggestions: { ...(ai.suggestions || {}), ...pending } });
       });
       setSeoIssues(Array.isArray(out.issues) ? out.issues : []);
-      toast(
+      setSeoReply(
         Object.keys(pending).length
-          ? 'SEO is ready. A new title and description are waiting for your review in Marketing.'
-          : 'SEO title, meta description and FAQ are ready in Marketing.',
-        { duration: 6000 },
+          ? 'You can review the suggested listing copy in Marketing.'
+          : 'The meta description and FAQ are ready in Marketing.',
       );
     } catch (error) {
       setSeoError(error instanceof Error ? error.message : 'SEO could not be written.');
@@ -816,7 +816,6 @@ export function ListingEditor({ id = undefined }) {
     setAiAmenChanges(amenChanges);
     setAiChanges(changes);
     setAiSuggestions((current) => ({ ...current, ...pending }));
-    aiFirstStep.current = selected.length ? Math.min(...selected.map(stepOf)) : 1;
     toast(photoCount ? `AI suggestions are ready in the listing fields. ${photoCount} photo${photoCount === 1 ? '' : 's'} found — choose which to add in Photos & media.` : 'AI suggestions are ready in the listing fields.', photoCount ? { duration: 6000 } : undefined);
     // First autofill, then SEO: write the SEO content from what autofill found.
     if (filled || Object.keys(pending).length) seoQueued.current = true;
@@ -1022,26 +1021,23 @@ export function ListingEditor({ id = undefined }) {
             context="listing"
             current={L.editor.d}
             onApply={applyAiSuggestions}
-            onReview={() => go(aiFirstStep.current, true)}
             onUndo={undoAiChanges}
             sidebar
-            hideSummary
+            listingReview={aiRan ? { filled: aiFilled, edited: aiEdited, missing: aiMissingRequired, review: Object.keys(aiSuggestions).length } : undefined}
+            chatReply={seoBusy ? (
+              <AiChatMessage loading>Writing your SEO title, meta description and FAQ…</AiChatMessage>
+            ) : seoError ? (
+              <AiChatMessage>
+                {seoError}{' '}
+                <button type="button" className="underline" onClick={() => void runSeo()}>Try again</button>
+              </AiChatMessage>
+            ) : seoReply ? (
+              <AiChatMessage>
+                {L.seo?.title && <>SEO title <strong className="block">{L.seo.title}</strong></>}
+                {seoReply}
+              </AiChatMessage>
+            ) : null}
           />
-          {(Object.keys(aiChanges).length > 0 || Object.keys(aiAmenChanges).length > 0 || Object.keys(aiSuggestions).length > 0 || !!aiPlanChange) && <AiNotice onReview={() => go(aiFirstStep.current, true)} filled={aiFilled} edited={aiEdited} missing={aiMissingRequired} review={Object.keys(aiSuggestions).length} onUndo={undoAiChanges} />}
-          {seoBusy && (
-            <p className="flex items-center gap-2 text-[13px] text-muted" role="status">
-              <Icon name="stars" />
-              Writing the SEO title, description and FAQ from these details…
-            </p>
-          )}
-          {!seoBusy && seoError && (
-            <p className="text-[13px] text-warn" role="alert">
-              SEO: {seoError}{' '}
-              <button type="button" className="underline" onClick={() => void runSeo()}>
-                Try again
-              </button>
-            </p>
-          )}
         </aside>
 
         <form

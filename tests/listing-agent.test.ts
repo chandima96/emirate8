@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { evidenceFeedback, evidenceProblems, linkAllowed, urlsIn, type AgentInput } from '../src/lib/listingAgent';
-import { listingAiOutputSchema } from '../src/lib/listingAutofill';
+import { evidenceFeedback, evidenceProblems, linkAllowed, projectBrochureLabels, urlsIn, type AgentInput } from '../src/lib/listingAgent';
+import { cleanListingSuggestions, listingAiOutputSchema, rowsToSuggestions } from '../src/lib/listingAutofill';
+import { appendListingFiles, brochureText, isListingPdf, printedBrochureAreas } from '../src/lib/listingBrochure';
+import { alignBrochureCommunity, applyBrochureCover, brochureCoverIdentity } from '../src/lib/listingAutofillServer';
 
 const page: AgentInput = {
   label: 'Website - example.com',
@@ -51,4 +53,98 @@ test('the agent schema accepts any label; the route schema still restricts them'
   const fixed = listingAiOutputSchema(false, ['a', 'b']) as any;
   assert.deepEqual(free.properties.sources.items.properties.label, { type: 'string' });
   assert.deepEqual(fixed.properties.sources.items.properties.label.enum, ['a', 'b']);
+});
+
+test('the visual recheck is scoped to multi-unit PDF sources', () => {
+  const document = { ...pdf, blocks: [{ type: 'document' }] };
+  const fields = [{ key: 'bedrooms', value: '1' }, { key: 'bedrooms', value: '2' }];
+  assert.deepEqual(projectBrochureLabels({ sources: [{ label: pdf.label, fields }, { label: page.label, fields }] }, [document, page]), [pdf.label]);
+  assert.deepEqual(projectBrochureLabels({ sources: [{ label: pdf.label, fields: fields.slice(0, 1) }] }, [document]), []);
+});
+
+test('ANWA ARIA brochure rows reach the listing fields, including a single amenity', () => {
+  // Separate TYPE / COUNT, AED / USD and payment-plan columns on brochure page 10.
+  const fields = [
+    { key: 'buildingName', value: 'ANWA ARIA', evidence: 'ANWA ARIA' },
+    { key: 'ptype', value: 'apartment', evidence: 'TOWER RESIDENCES' },
+    { key: 'ptype', value: 'duplex', evidence: 'PODIUM DUPLEXES' },
+    { key: 'bedrooms', value: 'studio', evidence: 'STUDIO 43' },
+    { key: 'bedrooms', value: '2', evidence: '2 BEDROOM 62' },
+    { key: 'unitPrice', value: 'AED 1M', evidence: 'AED 1M | USD 272K' },
+    { key: 'amenities', value: 'sh_gym', evidence: 'Gymnasium' },
+    { key: 'milestones', value: [
+      { name: 'During construction', mode: 'pct', value: '60', trigger: 'construction', when: '' },
+      { name: 'Upon completion', mode: 'pct', value: '40', trigger: 'handover', when: '' },
+    ], evidence: '60% During Construction | 40% Upon Completion' },
+  ];
+  const { suggestions } = rowsToSuggestions(fields);
+  const result = cleanListingSuggestions({ purpose: 'sale', devStatus: 'offplan', txn: 'initial', ...suggestions });
+  assert.deepEqual(result.ptypeMulti, ['apartment', 'duplex']);
+  assert.deepEqual(result.bedroomsMulti, ['studio', '2']);
+  assert.equal(result.unitPrice, '1000000');
+  assert.deepEqual(result.amenities, ['sh_gym']);
+  assert.deepEqual(result.milestones.map((row) => [row.trigger, row.value]), [['construction', '60'], ['handover', '40']]);
+  assert.equal(result.parking, undefined);
+  assert.equal(cleanListingSuggestions({ amenities: 'invented' }).amenities, undefined);
+});
+
+test('general brochure parking facilities do not imply a private parking amenity', () => {
+  const { suggestions } = rowsToSuggestions([
+    { key: 'amenities', value: 'covered_parking', evidence: 'Ample parking facilities' },
+    { key: 'amenities', value: 'allocated_parking', evidence: 'Car parking' },
+    { key: 'amenities', value: 'lounge', evidence: 'Multi-purpose hall' },
+    { key: 'amenities', value: 'sh_pool', evidence: 'Swimming pool' },
+    { key: 'amenities', value: 'allocated_parking', evidence: 'One assigned parking space per unit' },
+  ]);
+  assert.deepEqual(cleanListingSuggestions(suggestions).amenities, ['sh_pool', 'allocated_parking']);
+});
+
+test('a cover can lead with the parent community in larger print than the advertised project', () => {
+  assert.deepEqual(brochureCoverIdentity('Arabian Ranches III', 'RUBA', 'ruba-townhouses-phase-ii.pdf'), { project: 'RUBA', community: 'Arabian Ranches III' });
+  assert.deepEqual(brochureCoverIdentity('Seascape', 'Rashid Yachts & Marina', 'sales.pdf'), { project: 'Seascape', community: 'Rashid Yachts & Marina' });
+  const duplicated = { buildingName: 'Arabian Ranches III', communityId: 'Arabian Ranches III', subcommunity: 'Ruba', title: 'Arabian Ranches III at Ruba' };
+  applyBrochureCover(duplicated, { project: 'Ruba', community: 'Arabian Ranches III' });
+  assert.deepEqual(duplicated, { buildingName: 'Ruba', communityId: 'Arabian Ranches III', title: 'Ruba at Arabian Ranches III' });
+});
+
+test('small brochures keep their original visual pages and get text under the same attachment index', async () => {
+  const titleDeed = new File(['document'], 'deed.txt', { type: 'text/plain' });
+  const { PDFDocument } = await import('pdf-lib');
+  const original = await PDFDocument.create();
+  original.addPage().drawText('Azizi Raffi in Al Furjan');
+  const file = new File([new Uint8Array(await original.save())], 'project.PDF', { type: 'application/octet-stream' });
+  assert.ok(isListingPdf(file));
+  assert.equal(isListingPdf(new File(['photo'], 'image.pdf', { type: 'image/png' })), false);
+  const form = new FormData();
+  await appendListingFiles(form, [titleDeed, file], new AbortController().signal);
+  assert.deepEqual(form.getAll('files'), [titleDeed, file]);
+  assert.match(String(form.get('pdfText:1')), /Azizi Raffi in Al Furjan/);
+  assert.equal(form.has('pdfText:0'), false);
+  await assert.rejects(appendListingFiles(new FormData(), [file], AbortSignal.abort()), { name: 'AbortError' });
+});
+
+test('floor-plan ranges use comparable printed totals and retain later pages in a long brochure', () => {
+  const first = 'UNIT Area (m²) Area (ft²)\nSuite Area 64.32 692.34\nBalcony 6.31 67.92\nTotal 70.63 760.26';
+  const last = 'UNIT Area (ft2) Area (m2)\nSuite Area 1,733.69 161.07\nBalcony 1,079.19 100.26\nTotal 2,812.88 261.33';
+  const text = brochureText([first, 'room dimension '.repeat(5000), last]);
+  assert.deepEqual(printedBrochureAreas(text, 'all'), {
+    unitArea: { raw: '70.63', unit: 'sqm', rawMax: '261.33' },
+    balconyArea: { raw: '6.31', unit: 'sqm', rawMax: '100.26' },
+  });
+  assert.deepEqual(printedBrochureAreas(text, '3').unitArea, { raw: '261.33', unit: 'sqm' });
+  assert.deepEqual(printedBrochureAreas(text, '1,99'), {});
+  assert.deepEqual(printedBrochureAreas(text, ''), {});
+  assert.ok(text.includes('Total 2,812.88 261.33'));
+  assert.ok(text.length <= 60_000);
+  assert.equal(brochureText(['', '']), '');
+  assert.doesNotMatch(brochureText([first.replace('Total 70.63', 'Total 5')]), /Labelled floor-plan tables/);
+});
+
+test('the printed address supports the order of a development and its known district', () => {
+  const proposal = { emirate: 'Dubai', communityId: 'Waada', subcommunity: 'Dubai South' };
+  alignBrochureCommunity(proposal, 'Sales centre in Dubai South. Introducing Waada.');
+  assert.equal(proposal.communityId, 'Waada');
+  alignBrochureCommunity(proposal, 'The future of living in WAADA,\nDUBAI SOUTH');
+  assert.equal(proposal.communityId, 'Dubai South');
+  assert.equal(proposal.subcommunity, 'Waada');
 });

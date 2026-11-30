@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useRef, type ComponentProps } from 'react';
+import { createContext, useContext, type ComponentProps } from 'react';
 import { Icon } from './Icon';
 import { AiBadge, Field } from './Field';
 
@@ -51,42 +51,4 @@ export function AiField(allProps: ComponentProps<typeof Field> & { value?: unkno
       <div className="mt-2 flex gap-2"><button type="button" className="btn btn-dark btn-sm" onClick={() => review.use(id)}>Use suggestion</button><button type="button" className="btn btn-ghost btn-sm" onClick={() => review.keep(id)}>Keep mine</button></div>
     </div>}
   </Field>;
-}
-
-export function AiNotice({ filled, edited, missing = 0, review = 0, onUndo, onReview }: { filled: number; edited: number; missing?: number; review?: number; onUndo: () => void; onReview: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const box = el.getBoundingClientRect();
-    if (box.top < 0 || box.bottom > window.innerHeight) {
-      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
-    }
-  }, []);
-  const counts = [
-    { label: 'Filled by AI', count: filled, icon: 'stars', color: 'text-[#5142a7]' },
-    { label: 'Edited by you', count: edited, icon: 'pencil', color: 'text-muted' },
-    { label: 'Required fields to complete', count: missing, icon: 'exclamation-circle', color: 'text-danger' },
-    { label: 'Suggestions to review', count: review, icon: 'lightbulb', color: 'text-warn' },
-  ];
-  return (
-    <div ref={ref} className="aif-glass aif-glass-results p-5">
-      <div role="status">
-        <h3 className="text-base font-semibold text-ink">Autofill results</h3>
-        <dl className="mt-3 divide-y divide-line">
-          {counts.filter(({ count }) => count > 0).map(({ label, count, icon, color }) => (
-            <div key={label} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-              <dt className="flex items-center gap-2.5"><Icon name={icon} className={color} />{label}</dt>
-              <dd className="font-semibold tabular-nums">{count}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-      <div className="mt-4 grid gap-2">
-        <button type="button" className="btn btn-outline" onClick={onReview}>Review listing details<Icon name="arrow-right" /></button>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onUndo}><Icon name="arrow-counterclockwise" />Undo AI changes</button>
-      </div>
-    </div>
-  );
 }

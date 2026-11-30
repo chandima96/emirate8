@@ -44,3 +44,6 @@ src/app/(payload)/custom.scss
 
 # Local media uploads (when S3 is not configured)
 /media
+
+# Local brochure PDFs
+/brochure/

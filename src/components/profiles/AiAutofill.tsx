@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { AiCreditsBadge, AiCreditsCard, readAiResponse, useAiCredits } from '@/components/ai/AiCredits';
+import { appendListingFiles, isListingPdf, LISTING_ATTACHMENTS_MB, LISTING_PDF_MB, MIB } from '@/lib/listingBrochure';
 import './profiles.css';
 
 /* "Fill Profile with AI" / "Create Listing with AI" — React port of UI_Changes/emirate8-page-updates/js/ai-autofill.js.
@@ -25,8 +26,8 @@ type Props = {
   onReview?: () => void;
   onUndo?: () => void;
   onManual?: () => void;
-  /** Hide the success summary card (the page shows its own AI notice instead). Errors still show. */
-  hideSummary?: boolean;
+  listingReview?: { filled: number; edited: number; missing: number; review: number };
+  chatReply?: ReactNode;
   id?: string;
   /** Start with the resource panel open (e.g. arriving via #autofill). */
   defaultOpen?: boolean;
@@ -97,8 +98,7 @@ const COPY = {
 };
 const TYPES: Record<string, string> = { pdf: 'PDF', txt: 'Text', jpg: 'Image', jpeg: 'Image', png: 'Image', webp: 'Image' };
 const TYPE_ICON: Record<string, string> = { PDF: 'file-earmark-pdf', Text: 'file-earmark-text', Image: 'file-earmark-image' };
-// Matches the server limits in /api/listing-autofill and /api/profile-autofill (22 MB keeps one request under 32 MB).
-const MAX_FILE = 20 * 1048576, MAX_TOTAL = 22 * 1048576, MAX_ITEMS = 12, MAX_LINKS = 5, MAX_TEXT = 60000;
+const MAX_ITEMS = 12, MAX_LINKS = 5, MAX_TEXT = 60000;
 
 type Res = { id: string; kind: 'file' | 'link'; name: string; size?: number; type?: string; file?: File; url?: string; state: 'ready' | 'error' | 'processing' | 'read' | 'used' | 'notread'; msg?: string };
 type StepState = 'wait' | 'run' | 'ok' | 'warn' | 'err' | 'skip';
@@ -131,8 +131,17 @@ function collectCandidates(sources: { label: string; suggestions: Record<string,
   return out;
 }
 
-export function AiAutofill({ context, current, onApply, onReview, onUndo, onManual, hideSummary = false, id = 'ai-autofill', defaultOpen = false, sidebar = false }: Props) {
+export function AiChatMessage({ loading = false, children }: { loading?: boolean; children: ReactNode }) {
+  return <div className={'aif-chat__bubble' + (loading ? ' aif-chat__bubble--loading' : '')}>
+    <Icon name="stars" />
+    <span>{children}</span>
+    {loading && <span className="aif-chat__typing" aria-hidden="true"><i /><i /><i /></span>}
+  </div>;
+}
+
+export function AiAutofill({ context, current, onApply, onReview, onUndo, onManual, listingReview, chatReply, id = 'ai-autofill', defaultOpen = false, sidebar = false }: Props) {
   const C = COPY[context];
+  const totalLimitMB = context === 'listing' ? LISTING_ATTACHMENTS_MB : 22;
   const { out: noCredits } = useAiCredits();
   const [bannerOpen, setOpen] = useState(defaultOpen);
   const open = sidebar || bannerOpen;
@@ -197,9 +206,10 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
       if (next.some((r) => r.kind === 'file' && r.name === f.name && r.size === f.size)) return errs.push(f.name + ' is already attached.');
       const r: Res = { id: uid(), kind: 'file', name: f.name, size: f.size, type: type || ext.toUpperCase() || 'File', file: f, state: 'ready' };
       const total = next.reduce((s, x) => s + (x.state !== 'error' ? x.size || 0 : 0), 0);
+      const fileLimitMB = context === 'listing' && isListingPdf(f) ? LISTING_PDF_MB : 20;
       if (!type) Object.assign(r, { state: 'error', msg: 'Unsupported format. Use ' + C.typeHint.split(' — ')[0] + '.' });
-      else if (f.size > MAX_FILE) Object.assign(r, { state: 'error', msg: 'Larger than 20 MB.' });
-      else if (total + f.size > MAX_TOTAL) Object.assign(r, { state: 'error', msg: 'Attachments can total up to 22 MB.' });
+      else if (f.size > fileLimitMB * MIB) Object.assign(r, { state: 'error', msg: `Larger than ${fileLimitMB} MB.` });
+      else if (total + f.size > totalLimitMB * MIB) Object.assign(r, { state: 'error', msg: `Attachments can total up to ${totalLimitMB} MB.` });
       next.push(r);
     });
     setRes(next);
@@ -292,14 +302,16 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
     request.current = controller;
     try {
       const form = new FormData();
-      for (const r of files) form.append('files', r.file as File);
+      const attachments = files.map((r) => r.file as File);
+      if (context === 'listing') await appendListingFiles(form, attachments, controller.signal);
+      else for (const file of attachments) form.append('files', file);
       for (const r of links) form.append('website', r.url as string);
       if (body) form.set('text', body.slice(0, MAX_TEXT));
-      form.set('profile', JSON.stringify(current || {}));
+      if (context !== 'listing') form.set('profile', JSON.stringify(current || {}));
       const response = await fetch(context === 'listing' ? '/api/listing-autofill' : '/api/profile-autofill', { method: 'POST', body: form, credentials: 'same-origin', signal: controller.signal });
       const out = await readAiResponse(response);
       if (controller.signal.aborted) return;
-      if (!response.ok) throw new Error(out.error || 'Could not analyze those resources.');
+      if (!response.ok) throw new Error(out.error || (response.status === 413 ? 'The upload is too large for this server. Try fewer files or split the brochure into smaller PDFs.' : 'Could not analyze those resources.'));
       const sources = (Array.isArray(out.sources) ? out.sources : []).filter((s: any) => s && typeof s.label === 'string' && s.suggestions && typeof s.suggestions === 'object');
       const candidates = collectCandidates(sources);
       const chosen: Record<string, any> = {};
@@ -319,6 +331,7 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
         links: (Array.isArray(out.images) ? out.images : []).filter((i: any) => i && typeof i.url === 'string' && /^https?:\/\//.test(i.url)).map((i: any) => ({ url: i.url, source: String(i.source || ''), other: i.other === true })),
       };
       const sum = await onApply(chosen, Object.keys(chosen), candidates, photos);
+      if (controller.signal.aborted) return;
       const review = (sum.missing || 0) + (sum.review || 0);
       st[3] = [review || sum.errors ? 'warn' : 'ok', sum.filled + ' filled · ' + review + ' need your input' + (sum.errors ? ' · ' + sum.errors + ' error' + (sum.errors === 1 ? '' : 's') : '') + (sum.kept ? ' · ' + sum.kept + ' of your entries kept' : '')];
       paint();
@@ -335,9 +348,11 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
       setStatus('Processing finished — nothing was added to your form.');
       setResult({ ok: false, message });
     } finally {
-      if (request.current === controller) request.current = null;
-      setBusy(false);
-      setTimeout(() => resultRef.current?.focus({ preventScroll: true }), 30);
+      if (request.current === controller) {
+        request.current = null;
+        setBusy(false);
+        setTimeout(() => resultRef.current?.focus({ preventScroll: true }), 30);
+      }
     }
   };
 
@@ -413,6 +428,20 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
     </div>
   );
 
+  const listingChat = sidebar && context === 'listing';
+  const showReview = listingChat && !busy && (listingReview || result?.ok);
+  const activeStep = steps?.findIndex(([state]) => state === 'run') ?? -1;
+  let chatMessage = activeStep >= 0 ? C.steps[activeStep] + '…' : 'Processing your resources…';
+  if (showReview) {
+    const filled = listingReview?.filled ?? (result?.ok ? result.sum.filled : 0);
+    chatMessage = `I filled ${filled} listing ${filled === 1 ? 'field' : 'fields'}.`;
+    if (listingReview?.edited) chatMessage += ` You edited ${listingReview.edited}.`;
+    if (listingReview?.missing) chatMessage += ` ${listingReview.missing} required ${listingReview.missing === 1 ? 'field still needs' : 'fields still need'} your input.`;
+    if (listingReview?.review) chatMessage += ` I have ${listingReview.review} ${listingReview.review === 1 ? 'suggestion' : 'suggestions'} for you to review.`;
+    if (result?.ok && result.sum.errors) chatMessage += ' Check the flagged fields for errors.';
+  }
+  if (result && 'message' in result) chatMessage = result.message;
+
   return (
     <div className={'e8p e8p--ai' + (sidebar ? ' aif-sidebar aif-glass' : '') + (open ? ' is-open' : '') + (busy ? ' is-busy' : '')} data-ai-autofill={context}>
       {sidebar ? (
@@ -462,11 +491,19 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
       <div className={'aif-panel' + (entering ? ' is-entering' : '')} id={id + '-panel'} hidden={!open} onAnimationEnd={() => setEntering(false)}>
         <div className="aif-panel__head">
           {!sidebar && <span className="aif-orb" aria-hidden="true" />}
-          <div>
+          <div className={listingChat ? 'aif-chat' : undefined}>
             {!sidebar && <h3 id={id + '-pt'} tabIndex={-1}>
               {C.panel}
             </h3>}
-            <p>{sidebar ? 'Paste property details, add a listing link, or upload a brochure.' : C.support}</p>
+            {listingChat && <div role="status" aria-live="polite" aria-atomic="true">
+              {(steps || showReview) && <AiChatMessage key={busy ? activeStep : 'reply'} loading={busy}>{chatMessage}</AiChatMessage>}
+            </div>}
+            {listingChat && busy && <button type="button" className="linkish aif-chat__cancel" onClick={cancel}>Cancel</button>}
+            {showReview && listingReview && onUndo && <div className="aif-chat__actions">
+              <button type="button" className="btn btn-ghost btn-sm" onClick={undo}><Icon name="arrow-counterclockwise" /> Undo AI changes</button>
+            </div>}
+            {listingChat && <div role="status" aria-atomic="true" className="aif-chat__reply">{chatReply}</div>}
+            {(!listingChat || (!steps && !showReview && !chatReply)) && <p>{listingChat ? 'Paste property details, add a listing link, or upload a brochure.' : C.support}</p>}
           </div>
           {!sidebar && <button type="button" className="aif-x" aria-label={'Close ' + C.panel} onClick={() => toggle(false)}>
             <Icon name="x-lg" />
@@ -648,11 +685,11 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
           />
         </form>
         <p className="aif-limits">
-          Up to {MAX_ITEMS} items ({MAX_LINKS} links) · 20 MB per file · 22 MB total.{!sidebar && ' Pasted text is input for extraction, not a message.'}
+          Up to {MAX_ITEMS} items ({MAX_LINKS} links) · {context === 'listing' ? `${LISTING_PDF_MB} MB per PDF, 20 MB per other file` : '20 MB per file'} · {totalLimitMB} MB total.{!sidebar && ' Pasted text is input for extraction, not a message.'}
         </p>
         <AiCreditsBadge className="aif-credits" />
 
-        {steps && (
+        {steps && !listingChat && (
           <div className="aif-progress">
             <p className="aif-progress__t" role="status" aria-live="polite">
               {status}
@@ -677,7 +714,7 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
           </div>
         )}
 
-        {result && !(hideSummary && result.ok) && (
+        {result && !listingChat && (
           <div className="aif-result" tabIndex={-1} ref={resultRef}>
             {result.ok ? (
               <div className="aif-sum">

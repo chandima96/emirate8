@@ -6,7 +6,17 @@ import { rowsToSuggestions } from './listingAutofill';
 import { dropUnsupported } from './listingAutofillServer';
 
 /** One thing the agent read: an uploaded file, pasted text or a web page. `text` is null for PDFs and images. */
-export type AgentInput = { label: string; blocks: any[]; text: string | null; page: boolean; linked?: boolean };
+export type AgentInput = { label: string; blocks: any[]; text: string | null; page: boolean; linked?: boolean; pdfText?: string; cover?: { project: string; community: string } };
+
+/** Multi-unit PDFs need a second look at the project identity and the scope of their floor plans. */
+export function projectBrochureLabels(parsed: any, inputs: AgentInput[]): string[] {
+  const documents = new Set(inputs.filter((i) => !i.cover && i.blocks.some((b) => b.type === 'document')).map((i) => i.label));
+  return (Array.isArray(parsed?.sources) ? parsed.sources : []).filter((source: any) => {
+    if (!documents.has(source?.label)) return false;
+    const { suggestions } = rowsToSuggestions(source.fields);
+    return [suggestions.bedrooms, suggestions.ptype].some((v) => Array.isArray(v) && v.length > 1) || !!suggestions.unitArea?.rawMax;
+  }).map((source: any) => source.label);
+}
 
 const URL_RE = /https?:\/\/[^\s<>"'`)\]}]+/gi;
 
