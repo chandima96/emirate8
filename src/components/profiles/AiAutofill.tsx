@@ -25,8 +25,8 @@ type Props = {
   onReview?: () => void;
   onUndo?: () => void;
   onManual?: () => void;
-  /** Hide the success summary card (the page shows its own AI notice instead). Errors still show. */
-  hideSummary?: boolean;
+  listingReview?: { filled: number; edited: number; missing: number; review: number };
+  chatReply?: ReactNode;
   id?: string;
   /** Start with the resource panel open (e.g. arriving via #autofill). */
   defaultOpen?: boolean;
@@ -131,7 +131,15 @@ function collectCandidates(sources: { label: string; suggestions: Record<string,
   return out;
 }
 
-export function AiAutofill({ context, current, onApply, onReview, onUndo, onManual, hideSummary = false, id = 'ai-autofill', defaultOpen = false, sidebar = false }: Props) {
+export function AiChatMessage({ loading = false, children }: { loading?: boolean; children: ReactNode }) {
+  return <div className={'aif-chat__bubble' + (loading ? ' aif-chat__bubble--loading' : '')}>
+    <Icon name="stars" />
+    <span>{children}</span>
+    {loading && <span className="aif-chat__typing" aria-hidden="true"><i /><i /><i /></span>}
+  </div>;
+}
+
+export function AiAutofill({ context, current, onApply, onReview, onUndo, onManual, listingReview, chatReply, id = 'ai-autofill', defaultOpen = false, sidebar = false }: Props) {
   const C = COPY[context];
   const { out: noCredits } = useAiCredits();
   const [bannerOpen, setOpen] = useState(defaultOpen);
@@ -319,6 +327,7 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
         links: (Array.isArray(out.images) ? out.images : []).filter((i: any) => i && typeof i.url === 'string' && /^https?:\/\//.test(i.url)).map((i: any) => ({ url: i.url, source: String(i.source || ''), other: i.other === true })),
       };
       const sum = await onApply(chosen, Object.keys(chosen), candidates, photos);
+      if (controller.signal.aborted) return;
       const review = (sum.missing || 0) + (sum.review || 0);
       st[3] = [review || sum.errors ? 'warn' : 'ok', sum.filled + ' filled · ' + review + ' need your input' + (sum.errors ? ' · ' + sum.errors + ' error' + (sum.errors === 1 ? '' : 's') : '') + (sum.kept ? ' · ' + sum.kept + ' of your entries kept' : '')];
       paint();
@@ -335,9 +344,11 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
       setStatus('Processing finished — nothing was added to your form.');
       setResult({ ok: false, message });
     } finally {
-      if (request.current === controller) request.current = null;
-      setBusy(false);
-      setTimeout(() => resultRef.current?.focus({ preventScroll: true }), 30);
+      if (request.current === controller) {
+        request.current = null;
+        setBusy(false);
+        setTimeout(() => resultRef.current?.focus({ preventScroll: true }), 30);
+      }
     }
   };
 
@@ -413,6 +424,20 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
     </div>
   );
 
+  const listingChat = sidebar && context === 'listing';
+  const showReview = listingChat && !busy && (listingReview || result?.ok);
+  const activeStep = steps?.findIndex(([state]) => state === 'run') ?? -1;
+  let chatMessage = activeStep >= 0 ? C.steps[activeStep] + '…' : 'Processing your resources…';
+  if (showReview) {
+    const filled = listingReview?.filled ?? (result?.ok ? result.sum.filled : 0);
+    chatMessage = `I filled ${filled} listing ${filled === 1 ? 'field' : 'fields'}.`;
+    if (listingReview?.edited) chatMessage += ` You edited ${listingReview.edited}.`;
+    if (listingReview?.missing) chatMessage += ` ${listingReview.missing} required ${listingReview.missing === 1 ? 'field still needs' : 'fields still need'} your input.`;
+    if (listingReview?.review) chatMessage += ` I have ${listingReview.review} ${listingReview.review === 1 ? 'suggestion' : 'suggestions'} for you to review.`;
+    if (result?.ok && result.sum.errors) chatMessage += ' Check the flagged fields for errors.';
+  }
+  if (result && 'message' in result) chatMessage = result.message;
+
   return (
     <div className={'e8p e8p--ai' + (sidebar ? ' aif-sidebar aif-glass' : '') + (open ? ' is-open' : '') + (busy ? ' is-busy' : '')} data-ai-autofill={context}>
       {sidebar ? (
@@ -462,11 +487,19 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
       <div className={'aif-panel' + (entering ? ' is-entering' : '')} id={id + '-panel'} hidden={!open} onAnimationEnd={() => setEntering(false)}>
         <div className="aif-panel__head">
           {!sidebar && <span className="aif-orb" aria-hidden="true" />}
-          <div>
+          <div className={listingChat ? 'aif-chat' : undefined}>
             {!sidebar && <h3 id={id + '-pt'} tabIndex={-1}>
               {C.panel}
             </h3>}
-            <p>{sidebar ? 'Paste property details, add a listing link, or upload a brochure.' : C.support}</p>
+            {listingChat && <div role="status" aria-live="polite" aria-atomic="true">
+              {(steps || showReview) && <AiChatMessage key={busy ? activeStep : 'reply'} loading={busy}>{chatMessage}</AiChatMessage>}
+            </div>}
+            {listingChat && busy && <button type="button" className="linkish aif-chat__cancel" onClick={cancel}>Cancel</button>}
+            {showReview && listingReview && onUndo && <div className="aif-chat__actions">
+              <button type="button" className="btn btn-ghost btn-sm" onClick={undo}><Icon name="arrow-counterclockwise" /> Undo AI changes</button>
+            </div>}
+            {listingChat && <div role="status" aria-atomic="true" className="aif-chat__reply">{chatReply}</div>}
+            {(!listingChat || (!steps && !showReview && !chatReply)) && <p>{listingChat ? 'Paste property details, add a listing link, or upload a brochure.' : C.support}</p>}
           </div>
           {!sidebar && <button type="button" className="aif-x" aria-label={'Close ' + C.panel} onClick={() => toggle(false)}>
             <Icon name="x-lg" />
@@ -652,7 +685,7 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
         </p>
         <AiCreditsBadge className="aif-credits" />
 
-        {steps && (
+        {steps && !listingChat && (
           <div className="aif-progress">
             <p className="aif-progress__t" role="status" aria-live="polite">
               {status}
@@ -677,7 +710,7 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
           </div>
         )}
 
-        {result && !(hideSummary && result.ok) && (
+        {result && !listingChat && (
           <div className="aif-result" tabIndex={-1} ref={resultRef}>
             {result.ok ? (
               <div className="aif-sum">
