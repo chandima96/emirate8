@@ -11,7 +11,7 @@ import { useStoreVersion, usePublicListings } from '@/hooks/useStore';
 import { fmtNumber, fmtPrice, listingUrl, relTime } from '@/lib/store';
 import { copyText } from '@/lib/share';
 import { cx } from '@/lib/utils';
-import { FEED_DEFAULT_LIMIT, FEED_PAGE_LIMIT, isInFeed } from '@/lib/propertyFeed';
+import { FEED_DEFAULT_LIMIT, FEED_PAGE_LIMIT, TEAM_FEED_PATH, isInFeed } from '@/lib/propertyFeed';
 import {
   changeFeed,
   excludeFromFeed,
@@ -65,7 +65,7 @@ function CopyField({ id, label, value, mono = true }) {
   );
 }
 
-function ApiAccess({ inFeedCount, onNewKey }) {
+function ApiAccess({ inFeedCount, onNewKey, isAgency }) {
   const feed = useFeed();
   const { toast, confirm } = useFeedback();
   const [newKey, setNewKey] = useState('');
@@ -137,7 +137,7 @@ function ApiAccess({ inFeedCount, onNewKey }) {
       </div>
 
       <div className="mt-4 grid gap-3 md:grid-cols-2">
-        <CopyField id="feed-endpoint" label="Endpoint (GET)" value={feed.endpoint} />
+        <CopyField id="feed-endpoint" label="Properties endpoint (GET)" value={feed.endpoint} />
         <div>
           <p className="label text-2xs">API key</p>
           {feed.key ? (
@@ -153,6 +153,18 @@ function ApiAccess({ inFeedCount, onNewKey }) {
           )}
         </div>
       </div>
+
+      {isAgency && (
+        <div className="mt-4 grid items-center gap-3 border-t border-line pt-4 md:grid-cols-2">
+          <div>
+            <h3 className="text-sm font-semibold text-ink">Agency team</h3>
+            <p className="mt-1 text-xs text-muted">
+              Use the same API key to fetch public team members. Each member includes the published properties assigned to them in your agency feed.
+            </p>
+          </div>
+          <CopyField id="team-feed-endpoint" label="Team endpoint (GET)" value={new URL(TEAM_FEED_PATH, feed.endpoint).href} />
+        </div>
+      )}
 
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" className={cx('btn btn-sm', feed.key ? 'btn-outline' : 'btn-dark')} disabled={busy} onClick={generate}>
@@ -220,6 +232,22 @@ function ApiAccess({ inFeedCount, onNewKey }) {
               offplan, contact, brokers, enquiry, createdAt and updatedAt. One property: <code>GET {'{endpoint}'}/&lt;id or reference&gt;</code>.
             </p>
           </div>
+          {isAgency && <div>
+            <p className="font-semibold text-ink">Agency team (agency keys)</p>
+            <p className="mt-1 text-xs text-muted">
+              <code>GET /api/v1/feed/team</code> returns each public team member with their assigned feed properties (optional <code>?role=broker|manager|viewer</code>).{' '}
+              <code>GET /api/v1/feed/team/&lt;id or slug&gt;</code> returns one member with the agency properties assigned to them.
+              On the properties endpoint, <code>?broker=&lt;id or slug&gt;</code> keeps the properties a broker handles.
+            </p>
+            <details className="mt-2 text-xs">
+              <summary className="cursor-pointer font-medium text-ink">Example team response (selected fields)</summary>
+              <pre className="mt-2 overflow-x-auto rounded bg-ink p-3 text-white">{JSON.stringify({
+                data: [{ id: '41', name: 'Sara Ali', role: 'broker', assignedProperties: 1,
+                  properties: [{ id: 'p1', title: 'Dubai Marina apartment' }] }],
+                meta: { total: 1 },
+              }, null, 2)}</pre>
+            </details>
+          </div>}
           <div>
             <p className="font-semibold text-ink">Enquiries</p>
             <p className="mt-1 text-xs text-muted">
@@ -379,7 +407,7 @@ export function PropertyFeed() {
     <div className="mx-auto max-w-[1100px] pb-24">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="h2 text-[24px] lg:text-[28px]">Property Feed API</h1>
+          <h1 className="h2 text-[24px] lg:text-[28px]">Feed API</h1>
           <p className="mt-1 max-w-[620px] text-[14px] text-muted">
             Show Emirate08 published properties on your own website. Every published property is in your feed by
             default — remove the ones you don’t want to share.
@@ -427,10 +455,10 @@ export function PropertyFeed() {
       </div>
 
       <div className="mt-4">
-        <ApiAccess inFeedCount={inCount} onNewKey={setTestKey} />
+        <ApiAccess isAgency={isAgency} inFeedCount={inCount} onNewKey={setTestKey} />
       </div>
       <div className="mt-4">
-        <FeedTester apiKey={testKey} onKeyChange={setTestKey} hasKey={!!feed.key} />
+        <FeedTester isAgency={isAgency} apiKey={testKey} onKeyChange={setTestKey} hasKey={!!feed.key} />
       </div>
 
       {/* Filters */}

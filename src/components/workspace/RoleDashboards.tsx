@@ -6,7 +6,7 @@ import { useSession } from '@/components/providers/SessionProvider';
 import { useFeedback } from '@/components/providers/FeedbackProvider';
 import { Icon } from '@/components/ui/Icon';
 import { PropertyCard } from '@/components/property/PropertyCard';
-import { notificationPropertyHref } from '@/lib/notificationLinks';
+import { notificationHref } from '@/lib/notificationLinks';
 import { routes } from '@/lib/routes';
 import { useRouter } from 'next/navigation';
 import { KpiValueBone, PropertyCardBones, RowBones } from './PageSkeletons';
@@ -181,13 +181,13 @@ export function AgencyDashboard() {
     const result = await response.json();
     if (!response.ok) return setMessage(result.error || 'Could not create invitation.');
     setForm({ name: '', email: '', role: 'agency_broker' });
-    setMessage(result.linkedExistingBroker ? 'Invitation email sent to the broker.' : 'Invitation email sent with a temporary password.');
+    setMessage(result.linkedExistingBroker ? result.message || 'Invitation sent to the broker.' : 'Invitation email sent with a temporary password.');
     load();
   };
   const inviteBroker = async (broker) => {
     const response = await fetch('/api/role-workspace', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'invite-team', name: broker.name, email: broker.email, role: 'agency_broker' }) });
     const result = await response.json();
-    setMessage(response.ok ? 'Invitation email sent to the broker.' : (result.error || 'Could not invite this broker.'));
+    setMessage(response.ok ? result.message || 'Invitation sent to the broker.' : (result.error || 'Could not invite this broker.'));
     setBrokerMatches((current) => current.filter((item) => item.id !== broker.id));
     if (response.ok) load();
   };
@@ -314,7 +314,7 @@ export function AgencyTeamDashboard() {
     setBusy(false);
     if (!response.ok) return setMessage(result.error || 'Could not create invitation.');
     setForm({ name: '', email: '', role: 'agency_broker' });
-    setMessage(result.linkedExistingBroker ? 'Invitation email sent to the broker.' : 'Invitation email sent with a temporary password.');
+    setMessage(result.linkedExistingBroker ? result.message || 'Invitation sent to the broker.' : 'Invitation email sent with a temporary password.');
     await load();
   };
 
@@ -339,7 +339,7 @@ export function AgencyTeamDashboard() {
     const response = await fetch('/api/role-workspace', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ action: 'invite-team', name: broker.name, email: broker.email, role: 'agency_broker' }) });
     const result = await response.json();
     setBusy(false);
-    setMessage(response.ok ? 'Invitation email sent to the broker.' : (result.error || 'Could not invite this broker.'));
+    setMessage(response.ok ? result.message || 'Invitation sent to the broker.' : (result.error || 'Could not invite this broker.'));
     setMatches((current) => current.filter((item) => item.id !== broker.id));
     if (response.ok) await load();
   };
@@ -440,7 +440,7 @@ export function NotificationsCenter() {
   };
   const openNotification = async (item) => {
     if (!item.read) await read(item.id);
-    const href = notificationPropertyHref(item);
+    const href = notificationHref(item);
     if (href) router.push(href);
   };
   return (
@@ -453,6 +453,7 @@ export function NotificationsCenter() {
             <button type="button" className="min-w-0 flex-1 text-left" onClick={() => void openNotification(item)}>
               <p className="font-semibold">{item.title}</p>
               <p className="mt-1 text-sm text-muted">{item.message}</p>
+              {item.invitationToken && <span className="mt-2 block text-xs font-semibold text-sage-ink">Accept invitation</span>}
             </button>
             {!item.read && (
               <button className="btn btn-outline btn-sm" onClick={() => read(item.id)}>

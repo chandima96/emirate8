@@ -53,7 +53,7 @@ export function AiField(allProps: ComponentProps<typeof Field> & { value?: unkno
   </Field>;
 }
 
-export function AiNotice({ filled, edited, missing = 0, review = 0, onUndo }: { filled: number; edited: number; missing?: number; review?: number; onUndo: () => void }) {
+export function AiNotice({ filled, edited, missing = 0, review = 0, onUndo, onReview }: { filled: number; edited: number; missing?: number; review?: number; onUndo: () => void; onReview: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -64,14 +64,29 @@ export function AiNotice({ filled, edited, missing = 0, review = 0, onUndo }: { 
       el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
     }
   }, []);
-  return <div ref={ref} className="ai-notice relative isolate mb-6 flex flex-wrap items-center gap-4 overflow-hidden rounded-xl border-2 border-[#c9c4ff] bg-[radial-gradient(ellipse_at_100%_0%,rgba(185,169,255,0.28),transparent_42%),radial-gradient(ellipse_at_0%_100%,rgba(70,210,232,0.14),transparent_40%),linear-gradient(115deg,#ffffff_0%,#f5f6ff_58%,#f3eeff_100%)] p-5 sm:gap-5 sm:p-6" role="status">
-    <span aria-hidden="true" className="ai-notice-icon relative z-10 grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[#38cde4] via-[#7177ec] to-[#b26de2] text-white shadow-[0_8px_22px_rgba(104,105,221,0.38)]"><Icon name="stars" className="text-2xl" /></span>
-    <div className="relative z-10 min-w-0 flex-1">
-      <b className="block text-lg font-semibold leading-snug tracking-tight text-[#252c69] sm:text-xl">AI has prepared these details.</b>
-      <p className="mt-0.5 text-sm text-[#4a5288] sm:text-[15px]">Please review them before continuing.</p>
-      <div className="mt-3 flex flex-wrap gap-2 text-xs"><span className="inline-flex items-center gap-1.5 rounded-full border border-[#d8d5fb] bg-white/90 px-3 py-1.5 font-semibold text-[#5142a7]"><Icon name="stars" />{filled} AI-filled</span><span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white/90 px-3 py-1.5 font-semibold text-muted"><Icon name="pencil" />{edited} edited</span>{missing > 0 && <span className="inline-flex items-center gap-1.5 rounded-full border border-[#ef9a92] bg-[#fff4f2] px-3 py-1.5 font-semibold text-[#b42318]"><Icon name="exclamation-circle" />{missing} required {missing === 1 ? 'field needs' : 'fields need'} your input</span>}{review > 0 && <span className="inline-flex items-center gap-1.5 rounded-full border border-[#f0d7a8] bg-[#fffaf0] px-3 py-1.5 font-semibold text-warn"><Icon name="lightbulb" />{review} AI {review === 1 ? 'suggestion' : 'suggestions'} to review</span>}</div>
+  const counts = [
+    { label: 'Filled by AI', count: filled, icon: 'stars', color: 'text-[#5142a7]' },
+    { label: 'Edited by you', count: edited, icon: 'pencil', color: 'text-muted' },
+    { label: 'Required fields to complete', count: missing, icon: 'exclamation-circle', color: 'text-danger' },
+    { label: 'Suggestions to review', count: review, icon: 'lightbulb', color: 'text-warn' },
+  ];
+  return (
+    <div ref={ref} className="aif-glass aif-glass-results p-5">
+      <div role="status">
+        <h3 className="text-base font-semibold text-ink">Autofill results</h3>
+        <dl className="mt-3 divide-y divide-line">
+          {counts.filter(({ count }) => count > 0).map(({ label, count, icon, color }) => (
+            <div key={label} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+              <dt className="flex items-center gap-2.5"><Icon name={icon} className={color} />{label}</dt>
+              <dd className="font-semibold tabular-nums">{count}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      <div className="mt-4 grid gap-2">
+        <button type="button" className="btn btn-outline" onClick={onReview}>Review listing details<Icon name="arrow-right" /></button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onUndo}><Icon name="arrow-counterclockwise" />Undo AI changes</button>
+      </div>
     </div>
-    <span aria-hidden="true" className="pointer-events-none absolute -right-10 -top-12 -z-0 h-40 w-40 rounded-full bg-[radial-gradient(circle,rgba(141,132,255,0.24),transparent_68%)] blur-lg" />
-    <button type="button" className="relative z-10 btn btn-ghost btn-sm" onClick={onUndo}><Icon name="arrow-counterclockwise" />Undo AI changes</button>
-  </div>;
+  );
 }

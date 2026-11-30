@@ -228,7 +228,7 @@ export function NetworkDetail({ id }) {
               {n.available && <SelectButton n={n} className="btn-lg w-full" onToggle={toggle} />}
             </div>
             <p className="mt-4 border-t border-line pt-4 text-2xs leading-[1.6] text-muted">
-              Properties in your feed are shared with your website through the property feed API. Adding one doesn’t notify the listing broker.
+              Properties in your feed are shared with your website through the Feed API. Adding one doesn’t notify the listing broker.
             </p>
           </div>
         </aside>
