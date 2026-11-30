@@ -890,7 +890,7 @@ export function BrokerProfileBuilder() {
         <div className="info-note">
           <Icon name="diagram-3" />
           <span>
-            Current agency on Emirate08: <b>{currentAgency ? currentAgency.name : 'none (independent broker)'}</b>. This is set when an agency adds you to its team, and is what your hero, listings and the agency’s Team page use. A “current” entry here must match it.
+            View your agency memberships and assigned properties in <Link className="underline" href="/my-agencies">My Agencies</Link>.
           </span>
         </div>
         <ul className="exp-list" aria-labelledby="exp-l">

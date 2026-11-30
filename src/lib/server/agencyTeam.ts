@@ -1,4 +1,6 @@
 import 'server-only';
+import { belongsToAgency } from './brokerMemberships';
+import { memberRole } from './roleWorkspace/member';
 import type { Payload } from 'payload';
 import { planIdForAudience } from '@/config/plans';
 import { brokerIdsOf } from '@/lib/propertyBrokers';
@@ -68,6 +70,9 @@ async function makeIndependent(payload: Payload, member: any, agencyId: string) 
     await updateProperty(payload, doc, { ownerAgency: null, ownerType: 'other' }, { ownerAgency: null, ownerType: 'other' });
   }
 
+  await payload.db.pool.query('DELETE FROM broker_agency_memberships WHERE agency_id = $1 AND member_id = $2', [agencyId, member.id]);
+  if (memberAgencyId(member) !== agencyId) return;
+
   // 3. The account becomes an independent broker account (same login, broker plan tier).
   const { agency: _agency, agencyId: _legacyAgencyId, ...profile } = member.profile || {};
   const { agency: _portfolioAgency, ...portfolio } = profile.portfolio || {};
@@ -108,11 +113,11 @@ export async function removeTeamMember(payload: Payload, admin: any, targetId: u
   if (String(targetId) === String(admin.id)) return { error: 'You cannot remove your own agency account.', status: 400 };
 
   const member: any = await payload.findByID({ collection: 'members', id: Number(targetId), depth: 0, overrideAccess: true, disableErrors: true });
-  if (!member || memberAgencyId(member) !== agencyId) return { error: 'That person is not on your team.', status: 404 };
+  if (!member || !(await belongsToAgency(payload, member, agencyId))) return { error: 'That person is not on your team.', status: 404 };
   if (isAgencyAdmin(member)) return { error: 'Another agency admin account cannot be removed here.', status: 403 };
 
   try {
-    if (member.profile?.agency?.agencyRole === 'agency_broker') {
+    if (memberRole(member) === 'broker') {
       await makeIndependent(payload, member, agencyId);
       return { ok: true, outcome: 'independent' };
     }

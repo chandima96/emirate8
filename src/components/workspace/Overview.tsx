@@ -69,7 +69,10 @@ export function Overview() {
     let alive = true;
     fetch('/api/role-workspace?developerNetwork=preview', { credentials: 'same-origin', cache: 'no-store' })
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error('Could not load developer properties.'))))
-      .then((result) => { if (alive) setDeveloperProperties(result.developerProperties || []); })
+      .then((result) => {
+        if (!alive) return;
+        setDeveloperProperties(result.developerProperties || []);
+      })
       .catch(() => { if (alive) setDeveloperProperties([]); })
       .finally(() => { if (alive) setDeveloperPropertiesLoading(false); });
     return () => { alive = false; };

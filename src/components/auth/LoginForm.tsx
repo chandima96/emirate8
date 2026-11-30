@@ -88,7 +88,7 @@ export function LoginForm() {
         (field === 'password' ? passRef : loginRef).current?.focus();
         return;
       }
-      router.push(res.user.mustChangePassword ? `/change-password?next=${encodeURIComponent('/agency-dashboard')}` : afterSignIn(next, role(res.user) === 'buyer'));
+      router.push(res.user.mustChangePassword ? `/change-password?next=${encodeURIComponent('/dashboard')}` : afterSignIn(next, role(res.user) === 'buyer'));
     });
   };
 

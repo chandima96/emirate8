@@ -1,3 +1,4 @@
+import { memberRole } from './roleWorkspace/member';
 import { unstable_cache } from 'next/cache';
 import configPromise from '@payload-config';
 import { getPayload } from 'payload';
@@ -14,7 +15,7 @@ import { PLAN_CATALOG } from '@/config/plans';
 export const loadPublicData = unstable_cache(async () => {
   const config = await configPromise;
   const payload = await getPayload({ config });
-  const [propertyResult, brokerResult, memberResult, planResult, agencyResult] = await Promise.all([
+  const [propertyResult, brokerResult, memberResult, planResult, agencyResult, affiliations] = await Promise.all([
     payload.find({
       collection: 'properties',
       where: {
@@ -36,7 +37,19 @@ export const loadPublicData = unstable_cache(async () => {
     }),
     payload.find({ collection: 'plans', sort: 'sortOrder', limit: 100, depth: 0, overrideAccess: true }),
     payload.find({ collection: 'agencies', limit: 500, depth: 1, overrideAccess: true }),
+    payload.db.pool.query('SELECT member_id, agency_id FROM broker_agency_memberships'),
   ]);
+
+  const linkedAgencies = new Map<number, string[]>();
+  for (const row of affiliations.rows) {
+    const ids = linkedAgencies.get(row.member_id) || [];
+    ids.push(String(row.agency_id));
+    linkedAgencies.set(row.member_id, ids);
+  }
+  const organizationIds = (member: any) => [...new Set([
+    String(member.profile?.agency?.agencyId || member.profile?.agencyId || ''),
+    ...(linkedAgencies.get(member.id) || []),
+  ].filter(Boolean))];
 
   const sampleBrokers = brokerResult.docs
     .map((doc: any) => doc.appData)
@@ -70,11 +83,11 @@ export const loadPublicData = unstable_cache(async () => {
     const broker = {
       id: member.id,
       userId: member.id,
-      type: member.accountType === 'agency' ? 'agency' : 'broker',
+      type: memberRole(member) === 'agency' ? 'agency' : 'broker',
       slug: portfolio.slug,
       name,
       title:
-        portfolio.title || (member.accountType === 'agency' ? 'Real Estate Agency' : 'Licensed Real Estate Broker'),
+        portfolio.title || (memberRole(member) === 'agency' ? 'Real Estate Agency' : 'Licensed Real Estate Broker'),
       location: portfolio.location || '',
       headline: portfolio.headline || '',
       intro: portfolio.intro || '',
@@ -102,11 +115,12 @@ export const loadPublicData = unstable_cache(async () => {
       email: privacy.showEmail === false ? '' : portfolio.publicEmail || '',
       preferred: portfolio.preferred || 'whatsapp',
       agency: portfolio.agency?.name ? portfolio.agency : null,
-      independent: member.accountType !== 'agency' && !portfolio.agency?.name,
-      agencyName: member.accountType === 'agency' ? '' : portfolio.agency?.name || '',
+      independent: !organizationIds(member).length && memberRole(member) !== 'agency' && !portfolio.agency?.name,
+      agencyName: memberRole(member) === 'agency' ? '' : portfolio.agency?.name || '',
       agencyId: portfolio.agency?.name || '',
       organizationId: profile.agency?.agencyId || profile.agencyId || '',
-      agencyRole: profile.agency?.agencyRole || '',
+      organizationIds: organizationIds(member),
+      agencyRole: profile.agency?.agencyRole || (linkedAgencies.has(member.id) ? 'agency_broker' : ''),
       showClosed: portfolio.showClosed !== false,
       defaultSort: portfolio.defaultSort || 'featured',
       featuredOrder: portfolio.featuredOrder || [],
@@ -133,11 +147,9 @@ export const loadPublicData = unstable_cache(async () => {
   for (const member of memberResult.docs as any[]) {
     const profile = member.profile && typeof member.profile === 'object' ? member.profile : {};
     const portfolio = profile.portfolio || {};
-    const orgId = String(profile.agency?.agencyId || profile.agencyId || '');
-    if (!orgId || profile.agency?.agencyRole !== 'agency_broker' || portfolio.isPublic === false) continue;
+    if (memberRole(member) !== 'broker' || portfolio.isPublic === false) continue;
     const name = portfolio.displayName || member.name || 'Agency broker';
-    const team = agencyTeams.get(orgId) || [];
-    team.push({
+    const entry = {
       id: member.id,
       slug: portfolio.slug || undefined,
       name,
@@ -145,8 +157,12 @@ export const loadPublicData = unstable_cache(async () => {
       title: portfolio.title || 'Real estate broker',
       photo: portfolio.photo || '',
       specialties: portfolio.specialties || [],
-    });
-    agencyTeams.set(orgId, team);
+    };
+    for (const orgId of organizationIds(member)) {
+      const team = agencyTeams.get(orgId) || [];
+      team.push(entry);
+      agencyTeams.set(orgId, team);
+    }
   }
   for (const agency of memberBrokers) {
     if (agency.type !== 'agency') continue;
@@ -169,7 +185,7 @@ export const loadPublicData = unstable_cache(async () => {
           broker.agency?.agencyRole !== 'agency_admin',
       );
     const teamMembers = memberBrokers.filter(
-      (member) => String(member.organizationId || '') === String(doc.id) && member.type !== 'agency',
+      (member) => member.organizationIds.includes(String(doc.id)) && member.type !== 'agency',
     );
     const agencyAccount = teamMembers.find((member) => member.type === 'agency');
     const areas = [...new Set([

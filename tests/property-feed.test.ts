@@ -135,11 +135,11 @@ test('a single property is found by ID, reference or slug', () => {
   assert.equal(findFeedProperty(catalogue, 'nope'), null);
 });
 
-test('independent brokers and agency admins can use the feed; team brokers, developers and buyers cannot', () => {
+test('agency-affiliated brokers retain the same feed access as independent brokers', () => {
   assert.equal(canUseFeedAccount('broker', undefined), true);
   assert.equal(canUseFeedAccount('agency', 'agency_admin'), true);
   assert.equal(canUseFeedAccount('agency', undefined), true);
-  assert.equal(canUseFeedAccount('agency', 'agency_broker'), false);
+  assert.equal(canUseFeedAccount('agency', 'agency_broker'), true);
   assert.equal(canUseFeedAccount('developer', undefined), false);
   assert.equal(canUseFeedAccount('owner', undefined), false);
   assert.equal(canUseFeedAccount('buyer', undefined), false);

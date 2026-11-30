@@ -12,13 +12,9 @@ export const FEED_PATH = '/api/v1/feed/properties';
 export const TEAM_FEED_PATH = '/api/v1/feed/team';
 export const TEAM_PATH = '/api/v1/feed/team';
 
-/**
- * Who can use the feed: independent brokers and agency admins (the agency's own account).
- * Brokers working inside an agency team (agencyRole "agency_broker") use their agency's feed instead.
- */
-export function canUseFeedAccount(accountType: unknown, agencyRole: unknown) {
-  if (accountType === 'broker') return true;
-  return accountType === 'agency' && agencyRole !== 'agency_broker';
+/** Brokers (including legacy agency-broker accounts) and agency workspaces have feed access. */
+export function canUseFeedAccount(accountType: unknown, _agencyRole: unknown) {
+  return accountType === 'broker' || accountType === 'agency';
 }
 
 /**

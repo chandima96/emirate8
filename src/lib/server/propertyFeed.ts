@@ -1,4 +1,6 @@
 import 'server-only';
+import { agencyBrokerReview } from '@/lib/agencyBrokerReview';
+import { memberRole } from './roleWorkspace/member';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import configPromise from '@payload-config';
 import { getPayload, type Payload } from 'payload';
@@ -32,7 +34,7 @@ export function generateApiKey() {
 /** Independent brokers and agency admins with an active account (see canUseFeedAccount). */
 export function canUseFeed(member: any) {
   return Boolean(
-    member && member.isSuspended !== true && canUseFeedAccount(member.accountType, member.profile?.agency?.agencyRole),
+    member && !agencyBrokerReview(member) && member.isSuspended !== true && canUseFeedAccount(memberRole(member), member.profile?.agency?.agencyRole),
   );
 }
 
@@ -186,29 +188,52 @@ export function recordFeedUse(payload: Payload, feed: any) {
     .catch((error) => console.error('[property-feed] Could not record usage:', error));
 }
 
-/* ---------- Rate limit (per key, per server instance) ---------- */
+/* Each feed has one active key. Lock its row so concurrent servers share the same quota. */
+const FEED_RATE_LIMIT = 5;
+const HOUR_MS = 60 * 60 * 1000;
 
-export const FEED_RATE_LIMIT = 120;
-const WINDOW_MS = 60_000;
-const hits = new Map<string, number[]>();
-
-export function rateLimit(hash: string, now = Date.now()) {
-  const recent = (hits.get(hash) || []).filter((at) => now - at < WINDOW_MS);
-  const allowed = recent.length < FEED_RATE_LIMIT;
-  if (allowed) recent.push(now);
-  hits.set(hash, recent);
-  if (hits.size > 5000) {
-    for (const [k, v] of hits) if (!v.some((at) => now - at < WINDOW_MS)) hits.delete(k);
+async function rateLimit(payload: Payload, feedId: number, hash: string) {
+  const client = await payload.db.pool.connect();
+  try {
+    await client.query('BEGIN');
+    const locked = await client.query('SELECT id FROM api_feeds WHERE id = $1 AND key_hash = $2 FOR UPDATE', [feedId, hash]);
+    if (!locked.rowCount) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const { rows } = await client.query(
+      `SELECT (SELECT hits FROM feed_request_windows WHERE feed_id = $1 AND key_hash = $2) AS hits,
+              (extract(epoch FROM clock_timestamp()) * 1000)::bigint AS now_ms`,
+      [feedId, hash],
+    );
+    const now = Number(rows[0].now_ms);
+    const hits = (rows[0].hits ?? []).map(Number).filter((at: number) => now - at < HOUR_MS);
+    const allowed = hits.length < FEED_RATE_LIMIT;
+    if (allowed) {
+      hits.push(now);
+      await client.query(
+        `INSERT INTO feed_request_windows (feed_id, key_hash, hits) VALUES ($1, $2, $3)
+         ON CONFLICT (feed_id) DO UPDATE SET key_hash = EXCLUDED.key_hash, hits = EXCLUDED.hits`,
+        [feedId, hash, hits],
+      );
+    }
+    await client.query('COMMIT');
+    const reset = hits[0] + HOUR_MS;
+    return {
+      allowed,
+      retryAfter: Math.ceil((reset - now) / 1000),
+      headers: {
+        'X-RateLimit-Limit': String(FEED_RATE_LIMIT),
+        'X-RateLimit-Remaining': String(FEED_RATE_LIMIT - hits.length),
+        'X-RateLimit-Reset': String(Math.ceil(reset / 1000)),
+      },
+    };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
   }
-  const reset = Math.ceil(((recent[0] ?? now) + WINDOW_MS) / 1000);
-  return {
-    allowed,
-    headers: {
-      'X-RateLimit-Limit': String(FEED_RATE_LIMIT),
-      'X-RateLimit-Remaining': String(Math.max(0, FEED_RATE_LIMIT - recent.length)),
-      'X-RateLimit-Reset': String(reset),
-    } as Record<string, string>,
-  };
 }
 
 export const FEED_CORS = {
@@ -227,11 +252,14 @@ export const FEED_CORS = {
 export async function startFeedRequest(request: Request) {
   const auth = await authenticateFeedRequest(request);
   if (auth.error) return { response: NextResponse.json({ error: auth.error }, { status: auth.status, headers: FEED_CORS }) };
-  const limit = rateLimit(auth.hash!);
+  const limit = await rateLimit(auth.payload!, auth.feed.id, auth.hash!);
+  if (!limit) {
+    return { response: NextResponse.json({ error: 'This API key has been revoked.' }, { status: 401, headers: FEED_CORS }) };
+  }
   const headers = { ...FEED_CORS, ...limit.headers, 'Cache-Control': 'private, max-age=60' };
   if (!limit.allowed) {
     return {
-      response: NextResponse.json({ error: 'Rate limit exceeded. Try again in a minute.' }, { status: 429, headers: { ...headers, 'Retry-After': '60' } }),
+      response: NextResponse.json({ error: 'The hourly feed request limit has been reached.' }, { status: 429, headers: { ...headers, 'Cache-Control': 'no-store', 'Retry-After': String(limit.retryAfter) } }),
     };
   }
   return { auth: auth as Required<Pick<FeedAuth, 'payload' | 'feed' | 'hash'>>, headers };
@@ -244,7 +272,7 @@ const idOf = (value: any) => (value && typeof value === 'object' ? String(value.
 /** The agency of an agency admin's feed, or null for an independent broker's feed. */
 export function feedAgencyId(feed: any) {
   const member = feed?.member;
-  if (!member || member.accountType !== 'agency') return null;
+  if (!member || memberRole(member) !== 'agency') return null;
   return idOf(member.profile?.agency?.agencyId ?? member.profile?.agencyId) || null;
 }
 
@@ -261,7 +289,7 @@ export async function feedTeam(feed: any, agencyId: string) {
     (l) => idOf(l.ownerAgency) === agencyId && isInFeed(config, l.id),
   );
   return (data.memberBrokers as any[])
-    .filter((p) => String(p.organizationId || '') === agencyId && p.agencyRole && p.agencyRole !== 'agency_admin')
+    .filter((p) => p.organizationIds.includes(agencyId) && p.agencyRole && p.agencyRole !== 'agency_admin')
     .map((profile) => {
       const assigned = agencyListings.filter((l) => (l.brokerProfiles || []).some((b: any) => String(b?.id) === String(profile.id)));
       return { member: toFeedTeamMember(profile, assigned.length), properties: assigned.map((l) => toFeedProperty(l, signer)) };

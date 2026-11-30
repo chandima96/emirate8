@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { agencyBrokerReview } from '@/lib/agencyBrokerReview';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Wordmark } from '@/components/layout/Wordmark';
@@ -19,6 +20,7 @@ import { notificationHref } from '@/lib/notificationLinks';
 
 const SECTIONS = [
   ['/dashboard', 'overview', 'Overview'],
+  ['/my-agencies', 'myAgencies', 'My Agencies'],
   ['/listings', 'listings', 'My Listings'],
   ['/enquiries', 'enquiries', 'Enquiries'],
   ['/profile', 'profile', 'Profile'],
@@ -62,18 +64,17 @@ export function AppShell({ children }) {
   const [, active, sectionHeading] = sectionFor(pathname);
   const heading = pathname === '/profile' && role === 'agency' ? 'Agency Portfolio' : pathname === '/profile' && role === 'developer' ? 'Company Profile' : sectionHeading;
 
+  const review = agencyBrokerReview(user);
+  const reviewPath = review === 'submit' ? '/agency-verification' : '/dashboard';
+
   useEffect(() => {
     if (!ready) return;
-    const isAgencyBroker = role === 'agency' && user?.agency?.agencyRole === 'agency_broker';
-    const brokerCredentials = user?.credentials || {};
-    const hasBrokerCredentials = /^\d{3,8}$/.test(String(brokerCredentials.brn || '')) &&
-      Boolean(brokerCredentials.expiry) && Boolean(brokerCredentials.cardFile);
     if (!user) router.replace('/unauthorized?next=' + encodeURIComponent(pathname + window.location.search));
-    else if (user.mustChangePassword && pathname !== '/change-password') router.replace('/change-password?next=' + encodeURIComponent('/agency-dashboard'));
-    else if (isAgencyBroker && !hasBrokerCredentials && pathname !== '/agency-verification') router.replace('/agency-verification');
-    else if (isAgencyBroker && user.credentialStatus !== 'verified' && (pathname === '/listings' || pathname.startsWith('/listings/'))) router.replace('/agency-verification');
+    else if (user.mustChangePassword && pathname !== '/change-password') router.replace('/change-password?next=' + encodeURIComponent('/dashboard'));
+    else if (review && pathname !== reviewPath) router.replace(reviewPath);
+    else if (!review && pathname === '/agency-verification') router.replace('/dashboard');
     else if (role === 'buyer') router.replace('/saved?workspace=brokers');
-    else if (role !== 'agency' && pathname === '/agency-team') router.replace('/agency-dashboard');
+    else if (role !== 'agency' && ['/agency-dashboard', '/agency-team'].includes(pathname)) router.replace('/dashboard');
     else if (role === 'agency' && pathname === '/dashboard') router.replace('/agency-dashboard');
     else if (role === 'developer' && pathname === '/dashboard') router.replace('/developer-dashboard');
     else if (!['broker', 'agency'].includes(role) && pathname === '/developer-network') router.replace('/developer-dashboard');
@@ -83,13 +84,13 @@ export function AppShell({ children }) {
     else if (role !== 'broker' && (pathname === '/network' || pathname.startsWith('/network/'))) {
       router.replace(role === 'developer' ? '/developer-dashboard' : '/agency-dashboard');
     }
-  }, [ready, user, role, pathname, router]);
+  }, [ready, user, role, pathname, router, review, reviewPath]);
 
   const feed = useFeed();
   useEffect(() => {
     if (!ready) return;
     // The property feed API belongs to independent brokers and agency admins.
-    if (user && canUseFeedAccount(role, user.agency?.agencyRole)) loadFeed();
+    if (user && !agencyBrokerReview(user) && canUseFeedAccount(role, user.agency?.agencyRole)) loadFeed();
     else resetFeedClient();
   }, [ready, user, role]);
 
@@ -108,7 +109,7 @@ export function AppShell({ children }) {
     };
   }, [open, close]);
 
-  const allowed = ready && user && ['broker', 'agency', 'developer'].includes(role);
+  const allowed = ready && user && !review && ['broker', 'agency', 'developer'].includes(role);
   const [notifications, setNotifications] = useState([]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const notificationRef = useRef(null);
@@ -193,6 +194,29 @@ export function AppShell({ children }) {
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.href = '/';
   };
+
+  if (ready && role === 'broker' && ['/agency-dashboard', '/agency-team'].includes(pathname)) {
+    return <WorkspacePageSkeleton pathname="/dashboard" role={role} />;
+  }
+  if (ready && user && (review || pathname === '/agency-verification')) {
+    if (user.mustChangePassword || pathname !== reviewPath || !review) return <WorkspacePageSkeleton pathname={pathname} role={role} />;
+    return (
+      <>
+        <header className="flex items-center justify-end border-b border-line bg-white px-5 py-3">
+          <button type="button" className="btn btn-outline btn-sm" onClick={logout}>Sign out</button>
+        </header>
+        {review === 'submit' ? children : (
+          <main className="mx-auto max-w-3xl px-5 py-10">
+            <h1 className="h2">Broker dashboard</h1>
+            <section className="mt-6 rounded-xl border border-line bg-white p-6">
+              <h2 className="font-semibold">Credentials under review</h2>
+              <p className="mt-2 text-sm text-muted">We received your RERA credentials. Your broker workspace will open once a reviewer approves them.</p>
+            </section>
+          </main>
+        )}
+      </>
+    );
+  }
 
   return (
     <div className="min-h-screen lg:pl-[224px]">

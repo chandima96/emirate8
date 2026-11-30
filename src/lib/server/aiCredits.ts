@@ -27,7 +27,7 @@ async function resolvePool(payload: Awaited<ReturnType<typeof payloadClient>>, m
   const member: any = await payload.findByID({ collection: 'members', id: memberId, depth: 0, overrideAccess: true });
   let pool: any = member;
   const agencyId = member.profile?.agency?.agencyId || member.profile?.agencyId;
-  if (agencyId && member.profile?.agency?.agencyRole !== 'agency_admin') {
+  if (agencyId && member.accountType === 'agency' && !['agency_admin', 'agency_broker'].includes(member.profile?.agency?.agencyRole)) {
     const owner = await payload.find({
       collection: 'members',
       where: { and: [{ 'profile.agency.agencyId': { equals: agencyId } }, { 'profile.agency.agencyRole': { equals: 'agency_admin' } }] },
@@ -37,7 +37,7 @@ async function resolvePool(payload: Awaited<ReturnType<typeof payloadClient>>, m
     });
     if (owner.docs[0]) pool = owner.docs[0];
   }
-  const planId = planIdForAudience(pool.plan, audienceOf(pool.accountType));
+  const planId = planIdForAudience(pool.plan, audienceOf(pool.profile?.agency?.agencyRole === 'agency_broker' ? 'broker' : pool.accountType));
   const found = await payload.find({ collection: 'plans', where: { slug: { equals: planId } }, limit: 1, depth: 0, overrideAccess: true });
   const stored = (found.docs[0] as any)?.aiCredits;
   const allowance = typeof stored === 'number' ? stored : PLAN_CATALOG[planId]?.aiCredits ?? 0;

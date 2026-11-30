@@ -17,8 +17,8 @@ function AcceptAgencyInvite() {
       const response = await fetch('/api/role-workspace', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ action: 'accept-team-invite', token }) });
       const result = await response.json();
       if (!response.ok) { setMessage(result.error || 'This invitation could not be accepted.'); return; }
-      setMessage('Invitation accepted. Opening your agency workspace…');
-      window.location.assign('/agency-dashboard');
+      setMessage('Invitation accepted. Opening your workspace…');
+      window.location.assign('/dashboard');
     })();
   }, [router, token]);
   return <main className="flex min-h-screen items-center justify-center bg-ink-deep px-5"><div className="w-full max-w-md rounded-2xl bg-white p-8"><Wordmark /><p className="mt-8 text-sm text-muted">{token ? message : 'This invitation link is invalid.'}</p></div></main>;

@@ -1,3 +1,4 @@
+import { agencyBrokerReview, REVIEW_REQUIRED } from '@/lib/agencyBrokerReview';
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/server/session';
 import { creditsAfter, startAiRequest } from '@/lib/server/aiCredits';
@@ -17,6 +18,7 @@ const DEFAULT_ANTHROPIC_MODEL = 'claude-haiku-4-5-20251001';
 
 export async function POST(request: Request) {
   const session = await getSession(request.headers);
+  if (agencyBrokerReview(session.data.user)) return NextResponse.json({ error: REVIEW_REQUIRED }, { status: 403 });
   if (!session.data.user) return NextResponse.json({ error: 'Sign in to use profile autofill.' }, { status: 401 });
   if (!['broker', 'agency', 'developer'].includes(session.data.user.type)) return NextResponse.json({ error: 'Profile autofill is for broker, agency and developer accounts.' }, { status: 403 });
   // toAppUser maps legacy "owner" accounts to "developer".

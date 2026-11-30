@@ -3,6 +3,8 @@ import { NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import { generateTemporaryPassword, sendNewMemberCredentials, smtpFailureHint } from '@/lib/server/mailer';
 import { syncMemberBroker } from '@/lib/server/member-brokers';
+import { agencyRosterWhere, brokerAgencies } from '../brokerMemberships';
+import { invalidateCmsCache } from '@/lib/payloadCacheHooks';
 import { removeTeamMember } from '@/lib/server/agencyTeam';
 import { PLAN_CATALOG, planIdForAudience } from '@/config/plans';
 import type { MemberContext } from '../memberContext';
@@ -13,7 +15,7 @@ export async function inviteTeam({ payload, member }: MemberContext, body: Recor
   const currentAgencyId = agencyId(member);
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   if (!currentAgencyId || !email) return NextResponse.json({ error: 'Agency and invitee email are required.' }, { status: 400 });
-  const agencyMembers = await payload.find({ collection: 'members', where: { 'profile.agency.agencyId': { equals: currentAgencyId } }, limit: 100, overrideAccess: true });
+  const agencyMembers = await payload.find({ collection: 'members', where: await agencyRosterWhere(payload, currentAgencyId), limit: 100, overrideAccess: true });
   const pendingInvites = await payload.find({ collection: 'agency-invitations', where: { and: [{ agency: { equals: currentAgencyId } }, { status: { equals: 'pending' } }] }, limit: 100, overrideAccess: true });
   const agencyPlanId = planIdForAudience(member.plan, 'agency');
   const seatLimit = PLAN_CATALOG[agencyPlanId].seats;
@@ -42,9 +44,11 @@ export async function inviteTeam({ payload, member }: MemberContext, body: Recor
   const existingMember = (await payload.find({ collection: 'members', where: { email: { equals: email } }, limit: 1, overrideAccess: true })).docs[0] as any;
   const agencyDoc: any = await payload.findByID({ collection: 'agencies', id: currentAgencyId, overrideAccess: true });
   if (existingMember) {
-    if (existingMember.accountType !== 'broker' || agencyId(existingMember)) {
+    const affiliations = await brokerAgencies(payload, existingMember);
+    const alreadyOnTeam = affiliations.some((agency) => String(agency.id) === String(currentAgencyId));
+    if (memberRole(existingMember) !== 'broker' || alreadyOnTeam || (invitation.role !== 'agency_broker' && affiliations.length)) {
       await payload.delete({ collection: 'agency-invitations', id: invitation.id, overrideAccess: true });
-      return NextResponse.json({ error: 'That email already belongs to an account. Only an independent broker can be linked this way.' }, { status: 409 });
+      return NextResponse.json({ error: 'This account is already on your team or is ineligible for the selected role.' }, { status: 409 });
     }
     const agencyName = agencyDoc?.name || 'the agency';
     const [notification, emailDelivery] = await Promise.allSettled([
@@ -80,9 +84,9 @@ export async function inviteTeam({ payload, member }: MemberContext, body: Recor
   try {
     created = await payload.create({ collection: 'members', overrideAccess: true, data: {
       name: (typeof body.name === 'string' && body.name.trim()) || email.split('@')[0], email,
-      password: temporaryPassword, accountType: 'agency',
-      profile: { agency: { agencyId: currentAgencyId, agencyRole: invitation.role } },
-      credentialStatus: 'pending', plan: planIdForAudience(member.plan, 'agency'), mustChangePassword: true,
+      password: temporaryPassword, accountType: invitation.role === 'agency_broker' ? 'broker' : 'agency',
+      profile: { ...(invitation.role === 'agency_broker' ? { agencyBrokerOnboarding: true } : {}), agency: { agencyId: currentAgencyId, agencyRole: invitation.role, name: agencyDoc?.name || '' } },
+      credentialStatus: 'pending', plan: invitation.role === 'agency_broker' ? 'broker-bronze' : planIdForAudience(member.plan, 'agency'), mustChangePassword: true,
     } as any });
     if (invitation.role === 'agency_broker') createdBroker = await syncMemberBroker(payload, created);
     inviteStage = 'send invitation email';
@@ -121,17 +125,35 @@ export async function acceptTeamInvite({ payload, member }: MemberContext, body:
   if (!invitation || (invitation.expiresAt && new Date(invitation.expiresAt) < new Date()) || String(invitation.email).toLowerCase() !== String(member.email).toLowerCase()) {
     return NextResponse.json({ error: 'This invitation is invalid, expired or belongs to another email.' }, { status: 400 });
   }
-  const invitedAccount: any = await payload.find({ collection: 'members', where: { email: { equals: member.email } }, limit: 1, overrideAccess: true });
-  const currentMember: any = invitedAccount.docs[0];
+  if (memberRole(member) !== 'broker') return NextResponse.json({ error: 'A broker account is required.' }, { status: 403 });
+  if (invitation.role === 'agency_broker') {
+    await syncMemberBroker(payload, member);
+    // Claim the invitation and add exactly this affiliation in one database statement.
+    const accepted = await payload.db.pool.query(
+      `WITH accepted AS (
+         UPDATE agency_invitations SET status = 'accepted', updated_at = now()
+         WHERE id = $1 AND status = 'pending' AND (expires_at IS NULL OR expires_at > now())
+         RETURNING agency_id
+       ) INSERT INTO broker_agency_memberships (agency_id, member_id)
+         SELECT agency_id, $2 FROM accepted ON CONFLICT DO NOTHING RETURNING agency_id`,
+      [invitation.id, member.id],
+    );
+    if (!accepted.rowCount) return NextResponse.json({ error: 'This invitation is no longer available.' }, { status: 409 });
+    await invalidateCmsCache();
+    return NextResponse.json({ ok: true });
+  }
+  if ((await brokerAgencies(payload, member)).length) {
+    return NextResponse.json({ error: 'This role requires a dedicated agency account.' }, { status: 409 });
+  }
   const agencyIdFromInvite = invitation.agency?.id || invitation.agency;
   const agencyDoc: any = await payload.findByID({ collection: 'agencies', id: agencyIdFromInvite, overrideAccess: true });
   const updatedMember: any = await payload.update({
     collection: 'members',
     id: member.id,
-    data: { ...(currentMember?.accountType === 'broker' ? { accountType: 'agency' } : {}), profile: { ...(member.profile || {}), agency: { agencyId: agencyIdFromInvite, agencyRole: invitation.role, name: agencyDoc?.name || '' } } },
+    data: { accountType: 'agency', profile: { ...(member.profile || {}), agency: { agencyId: agencyIdFromInvite, agencyRole: invitation.role, name: agencyDoc?.name || '' } } },
     overrideAccess: true,
   });
-  if (currentMember?.accountType === 'broker') await syncMemberBroker(payload, updatedMember);
+  await syncMemberBroker(payload, updatedMember);
   await payload.update({ collection: 'agency-invitations', id: invitation.id, data: { status: 'accepted' }, overrideAccess: true });
   return NextResponse.json({ ok: true });
 }

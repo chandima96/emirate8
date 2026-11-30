@@ -1,4 +1,6 @@
 import 'server-only';
+import { memberRole } from './roleWorkspace/member';
+
 import { result, isRecord } from './result';
 import configPromise from '@payload-config';
 import { generateExpiredPayloadCookie, generatePayloadCookie } from 'payload/shared';
@@ -16,7 +18,7 @@ function safeMember(user: Record<string, any>) {
     legalName: profile.legalName || user.name,
     email: user.email,
     mobile: user.mobile || '',
-    type: user.accountType,
+    type: memberRole(user),
     credentialStatus: user.credentialStatus || 'pending',
     plan:
       user.plan ||

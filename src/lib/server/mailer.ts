@@ -62,7 +62,7 @@ function htmlEscape(value: string) {
 
 function messageBody(to: string, from: string, name: string, temporaryPassword: string | undefined, appUrl: string, agencyName?: string, invitationToken?: string) {
   const subject = agencyName ? `Your ${agencyName} team account is ready` : 'Your Emirate08 account is ready';
-  const loginUrl = invitationToken ? `${appUrl}/agency-invite?token=${encodeURIComponent(invitationToken)}` : `${appUrl}/login?next=%2Fagency-dashboard`;
+  const loginUrl = invitationToken ? `${appUrl}/agency-invite?token=${encodeURIComponent(invitationToken)}` : `${appUrl}/login?next=%2Fdashboard`;
   const text = [
     `Hello ${name},`,
     '',

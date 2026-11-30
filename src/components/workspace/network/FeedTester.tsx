@@ -26,7 +26,7 @@ function priceText(p) {
   return 'AED ' + fmtNumber(p.price.amount) + (p.price.frequency ? ' / ' + (p.price.frequency === 'monthly' ? 'month' : 'year') : '');
 }
 
-export function FeedTester({ apiKey, onKeyChange, hasKey, isAgency }) {
+export function FeedTester({ apiKey, onKeyChange, hasKey, isAgency, propertyQuery }) {
   const { toast } = useFeedback();
   const [showKey, setShowKey] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -36,11 +36,13 @@ export function FeedTester({ apiKey, onKeyChange, hasKey, isAgency }) {
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
   const [endpoint, setEndpoint] = useState(FEED_PATH);
   const team = isAgency && endpoint === TEAM_FEED_PATH;
-  const url = origin + (team ? TEAM_FEED_PATH : FEED_PATH);
+  const url = origin + (team ? TEAM_FEED_PATH : FEED_PATH + (propertyQuery ? '?' + propertyQuery : ''));
   const curl = `curl "${url}" -H "Authorization: Bearer YOUR_API_KEY"`;
 
-  const send = async (page = 1) => {
-    const target = url + (page > 1 ? '?page=' + page : '');
+  const send = async (page?: number) => {
+    const requestUrl = new URL(url);
+    if (page !== undefined) requestUrl.searchParams.set('page', String(page));
+    const target = requestUrl.href;
     setBusy(true);
     const started = performance.now();
     try {
@@ -158,7 +160,7 @@ export function FeedTester({ apiKey, onKeyChange, hasKey, isAgency }) {
                 {fmtNumber(meta.total)} total{meta.page != null && ` · page ${meta.page} of ${meta.pages}`}
               </span>
             )}
-            {result.remaining !== null && <span className="text-muted">{result.remaining} requests left this minute</span>}
+            {result.remaining !== null && <span className="text-muted">{result.remaining} requests left in the hourly limit</span>}
             <span className="ml-auto flex gap-2">
               <span className="seg" role="group" aria-label="Response view">
                 <button type="button" aria-pressed={view === 'preview'} onClick={() => setView('preview')}>

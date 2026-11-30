@@ -1,3 +1,4 @@
+import { agencyBrokerReview, REVIEW_REQUIRED } from '@/lib/agencyBrokerReview';
 import { NextResponse } from 'next/server';
 import { getMemberContext } from '@/lib/server/memberContext';
 import { readWorkspace } from '@/lib/server/roleWorkspace/queries';
@@ -11,12 +12,14 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   const current = await getMemberContext(request.headers);
+  if (agencyBrokerReview(current?.member)) return NextResponse.json({ error: REVIEW_REQUIRED }, { status: 403 });
   if (!current) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   return readWorkspace(current, new URL(request.url).searchParams);
 }
 
 export async function POST(request: Request) {
   const current = await getMemberContext(request.headers);
+  if (agencyBrokerReview(current?.member)) return NextResponse.json({ error: REVIEW_REQUIRED }, { status: 403 });
   if (!current) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   let body: any;
   try {

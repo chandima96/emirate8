@@ -1,3 +1,4 @@
+import { memberRole } from './roleWorkspace/member';
 import type { Payload } from 'payload';
 
 function textOr(value: unknown, fallback = '') {
@@ -5,7 +6,7 @@ function textOr(value: unknown, fallback = '') {
 }
 
 function profileData(member: any) {
-  const isAgency = member.accountType === 'agency';
+  const isAgency = memberRole(member) === 'agency';
   const profile = member.profile && typeof member.profile === 'object' ? member.profile : {};
   const portfolio = profile.portfolio && typeof profile.portfolio === 'object' ? profile.portfolio : {};
   const credentials = profile.credentials && typeof profile.credentials === 'object' ? profile.credentials : {};

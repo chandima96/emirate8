@@ -65,7 +65,80 @@ function CopyField({ id, label, value, mono = true }) {
   );
 }
 
-function ApiAccess({ inFeedCount, onNewKey, isAgency }) {
+function FeedFilters({ types, onApply }: { types: string[]; onApply: (query: string) => void }) {
+  const choices = [
+    ['purpose', 'Purpose', [['', 'Sale and rent'], ['sale', 'For sale'], ['rent', 'For rent']]],
+    ['category', 'Category', [['', 'All categories'], ['residential', 'Residential'], ['commercial', 'Commercial'], ['land', 'Land']]],
+    ['completion', 'Completion', [['', 'Any stage'], ['ready', 'Ready'], ['offplan', 'Off-plan']]],
+    ['sort', 'Sort by', [['', 'Newest first'], ['updated', 'Recently updated'], ['price_asc', 'Lowest price'], ['price_desc', 'Highest price']]],
+  ] as const;
+  const [error, setError] = useState('');
+  return (
+    <details className="mt-4">
+      <summary className="cursor-pointer text-sm font-semibold text-ink">Customize feed</summary>
+      <p className="mt-2 text-xs text-muted">Apply filters, then copy the properties endpoint for your website. Editing filters uses no API requests.</p>
+      <form className="mt-3" onSubmit={(event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        const params = new URLSearchParams();
+        for (const [name, raw] of data.entries()) {
+          const value = String(raw).trim();
+          if (value) params.set(name, name === 'updatedSince' ? new Date(value).toISOString() : value);
+        }
+        const selectedTypes = data.getAll('type').map(String);
+        if (selectedTypes.length) params.set('type', selectedTypes.join(','));
+        for (const [low, high, label] of [['minPrice', 'maxPrice', 'price'], ['minBeds', 'maxBeds', 'bedroom count']]) {
+          if (params.has(low) && params.has(high) && Number(params.get(low)) > Number(params.get(high))) {
+            setError('Minimum ' + label + ' must be less than or equal to the maximum.');
+            return;
+          }
+        }
+        setError('');
+        onApply(params.toString());
+        event.currentTarget.closest('details').open = false;
+      }} onReset={() => { setError(''); onApply(''); }}>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {choices.map(([name, label, options]) => (
+            <label key={name} className="label">{label}
+              <select name={name} className="select input-sm">{options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select>
+            </label>
+          ))}
+          <fieldset className="sm:col-span-2">
+            <legend className="label">Property types</legend>
+            <div className="flex flex-wrap gap-x-3 gap-y-1">{types.map((type) => (
+              <label key={type} className="flex items-center gap-1 text-xs"><input name="type" type="checkbox" value={type} />{type}</label>
+            ))}</div>
+          </fieldset>
+          {[
+            ['emirate', 'Emirate'], ['area', 'Area or community'], ['q', 'Keyword'],
+            ['ids', 'Property IDs or references (comma-separated)'],
+          ].map(([name, label]) => (
+            <label key={name} className="label">{label}<input className="input input-sm" name={name} /></label>
+          ))}
+          {[
+            ['minPrice', 'Minimum price (AED)'], ['maxPrice', 'Maximum price (AED)'],
+            ['minBeds', 'Minimum bedrooms (0 for studio)'], ['maxBeds', 'Maximum bedrooms'],
+            ['page', 'Starting page'], ['limit', 'Listings per page'],
+          ].map(([name, label]) => (
+            <label key={name} className="label">{label}
+              <input className="input input-sm" name={name} type="number" step={name.endsWith('Price') ? 'any' : 1}
+                min={name === 'page' || name === 'limit' ? 1 : 0} max={name === 'limit' ? FEED_PAGE_LIMIT : undefined}
+                placeholder={name === 'page' ? '1' : name === 'limit' ? String(FEED_DEFAULT_LIMIT) : undefined} />
+            </label>
+          ))}
+          <label className="label">Updated since (local time)<input className="input input-sm" name="updatedSince" type="datetime-local" /></label>
+        </div>
+        {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
+        <div className="mt-3 flex gap-2">
+          <button type="submit" className="btn btn-dark btn-sm">Apply filters</button>
+          <button type="reset" className="btn btn-outline btn-sm">Clear filters</button>
+        </div>
+      </form>
+    </details>
+  );
+}
+
+function ApiAccess({ inFeedCount, onNewKey, isAgency, query, onQueryChange, types }) {
   const feed = useFeed();
   const { toast, confirm } = useFeedback();
   const [newKey, setNewKey] = useState('');
@@ -112,7 +185,8 @@ function ApiAccess({ inFeedCount, onNewKey, isAgency }) {
     }
   };
 
-  const sample = `curl "${feed.endpoint}?purpose=sale&limit=${FEED_DEFAULT_LIMIT}" \\\n  -H "Authorization: Bearer ${feed.key ? 'YOUR_API_KEY' : '<generate a key first>'}"`;
+  const endpoint = feed.endpoint + (query ? '?' + query : '');
+  const sample = `curl "${endpoint}" \\\n  -H "Authorization: Bearer ${feed.key ? 'YOUR_API_KEY' : '<generate a key first>'}"`;
 
   return (
     <section className="card p-4 sm:p-5" aria-labelledby="api-access-title">
@@ -122,8 +196,7 @@ function ApiAccess({ inFeedCount, onNewKey, isAgency }) {
             API access
           </h2>
           <p className="mt-0.5 text-xs text-muted">
-            Your website or CRM calls this endpoint with your key and receives the {fmtNumber(inFeedCount)} properties in
-            your feed.
+            Your feed contains {fmtNumber(inFeedCount)} properties. Customize the endpoint to choose which listings your website or CRM fetches.
           </p>
         </div>
         {feed.key ? (
@@ -137,7 +210,7 @@ function ApiAccess({ inFeedCount, onNewKey, isAgency }) {
       </div>
 
       <div className="mt-4 grid gap-3 md:grid-cols-2">
-        <CopyField id="feed-endpoint" label="Properties endpoint (GET)" value={feed.endpoint} />
+        <CopyField id="feed-endpoint" label="Properties endpoint (GET)" value={endpoint} />
         <div>
           <p className="label text-2xs">API key</p>
           {feed.key ? (
@@ -153,6 +226,8 @@ function ApiAccess({ inFeedCount, onNewKey, isAgency }) {
           )}
         </div>
       </div>
+
+      <FeedFilters types={types} onApply={onQueryChange} />
 
       {isAgency && (
         <div className="mt-4 grid items-center gap-3 border-t border-line pt-4 md:grid-cols-2">
@@ -196,32 +271,14 @@ function ApiAccess({ inFeedCount, onNewKey, isAgency }) {
             <pre className="mt-2 overflow-x-auto rounded bg-ink p-3 font-mono text-[12px] leading-[1.6] text-white">{sample}</pre>
             <p className="mt-2 text-xs text-muted">
               Send the key as <code>Authorization: Bearer &lt;key&gt;</code> or <code>X-API-Key: &lt;key&gt;</code>. Keep
-              it on your server — anyone with the key can read your feed. Limit: 120 requests per minute.
+              it on your server — anyone with the key can read your feed.
             </p>
-          </div>
-          <div>
-            <p className="font-semibold text-ink">Query parameters (all optional)</p>
-            <dl className="mt-2 grid gap-x-4 gap-y-1.5 text-xs sm:grid-cols-[150px_1fr]">
-              {[
-                ['purpose', 'sale or rent'],
-                ['type', 'Comma list, e.g. Apartment,Villa'],
-                ['category', 'residential, commercial or land'],
-                ['completion', 'ready or offplan'],
-                ['emirate / area', 'Exact emirate; area or community contains text'],
-                ['q', 'Search title, reference, area and description'],
-                ['minPrice / maxPrice', 'AED'],
-                ['minBeds / maxBeds', '0 = studio'],
-                ['updatedSince', 'ISO date — pull only changes for incremental syncs'],
-                ['ids', 'Comma list of IDs or reference numbers'],
-                ['sort', 'newest (default), updated, price_asc, price_desc'],
-                ['page / limit', `Pagination, limit 1–${FEED_PAGE_LIMIT} (default ${FEED_DEFAULT_LIMIT})`],
-              ].map(([k, v]) => (
-                <div key={k} className="contents">
-                  <dt className="font-mono text-ink">{k}</dt>
-                  <dd className="text-muted">{v}</dd>
-                </div>
-              ))}
-            </dl>
+            <p className="mt-2 text-xs text-muted">
+              Each API key can make up to <strong>5 feed requests in any 60-minute period</strong>.
+              Each page, individual property lookup, and team request counts toward the same limit.
+              Save the returned data in your database and serve visitors from that saved copy.
+              If you receive HTTP 429, wait the number of seconds in the <code>Retry-After</code> header before fetching again.
+            </p>
           </div>
           <div>
             <p className="font-semibold text-ink">Response</p>
@@ -289,6 +346,7 @@ export function PropertyFeed() {
   const isAgency = role === 'agency';
   const { toast, confirm } = useFeedback();
   const [f, setF] = useState(BLANK);
+  const [query, setQuery] = useState('');
   const [searchText, setSearchText] = useState('');
   // The tester's key lives in memory only; a freshly generated or rotated key is filled in automatically.
   const [testKey, setTestKey] = useState('');
@@ -455,10 +513,10 @@ export function PropertyFeed() {
       </div>
 
       <div className="mt-4">
-        <ApiAccess isAgency={isAgency} inFeedCount={inCount} onNewKey={setTestKey} />
+        <ApiAccess query={query} onQueryChange={setQuery} types={types} isAgency={isAgency} inFeedCount={inCount} onNewKey={setTestKey} />
       </div>
       <div className="mt-4">
-        <FeedTester isAgency={isAgency} apiKey={testKey} onKeyChange={setTestKey} hasKey={!!feed.key} />
+        <FeedTester key={query} propertyQuery={query} isAgency={isAgency} apiKey={testKey} onKeyChange={setTestKey} hasKey={!!feed.key} />
       </div>
 
       {/* Filters */}

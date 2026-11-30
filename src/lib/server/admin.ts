@@ -1,3 +1,4 @@
+import { agencyBrokerReview } from '@/lib/agencyBrokerReview';
 import 'server-only';
 import { PLAN_CATALOG, planIdForAudience } from '@/config/plans';
 import configPromise from '@payload-config';
@@ -286,6 +287,9 @@ export async function adminRequest(body: unknown, headers: Headers) {
     }
     if (body.id == null) return result({ error: 'Member id is required.' }, { status: 400 });
     const existingMember: any = await payload.findByID({ collection: 'members', id: body.id, overrideAccess: true });
+    if (body.credentialStatus === 'verified' && agencyBrokerReview(existingMember) === 'submit') {
+      return result({ error: 'The broker must submit their RERA credentials before approval.' }, { status: 400 });
+    }
     if (verifierUser(current) && existingMember.adminCreated === true) {
       return result({ error: 'Verifiers can only review public member accounts.' }, { status: 403 });
     }

@@ -1,4 +1,5 @@
 export function memberRole(member: any) {
+  if (member.accountType === 'agency' && member.profile?.agency?.agencyRole === 'agency_broker') return 'broker';
   return member.accountType === 'owner' ? 'developer' : member.accountType;
 }
 

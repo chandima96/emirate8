@@ -237,7 +237,7 @@ export function AgencyDashboard() {
           </Link>
         </div>
         <div className="mt-5">
-          <label className="label" htmlFor="team-broker-search">Find an independent broker</label>
+          <label className="label" htmlFor="team-broker-search">Find a broker</label>
           <input id="team-broker-search" className="input" placeholder="Search broker name" value={brokerSearch} onChange={async (event) => {
             const value = event.target.value; setBrokerSearch(value);
             if (value.trim().length < 2) return setBrokerMatches([]);
@@ -350,14 +350,14 @@ export function AgencyTeamDashboard() {
     await load();
   };
 
-  // Only the agency admin removes people. Brokers leave as independent brokers; managers and viewers are deleted.
+  // Only the agency admin removes people. Brokers leave as brokers; managers and viewers are deleted.
   const isAdmin = !user?.agency?.agencyRole || user.agency.agencyRole === 'agency_admin';
   const remove = async (item: any) => {
     const broker = String(item.agencyRole || 'agency_broker') === 'agency_broker';
     const ok = await confirm({
       title: `Remove ${item.name} from the team?`,
       body: broker
-        ? `${item.name} becomes an independent broker and keeps their account and their own listings. They are taken off your agency's listings.`
+        ? `${item.name} will be removed from your team and your agency's listings. Their own listings and other agency memberships are kept.`
         : `${item.name}'s account will be deleted. Any listings they created stay with your agency.`,
       ok: broker ? 'Remove from team' : 'Remove and delete account',
       danger: true,
@@ -368,14 +368,14 @@ export function AgencyTeamDashboard() {
     const result = await response.json().catch(() => ({}));
     setBusy(false);
     if (!response.ok) return setMessage(result.error || 'Could not remove this team member.');
-    toast(result.outcome === 'deleted' ? `${item.name} was removed and their account deleted.` : `${item.name} is now an independent broker.`);
+    toast(result.outcome === 'deleted' ? `${item.name} was removed and their account deleted.` : `${item.name} was removed from your team.`);
     await load();
   };
 
   return (
     <div className="mx-auto max-w-[1240px] space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div><p className="eyebrow">Agency workspace</p><h1 className="h2 mt-2">Team management</h1><p className="mt-2 max-w-2xl text-sm text-muted">Invite colleagues, find independent brokers, and keep track of your agency roster.</p></div>
+        <div><p className="eyebrow">Agency workspace</p><h1 className="h2 mt-2">Team management</h1><p className="mt-2 max-w-2xl text-sm text-muted">Invite colleagues, find brokers, and keep track of your agency roster.</p></div>
         <Link href="/agency-dashboard" className="btn btn-outline"><Icon name="arrow-left" /> Agency dashboard</Link>
       </div>
 
@@ -398,11 +398,11 @@ export function AgencyTeamDashboard() {
       </section>
 
       <section className="card p-5 sm:p-6">
-        <p className="eyebrow">Broker network</p><h2 className="h3 mt-2">Find an independent broker</h2>
+        <p className="eyebrow">Broker network</p><h2 className="h3 mt-2">Find a broker</h2>
         <p className="mt-1 text-sm text-muted">Search registered brokers by name and invite them to join the agency.</p>
         <input className="input mt-5 max-w-xl" aria-label="Search brokers by name" placeholder="Search broker name" value={search} onChange={(event) => void searchBrokers(event.target.value)} />
         {searching && <div className="mt-3"><RowBones count={2} label="Searching brokers…" /></div>}
-        {!searching && search.trim().length >= 2 && matches.length === 0 && <p className="mt-3 text-sm text-muted">No independent brokers found for that name.</p>}
+        {!searching && search.trim().length >= 2 && matches.length === 0 && <p className="mt-3 text-sm text-muted">No brokers found for that name.</p>}
         <div className="mt-3 space-y-2">{matches.map((broker) => <div key={broker.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3"><div><p className="font-semibold">{broker.name}</p><p className="text-xs text-muted">{broker.email}</p></div><button className="btn btn-outline btn-sm" disabled={busy} onClick={() => void inviteBroker(broker)}>Invite broker</button></div>)}</div>
       </section>
 
