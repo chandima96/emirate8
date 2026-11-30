@@ -232,6 +232,11 @@ export const loadPublicData = unstable_cache(async () => {
     if (!ownerId || listing.status !== 'published' || listing.display?.visible === false) continue;
     const brokerProfiles = profilesOf(doc);
     const broker = brokersByMemberId.get(String(ownerId));
+    if (!broker && doc.ownerAgency && brokerProfiles.length) {
+      const contact = brokerProfiles[0];
+      memberListings.push({ ...listing, brokerId: contact.id, broker: contact, brokerProfiles, own: false });
+      continue;
+    }
     if (broker) {
       // An independent broker's own listing names them even before it is re-saved with its broker list.
       const independent = broker.type === 'broker' && !broker.agencyRole;
