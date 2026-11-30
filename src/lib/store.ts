@@ -4,6 +4,10 @@ import {
   authenticateAction,
   createEnquiryAction,
   updateEnquiryStatusAction,
+  startProfessionalCheckoutAction,
+  completeProfessionalCheckoutAction,
+  sendEmailCodeAction,
+  confirmEmailCodeAction,
 } from '@/app/actions';
 /*
  * Emirate08 client data layer. Supabase Postgres, accessed through authenticated
@@ -11,9 +15,10 @@ import {
  * view for reactive client rendering; it does not persist records locally.
  */
 import { read, write, writeImmediate, clearAll, hydrate, cache, setAuthenticated, flushWrites, getVersion } from './storage';
-import { uid, daysFromNow, slugify, clone } from './utils';
+import { finishListingAutofill, hasPublished } from './listingPublication';
+import { uid, slugify, clone } from './utils';
 import { PLANS, STATUS, LEGACY_STATUS, USD_PEG } from '@/config/reference';
-import { planIdForAudience } from '@/config/plans';
+import { planIdForAudience, demoPlanPrice } from '@/config/plans';
 import { IMG, PIMG } from '@/config/images';
 import { mediaDisplayURL } from './mediaURL';
 import { profileExtras } from './brokerProfile';
@@ -28,6 +33,9 @@ import {
   type PublicPlan,
   type PublicListing,
 } from './publicStore';
+
+import { fmtNumber } from './listingFormat';
+export { fmtAED, fmtCompact, fmtDate, fmtNumber, fmtPrice, fmtSize, fmtSpecs, relTime } from './listingFormat';
 
 /**
  * applyPublicData — push fresh data from /api/app-public into the reactive
@@ -186,11 +194,34 @@ async function activateUser(user) {
     const result = await stateResponse.json();
     const enquiriesResult = enquiriesResponse.ok ? await enquiriesResponse.json() : { enquiries: [] };
     hydrate({ ...(result.state || {}), enquiries: enquiriesResult.enquiries || [] });
+    publishPendingListings();
   } catch (error) {
     activeUser = null;
     setAuthenticated(false);
     throw error;
   }
+}
+
+/**
+ * Listings have no separate admin review: they go live on publish. A member whose credentials are not yet
+ * verified keeps published-intent listings as "pending"; once the credential review approves them, those
+ * listings go live here (within the plan's published-listing limit).
+ */
+function publishPendingListings() {
+  if (!activeUser || activeUser.credentialStatus !== 'verified') return;
+  const d = data();
+  if (!d) return;
+  const limit = plan().listings;
+  let live = counts().published;
+  d.listings
+    .filter((l) => l.status === 'pending')
+    .forEach((l) => {
+      if (limit && live >= limit) return;
+      l.status = 'published';
+      l.display = { ...(l.display || {}), visible: true };
+      saveListing(l);
+      live++;
+    });
 }
 
 let sessionRequest: Promise<any> | null = null;
@@ -250,6 +281,7 @@ export function refreshData() {
       refreshPublic ? refreshPublicData() : Promise.resolve(null),
       fetch('/api/app-session', { credentials: 'same-origin', cache: 'no-store' }),
     ]);
+    if (getVersion() !== version) return;
     if (publicData) lastPublicRefreshAt = Date.now();
     if (!sessionResponse.ok) throw new Error('Could not refresh account data.');
     const sessionData = await sessionResponse.json();
@@ -259,6 +291,7 @@ export function refreshData() {
         fetch('/api/app-state', { credentials: 'same-origin', cache: 'no-store' }),
         fetch('/api/app-enquiries', { credentials: 'same-origin', cache: 'no-store' }),
       ]);
+      if (getVersion() !== version) return;
       if (!stateResponse.ok || !enquiriesResponse.ok) throw new Error('Could not refresh workspace data.');
       const state = await stateResponse.json();
       const enquiries = await enquiriesResponse.json();
@@ -293,6 +326,8 @@ export function saveUser(user) {
     notifications: user.notifications,
     portfolio: user.portfolio,
     portfolioDraft: user.portfolioDraft,
+    // Developer company profile (members.profile.developer); only sent when the account has one.
+    ...(user.developer ? { developer: user.developer } : {}),
     trial: user.trial,
     trialEnds: user.trialEnds,
   });
@@ -400,13 +435,12 @@ export function checkRegistrationEmail(email) {
     }));
 }
 
+/** Everyone registers as a buyer; professionals upgrade afterwards through Stripe Checkout (`startProfessionalCheckout`). */
 export function register(payload) {
-  const type = payload.type || 'buyer';
   const profile = {
     legalName: payload.name,
-    credentials: payload.credentials || {},
-    trial: type !== 'buyer',
-    trialEnds: daysFromNow(14),
+    credentials: {},
+    trial: false,
     notifications: { enquiries: true, network: true, selection: true, billing: true, product: false },
     privacy: {
       showPhone: true,
@@ -418,15 +452,6 @@ export function register(payload) {
       showTransactions: true,
     },
     prefs: { language: 'English', currency: 'AED', contact: 'email' },
-    ...(type === 'developer'
-      ? {
-          developer: {
-            displayName: payload.credentials?.developerName || payload.name,
-            logo: payload.credentials?.developerLogo?.url || '',
-            public: true,
-          },
-        }
-      : {}),
   };
 
   return authenticateAction({
@@ -434,9 +459,8 @@ export function register(payload) {
     name: payload.name,
     email: payload.email,
     password: payload.password,
-    mobile: payload.mobile || '',
-    accountType: type,
-    plan: payload.plan || 'starter',
+    accountType: 'buyer',
+    plan: 'starter',
     profile,
   })
     .then(async (result) => {
@@ -447,21 +471,7 @@ export function register(payload) {
           message: result.error,
         };
       await activateUser(result.user);
-      const user = currentUser();
-      if (user && user.type !== 'buyer') {
-        user.portfolio = defaultPortfolio(user, {
-          slug: uniqueSlug(slugify(user.name)),
-          publicEmail: user.email,
-          publicPhone: user.mobile,
-          whatsapp: user.mobile,
-          agency:
-            user.type === 'agency' && payload.credentials
-              ? { name: payload.credentials.agencyName || '', website: '', orn: payload.credentials.orn || '' }
-              : null,
-        });
-        saveUser(user);
-      }
-      return { ok: true, user };
+      return { ok: true, user: currentUser() };
     })
     .catch((error) => ({
       ok: false,
@@ -469,6 +479,79 @@ export function register(payload) {
       field: 'form',
       message: error.message || 'Could not reach the server.',
     }));
+}
+
+/** Sets up the professional portfolio once an account has been upgraded. */
+async function afterUpgrade(serverUser, credentials) {
+  await activateUser(serverUser);
+  const user = currentUser();
+  if (user && !user.portfolio) {
+    user.portfolio = defaultPortfolio(user, {
+      slug: uniqueSlug(slugify(user.name)),
+      publicEmail: user.email,
+      publicPhone: user.mobile,
+      whatsapp: user.mobile,
+      agency:
+        user.type === 'agency' ? { name: credentials?.agencyName || '', website: '', orn: credentials?.orn || '' } : null,
+    });
+    saveUser(user);
+  }
+  return user;
+}
+
+/**
+ * Saves the professional details and starts payment. Resolves with `{ url }` to send the browser to
+ * Stripe Checkout, or `{ user }` when the plan needs no payment and the account was upgraded directly.
+ */
+export async function startProfessionalCheckout({ type, plan, credentials }) {
+  try {
+    const result = await startProfessionalCheckoutAction({ accountType: type, plan, credentials });
+    if (!result.ok) return { ok: false, field: result.field || 'form', message: result.error };
+    if (result.clientSecret) return { ok: true, clientSecret: result.clientSecret, sessionId: result.sessionId };
+    if (result.url) return { ok: true, url: result.url };
+    return { ok: true, user: await afterUpgrade(result.user, credentials) };
+  } catch (error) {
+    return { ok: false, field: 'form', message: error?.message || 'Could not reach the server.' };
+  }
+}
+
+/** After Stripe Checkout: confirms the payment and applies the upgrade. */
+export async function completeProfessionalCheckout(sessionId) {
+  try {
+    const result = await completeProfessionalCheckoutAction(sessionId || '');
+    if (result.pending) return { ok: false, pending: true, message: result.error };
+    if (!result.ok) return { ok: false, message: result.error || 'Could not confirm your payment.' };
+    return { ok: true, user: await afterUpgrade(result.user, result.user?.credentials) };
+  } catch (error) {
+    return { ok: false, message: error?.message || 'Could not reach the server.' };
+  }
+}
+
+/** True once the signed-in member has confirmed their email (Google sign-ups are confirmed by Google). */
+export function emailVerified(u = currentUser()) {
+  return !!u && (u.emailVerified === true || u.authProvider === 'google');
+}
+
+export async function sendEmailCode() {
+  try {
+    const result = await sendEmailCodeAction();
+    return result.ok
+      ? { ok: true, email: result.email, alreadyVerified: !!result.alreadyVerified }
+      : { ok: false, message: result.error || 'Could not send a confirmation code.' };
+  } catch (error) {
+    return { ok: false, message: error?.message || 'Could not reach the server.' };
+  }
+}
+
+export async function confirmEmailCode(code) {
+  try {
+    const result = await confirmEmailCodeAction(code);
+    if (!result.ok) return { ok: false, message: result.error || 'Could not confirm your email.' };
+    if (activeUser) activeUser = { ...activeUser, emailVerified: true };
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, message: error?.message || 'Could not reach the server.' };
+  }
 }
 export function uniqueSlug(base, selfId = undefined) {
   var taken = {};
@@ -529,11 +612,6 @@ export function saveData(d, user = undefined, immediate = false) {
   if (user) return (immediate ? writeImmediate : write)('data:' + user.id, strip(d));
   return false;
 }
-function saveSelection(d, user = undefined) {
-  user = user || currentUser();
-  if (user) return writeImmediate('selected:' + user.id, d.selected || []);
-  return false;
-}
 export function log(text, icon) {
   var d = data();
   if (!d) return;
@@ -552,8 +630,12 @@ export function plan(user = undefined) {
 }
 
 export function plans(): Record<string, PublicPlan> {
-  const live = getPublicPlans();
-  return { ...PLANS, ...live };
+  const merged: Record<string, PublicPlan> = { ...PLANS, ...getPublicPlans() };
+  for (const id of Object.keys(merged)) {
+    const demo = merged[id].price == null ? demoPlanPrice(id) : null;
+    if (demo) merged[id] = { ...merged[id], price: demo };
+  }
+  return merged;
 }
 
 /* ---------- Public brokers (sample + registered brokers) ---------- */
@@ -797,65 +879,6 @@ export function counts(user = undefined) {
   };
 }
 
-/* Selection with plan quota enforcement */
-export function isSelected(id) {
-  var d = data();
-  return !!(
-    d &&
-    d.selected.some(function (s) {
-      return s.id === id;
-    })
-  );
-}
-export function select(ids, candidate = undefined) {
-  var d = data(),
-    p = plan();
-  if (!d) return { ok: false, added: 0 };
-  ids = [].concat(ids);
-  var added = 0,
-    blocked = 0;
-  ids.forEach(function (id) {
-    if (
-      d.selected.some(function (s) {
-        return s.id === id;
-      })
-    )
-      return;
-    var n = network(id) || (candidate && String(candidate.id) === String(id) ? candidate : null);
-    if (!n || !n.available) return;
-    if (p.selections && d.selected.length >= p.selections) {
-      blocked++;
-      return;
-    }
-    d.selected.push({ id: id, note: '', addedAt: new Date().toISOString(), ...(candidate && String(candidate.id) === String(id) ? { listing: candidate } : {}) });
-    added++;
-  });
-  if (added) saveSelection(d);
-  return { ok: blocked === 0, added: added, blocked: blocked, used: d.selected.length, limit: p.selections };
-}
-export function deselect(ids) {
-  var d = data();
-  if (!d) return 0;
-  ids = [].concat(ids);
-  var before = d.selected.length;
-  d.selected = d.selected.filter(function (s) {
-    return ids.indexOf(s.id) === -1;
-  });
-  saveSelection(d);
-  return before - d.selected.length;
-}
-export function setNote(id, note) {
-  var d = data();
-  if (!d) return;
-  d.selected.forEach(function (s) {
-    if (s.id === id) {
-      s.note = note;
-      s.updatedAt = new Date().toISOString();
-    }
-  });
-  saveSelection(d);
-}
-
 /* Own listings */
 export function listing(id) {
   var d = data();
@@ -894,7 +917,7 @@ export function saveListing(l) {
     while (taken[sl]) sl = base + '-' + i++;
     l.slug = sl;
   }
-  if (l.status === 'published') l.slugLocked = true;
+  if (hasPublished(l)) finishListingAutofill(l);
   if (!saveData(d)) return { error: 'storage' };
   normalize(l);
   return l;
@@ -985,70 +1008,15 @@ export function readiness(l, user) {
   };
 }
 
-/* Formatting helpers */
-export function fmtNumber(n) {
-  return Number(n || 0).toLocaleString('en-AE');
-}
-export function fmtAED(n) {
-  return 'AED ' + fmtNumber(Math.round(n));
-}
-export function fmtCompact(n) {
-  n = +n || 0;
-  return n >= 1e6
-    ? 'AED ' + (n / 1e6).toFixed(2).replace(/\.?0+$/, '') + 'M'
-    : n >= 1e3
-      ? 'AED ' + Math.round(n / 1e3) + 'K'
-      : fmtAED(n);
-}
 function currency() {
   var u = currentUser();
   return (u && u.prefs && u.prefs.currency) || 'AED';
-}
-function above(max, min) {
-  return Number(max) > Number(min) ? Number(max) : 0;
-}
-export function fmtPrice(item) {
-  if (!item || !item.price) return 'Price on request';
-  const max = above(item.priceMax, item.price);
-  return 'AED ' + fmtNumber(item.price) + (max ? ' – ' + fmtNumber(max) : '') + (item.purpose === 'rent' ? ' /year' : '');
-}
-/** "1,200 sqft" or "1,200 – 2,400 sqft" when the listing covers a range of sizes. */
-export function fmtSize(item, key = 'size') {
-  if (!item || !item[key]) return '';
-  const max = above(item[key + 'Max'], item[key]);
-  return fmtNumber(item[key]) + (max ? ' – ' + fmtNumber(max) : '') + ' sqft';
 }
 export function fmtAlt(item) {
   return currency() === 'USD' && item && item.price
     ? '≈ USD ' + fmtNumber(Math.round(item.price / USD_PEG)) + (item.purpose === 'rent' ? ' /year' : '')
     : '';
 }
-export function fmtSpecs(item) {
-  var p = [];
-  if (item.type) p.push(item.type);
-  const bedsMax = above(item.bedsMax, item.beds);
-  if (item.beds === 0 && bedsMax) p.push('Studio – ' + bedsMax + ' bed');
-  else if (item.beds === 0 && /Apartment/.test(item.type || '')) p.push('Studio');
-  else if (item.beds) p.push(item.beds + (bedsMax ? '–' + bedsMax : '') + ' bed');
-  const bathsMax = above(item.bathsMax, item.baths);
-  if (item.baths) p.push(item.baths + (bathsMax ? '–' + bathsMax : '') + ' bath');
-  if (item.size) p.push(fmtSize(item));
-  return p;
-}
-export function relTime(iso) {
-  var s = (Date.now() - new Date(iso).getTime()) / 1000;
-  if (s < 60) return 'Just now';
-  if (s < 3600) return Math.floor(s / 60) + 'm ago';
-  if (s < 86400) return Math.floor(s / 3600) + 'h ago';
-  var d = Math.floor(s / 86400);
-  return d === 1 ? 'Yesterday' : d + ' days ago';
-}
-export function fmtDate(iso) {
-  if (!iso) return '—';
-  var d = new Date(iso);
-  return isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-}
-
 /* ---------- Buyer-side public data (saved, recent, enquiries) ---------- */
 export function isSaved(id) {
   return read('saved', []).indexOf(id) > -1;

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { agencyBrokerReview } from '@/lib/agencyBrokerReview';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Wordmark } from '@/components/layout/Wordmark';
@@ -11,18 +12,21 @@ import { useSession } from '@/components/providers/SessionProvider';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { useStoreVersion } from '@/hooks/useStore';
 import { WORKSPACE_NAV, WORKSPACE_NETWORK } from '@/config/navigation';
-import { counts, fmtNumber, plan, signOut } from '@/lib/store';
+import { counts, fmtNumber, network, plan, signOut } from '@/lib/store';
+import { loadFeed, resetFeedClient, useFeed } from '@/lib/feedClient';
+import { canUseFeedAccount, isInFeed } from '@/lib/propertyFeed';
 import { cx } from '@/lib/utils';
-import { notificationPropertyHref } from '@/lib/notificationLinks';
+import { notificationHref } from '@/lib/notificationLinks';
 
 const SECTIONS = [
   ['/dashboard', 'overview', 'Overview'],
+  ['/my-agencies', 'myAgencies', 'My Agencies'],
   ['/listings', 'listings', 'My Listings'],
   ['/enquiries', 'enquiries', 'Enquiries'],
   ['/profile', 'profile', 'Profile'],
   ['/account', 'account', 'Account'],
   ['/network', 'network', 'Broker Network'],
-  ['/selected', 'selected', 'Selected Properties'],
+  ['/selected', 'selected', 'Feed API'],
   ['/subscription', 'subscription', 'Subscription'],
   ['/agency-dashboard', 'agency', 'Agency Dashboard'],
   ['/agency-team', 'team', 'Team'],
@@ -58,27 +62,37 @@ export function AppShell({ children }) {
   const [open, setOpen] = useState(false);
   const storeVersion = useStoreVersion();
   const [, active, sectionHeading] = sectionFor(pathname);
-  const heading = role === 'agency' && pathname === '/profile' ? 'Agency Portfolio' : sectionHeading;
+  const heading = pathname === '/profile' && role === 'agency' ? 'Agency Portfolio' : pathname === '/profile' && role === 'developer' ? 'Company Profile' : sectionHeading;
+
+  const review = agencyBrokerReview(user);
+  const reviewPath = review === 'submit' ? '/agency-verification' : '/dashboard';
 
   useEffect(() => {
     if (!ready) return;
-    const isAgencyBroker = role === 'agency' && user?.agency?.agencyRole === 'agency_broker';
-    const brokerCredentials = user?.credentials || {};
-    const hasBrokerCredentials = /^\d{3,8}$/.test(String(brokerCredentials.brn || '')) &&
-      Boolean(brokerCredentials.expiry) && Boolean(brokerCredentials.cardFile);
     if (!user) router.replace('/unauthorized?next=' + encodeURIComponent(pathname + window.location.search));
-    else if (user.mustChangePassword && pathname !== '/change-password') router.replace('/change-password?next=' + encodeURIComponent('/agency-dashboard'));
-    else if (isAgencyBroker && !hasBrokerCredentials && pathname !== '/agency-verification') router.replace('/agency-verification');
-    else if (isAgencyBroker && user.credentialStatus !== 'verified' && (pathname === '/listings' || pathname.startsWith('/listings/'))) router.replace('/agency-verification');
+    else if (user.mustChangePassword && pathname !== '/change-password') router.replace('/change-password?next=' + encodeURIComponent('/dashboard'));
+    else if (review && pathname !== reviewPath) router.replace(reviewPath);
+    else if (!review && pathname === '/agency-verification') router.replace('/dashboard');
     else if (role === 'buyer') router.replace('/saved?workspace=brokers');
-    else if (role !== 'agency' && pathname === '/agency-team') router.replace('/agency-dashboard');
+    else if (role !== 'agency' && ['/agency-dashboard', '/agency-team'].includes(pathname)) router.replace('/dashboard');
     else if (role === 'agency' && pathname === '/dashboard') router.replace('/agency-dashboard');
     else if (role === 'developer' && pathname === '/dashboard') router.replace('/developer-dashboard');
     else if (!['broker', 'agency'].includes(role) && pathname === '/developer-network') router.replace('/developer-dashboard');
-    else if (role !== 'broker' && (pathname === '/network' || pathname.startsWith('/network/') || pathname === '/selected' || pathname.startsWith('/selected/'))) {
+    else if (!canUseFeedAccount(role, user.agency?.agencyRole) && (pathname === '/selected' || pathname.startsWith('/selected/'))) {
       router.replace(role === 'developer' ? '/developer-dashboard' : '/agency-dashboard');
     }
-  }, [ready, user, role, pathname, router]);
+    else if (role !== 'broker' && (pathname === '/network' || pathname.startsWith('/network/'))) {
+      router.replace(role === 'developer' ? '/developer-dashboard' : '/agency-dashboard');
+    }
+  }, [ready, user, role, pathname, router, review, reviewPath]);
+
+  const feed = useFeed();
+  useEffect(() => {
+    if (!ready) return;
+    // The property feed API belongs to independent brokers and agency admins.
+    if (user && !agencyBrokerReview(user) && canUseFeedAccount(role, user.agency?.agencyRole)) loadFeed();
+    else resetFeedClient();
+  }, [ready, user, role]);
 
   const close = useCallback(() => setOpen(false), []);
   useEffect(() => {
@@ -95,7 +109,7 @@ export function AppShell({ children }) {
     };
   }, [open, close]);
 
-  const allowed = ready && user && ['broker', 'agency', 'developer'].includes(role);
+  const allowed = ready && user && !review && ['broker', 'agency', 'developer'].includes(role);
   const [notifications, setNotifications] = useState([]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const notificationRef = useRef(null);
@@ -143,16 +157,20 @@ export function AppShell({ children }) {
   const openNotification = async (item) => {
     if (!item.read) await markNotificationRead(item.id);
     setNotificationsOpen(false);
-    const href = notificationPropertyHref(item);
+    const href = notificationHref(item);
     if (href) router.push(href);
   };
   const c = allowed ? counts(user) : { listings: 0, selected: 0, network: 0, enquiries: 0 };
   const p = allowed ? plan(user) : null;
-  const cnt = { listings: c.listings, selected: c.selected, network: c.network, enquiries: c.enquiries };
+  const feedUser = allowed && canUseFeedAccount(role, user?.agency?.agencyRole);
+  const published = feedUser ? network().filter((n) => n.available) : [];
+  const feedCount = feed.status === 'ready' ? published.filter((n) => isInFeed(feed.config, n.id)).length : 0;
+  const cnt = { listings: c.listings, selected: feedCount, network: c.network, enquiries: c.enquiries };
   const nav =
     role === 'developer'
       ? [
           { label: 'Developer Dashboard', href: '/developer-dashboard', key: 'developer', icon: 'grid-1x2' },
+          { label: 'Company Profile', href: '/profile', key: 'profile', icon: 'building' },
           { label: 'Properties', href: '/listings', key: 'listings', icon: 'buildings' },
           { label: 'Account', href: '/account', key: 'account', icon: 'gear' },
         ]
@@ -164,16 +182,41 @@ export function AppShell({ children }) {
             { label: 'Developers Network', href: '/developer-network', key: 'developerNetwork', icon: 'building' },
             { label: 'Properties', href: '/listings', key: 'listings', icon: 'buildings' },
             { label: 'Enquiries', href: '/enquiries', key: 'enquiries', icon: 'inbox' },
+            ...(feedUser ? [{ label: 'Feed API', href: '/selected', key: 'selected', icon: 'broadcast' }] : []),
             { label: 'Account', href: '/account', key: 'account', icon: 'gear' },
           ]
         : WORKSPACE_NAV;
 
   const logout = () => {
+    resetFeedClient();
     signOut();
     // Hard navigation avoids a race with the workspace guard while returning to the public homepage.
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.href = '/';
   };
+
+  if (ready && role === 'broker' && ['/agency-dashboard', '/agency-team'].includes(pathname)) {
+    return <WorkspacePageSkeleton pathname="/dashboard" role={role} />;
+  }
+  if (ready && user && (review || pathname === '/agency-verification')) {
+    if (user.mustChangePassword || pathname !== reviewPath || !review) return <WorkspacePageSkeleton pathname={pathname} role={role} />;
+    return (
+      <>
+        <header className="flex items-center justify-end border-b border-line bg-white px-5 py-3">
+          <button type="button" className="btn btn-outline btn-sm" onClick={logout}>Sign out</button>
+        </header>
+        {review === 'submit' ? children : (
+          <main className="mx-auto max-w-3xl px-5 py-10">
+            <h1 className="h2">Broker dashboard</h1>
+            <section className="mt-6 rounded-xl border border-line bg-white p-6">
+              <h2 className="font-semibold">Credentials under review</h2>
+              <p className="mt-2 text-sm text-muted">We received your RERA credentials. Your broker workspace will open once a reviewer approves them.</p>
+            </section>
+          </main>
+        )}
+      </>
+    );
+  }
 
   return (
     <div className="min-h-screen lg:pl-[224px]">
@@ -218,16 +261,22 @@ export function AppShell({ children }) {
               <span className="text-[#8C9996]">Plan</span>
               <span className="font-semibold text-white">{p ? p.name + (user.trial ? ' Trial' : '') : '—'}</span>
             </div>
-            <div className="mt-2 flex items-center justify-between text-2xs">
-              <span className="text-[#8C9996]">Selections</span>
-              <span className="text-white">{p ? `${c.selected} / ${fmtNumber(p.selections)}` : '—'}</span>
-            </div>
-            <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10">
-              <span
-                className="block h-full bg-sage"
-                style={{ width: p ? Math.min(100, (c.selected / p.selections) * 100) + '%' : 0 }}
-              />
-            </div>
+            {feedUser && (
+              <>
+                <div className="mt-2 flex items-center justify-between text-2xs">
+                  <span className="text-[#8C9996]">API feed</span>
+                  <span className="text-white">
+                    {feed.status === 'ready' ? `${fmtNumber(feedCount)} / ${fmtNumber(published.length)}` : '—'}
+                  </span>
+                </div>
+                <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10">
+                  <span
+                    className="block h-full bg-sage"
+                    style={{ width: published.length ? (feedCount / published.length) * 100 + '%' : 0 }}
+                  />
+                </div>
+              </>
+            )}
             <Link
               href="/subscription"
               className="mt-3 inline-flex items-center gap-1 text-2xs font-semibold text-sage"
@@ -306,6 +355,7 @@ export function AppShell({ children }) {
                       <span className="min-w-0 flex-1">
                         <span className={item.read ? 'block text-xs font-medium text-text' : 'block text-xs font-semibold text-ink'}>{item.title}</span>
                         <span className="mt-1 block text-2xs leading-relaxed text-muted">{item.message || 'Workspace activity updated.'}</span>
+                        {item.invitationToken && <span className="mt-2 block text-xs font-semibold text-sage-ink">Accept invitation</span>}
                       </span>
                       {!item.read && <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-danger" />}
                     </button>
@@ -337,7 +387,7 @@ export function AppShell({ children }) {
               )}
             >
               {(role === 'developer'
-                ? [['/developer-dashboard', 'grid-1x2', 'Developer dashboard'], ['/account', 'gear', 'Account settings']]
+                ? [['/developer-dashboard', 'grid-1x2', 'Developer dashboard'], ['/profile', 'building', 'Company profile'], ['/account', 'gear', 'Account settings']]
                 : role === 'agency'
                   ? [['/agency-dashboard', 'grid-1x2', 'Agency dashboard'], ['/account', 'gear', 'Account settings']]
                   : [

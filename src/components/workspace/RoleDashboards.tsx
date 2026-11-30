@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from '@/components/providers/SessionProvider';
+import { useFeedback } from '@/components/providers/FeedbackProvider';
 import { Icon } from '@/components/ui/Icon';
 import { PropertyCard } from '@/components/property/PropertyCard';
-import { notificationPropertyHref } from '@/lib/notificationLinks';
+import { notificationHref } from '@/lib/notificationLinks';
 import { routes } from '@/lib/routes';
 import { useRouter } from 'next/navigation';
 import { KpiValueBone, PropertyCardBones, RowBones } from './PageSkeletons';
@@ -23,7 +24,7 @@ function DashboardPropertyCard({ property, user }) {
   const statusLabel = property.display?.visible === false && status === 'published'
     ? 'Hidden'
     : status === 'pending'
-      ? 'Pending review'
+      ? 'Awaiting verification'
       : status.charAt(0).toUpperCase() + status.slice(1);
   const targetHref = isPublic ? undefined : isOwner ? routes.listing(property.id) : null;
   return <PropertyCard
@@ -52,6 +53,8 @@ export function DeveloperDashboard() {
       body: JSON.stringify({ action: 'decide-claim', claimId, decision }),
     });
     if (response.ok) load();
+    // e.g. "This property already has 5 brokers."
+    else setMessage((await response.json().catch(() => null))?.error || 'Could not update this claim.');
   };
   const loading = !data && !message;
   const properties = data?.properties || [];
@@ -66,9 +69,14 @@ export function DeveloperDashboard() {
             {user?.name || 'Developer'} · publish inventory and approve broker representation.
           </p>
         </div>
-        <Link href="/account" className="btn btn-outline">
-          <Icon name="gear" /> Account
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/profile#autofill" className="btn btn-outline">
+            <Icon name="stars" /> Fill company profile with AI
+          </Link>
+          <Link href="/account" className="btn btn-outline">
+            <Icon name="gear" /> Account
+          </Link>
+        </div>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         {[
@@ -88,8 +96,8 @@ export function DeveloperDashboard() {
           <p className="eyebrow">Unified property flow</p>
           <h2 className="h3 mt-2">Add a property</h2>
           <p className="mt-1 text-sm text-muted">
-            Use the same full editor as brokers and agencies. During the permit and display step, choose a primary
-            broker or publish publicly so approved brokers can request representation.
+            Use the same full editor as brokers and agencies. During the permit and display step, choose up to 5
+            brokers or publish publicly; brokers can request to represent it until it has 5.
           </p>
           <Link href="/listings/new" className="btn btn-dark mt-5">
             <Icon name="plus-lg" />
@@ -173,13 +181,13 @@ export function AgencyDashboard() {
     const result = await response.json();
     if (!response.ok) return setMessage(result.error || 'Could not create invitation.');
     setForm({ name: '', email: '', role: 'agency_broker' });
-    setMessage(result.linkedExistingBroker ? 'Invitation email sent to the broker.' : 'Invitation email sent with a temporary password.');
+    setMessage(result.linkedExistingBroker ? result.message || 'Invitation sent to the broker.' : 'Invitation email sent with a temporary password.');
     load();
   };
   const inviteBroker = async (broker) => {
     const response = await fetch('/api/role-workspace', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'invite-team', name: broker.name, email: broker.email, role: 'agency_broker' }) });
     const result = await response.json();
-    setMessage(response.ok ? 'Invitation email sent to the broker.' : (result.error || 'Could not invite this broker.'));
+    setMessage(response.ok ? result.message || 'Invitation sent to the broker.' : (result.error || 'Could not invite this broker.'));
     setBrokerMatches((current) => current.filter((item) => item.id !== broker.id));
     if (response.ok) load();
   };
@@ -229,7 +237,7 @@ export function AgencyDashboard() {
           </Link>
         </div>
         <div className="mt-5">
-          <label className="label" htmlFor="team-broker-search">Find an independent broker</label>
+          <label className="label" htmlFor="team-broker-search">Find a broker</label>
           <input id="team-broker-search" className="input" placeholder="Search broker name" value={brokerSearch} onChange={async (event) => {
             const value = event.target.value; setBrokerSearch(value);
             if (value.trim().length < 2) return setBrokerMatches([]);
@@ -283,6 +291,7 @@ export function AgencyDashboard() {
 
 export function AgencyTeamDashboard() {
   const { user } = useSession();
+  const { toast, confirm } = useFeedback();
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState({ name: '', email: '', role: 'agency_broker' });
   const [search, setSearch] = useState('');
@@ -305,7 +314,7 @@ export function AgencyTeamDashboard() {
     setBusy(false);
     if (!response.ok) return setMessage(result.error || 'Could not create invitation.');
     setForm({ name: '', email: '', role: 'agency_broker' });
-    setMessage(result.linkedExistingBroker ? 'Invitation email sent to the broker.' : 'Invitation email sent with a temporary password.');
+    setMessage(result.linkedExistingBroker ? result.message || 'Invitation sent to the broker.' : 'Invitation email sent with a temporary password.');
     await load();
   };
 
@@ -330,7 +339,7 @@ export function AgencyTeamDashboard() {
     const response = await fetch('/api/role-workspace', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ action: 'invite-team', name: broker.name, email: broker.email, role: 'agency_broker' }) });
     const result = await response.json();
     setBusy(false);
-    setMessage(response.ok ? 'Invitation email sent to the broker.' : (result.error || 'Could not invite this broker.'));
+    setMessage(response.ok ? result.message || 'Invitation sent to the broker.' : (result.error || 'Could not invite this broker.'));
     setMatches((current) => current.filter((item) => item.id !== broker.id));
     if (response.ok) await load();
   };
@@ -341,10 +350,32 @@ export function AgencyTeamDashboard() {
     await load();
   };
 
+  // Only the agency admin removes people. Brokers leave as brokers; managers and viewers are deleted.
+  const isAdmin = !user?.agency?.agencyRole || user.agency.agencyRole === 'agency_admin';
+  const remove = async (item: any) => {
+    const broker = String(item.agencyRole || 'agency_broker') === 'agency_broker';
+    const ok = await confirm({
+      title: `Remove ${item.name} from the team?`,
+      body: broker
+        ? `${item.name} will be removed from your team and your agency's listings. Their own listings and other agency memberships are kept.`
+        : `${item.name}'s account will be deleted. Any listings they created stay with your agency.`,
+      ok: broker ? 'Remove from team' : 'Remove and delete account',
+      danger: true,
+    });
+    if (!ok) return;
+    setBusy(true); setMessage('');
+    const response = await fetch('/api/role-workspace', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ action: 'remove-team-member', id: item.id }) });
+    const result = await response.json().catch(() => ({}));
+    setBusy(false);
+    if (!response.ok) return setMessage(result.error || 'Could not remove this team member.');
+    toast(result.outcome === 'deleted' ? `${item.name} was removed and their account deleted.` : `${item.name} was removed from your team.`);
+    await load();
+  };
+
   return (
     <div className="mx-auto max-w-[1240px] space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div><p className="eyebrow">Agency workspace</p><h1 className="h2 mt-2">Team management</h1><p className="mt-2 max-w-2xl text-sm text-muted">Invite colleagues, find independent brokers, and keep track of your agency roster.</p></div>
+        <div><p className="eyebrow">Agency workspace</p><h1 className="h2 mt-2">Team management</h1><p className="mt-2 max-w-2xl text-sm text-muted">Invite colleagues, find brokers, and keep track of your agency roster.</p></div>
         <Link href="/agency-dashboard" className="btn btn-outline"><Icon name="arrow-left" /> Agency dashboard</Link>
       </div>
 
@@ -367,11 +398,11 @@ export function AgencyTeamDashboard() {
       </section>
 
       <section className="card p-5 sm:p-6">
-        <p className="eyebrow">Broker network</p><h2 className="h3 mt-2">Find an independent broker</h2>
+        <p className="eyebrow">Broker network</p><h2 className="h3 mt-2">Find a broker</h2>
         <p className="mt-1 text-sm text-muted">Search registered brokers by name and invite them to join the agency.</p>
         <input className="input mt-5 max-w-xl" aria-label="Search brokers by name" placeholder="Search broker name" value={search} onChange={(event) => void searchBrokers(event.target.value)} />
         {searching && <div className="mt-3"><RowBones count={2} label="Searching brokers…" /></div>}
-        {!searching && search.trim().length >= 2 && matches.length === 0 && <p className="mt-3 text-sm text-muted">No independent brokers found for that name.</p>}
+        {!searching && search.trim().length >= 2 && matches.length === 0 && <p className="mt-3 text-sm text-muted">No brokers found for that name.</p>}
         <div className="mt-3 space-y-2">{matches.map((broker) => <div key={broker.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3"><div><p className="font-semibold">{broker.name}</p><p className="text-xs text-muted">{broker.email}</p></div><button className="btn btn-outline btn-sm" disabled={busy} onClick={() => void inviteBroker(broker)}>Invite broker</button></div>)}</div>
       </section>
 
@@ -379,7 +410,7 @@ export function AgencyTeamDashboard() {
         <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="eyebrow">Agency roster</p><h2 className="h3 mt-2">Members and invitations</h2></div><Link href="/account" className="btn btn-outline btn-sm">Agency profile</Link></div>
         <div className="mt-5 space-y-2">
           {loading && <RowBones count={3} label="Loading team members…" />}
-          {members.map((item: any) => <div key={`member-${item.id}`} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3"><div><p className="font-semibold">{item.name}</p><p className="text-xs text-muted">{item.email}</p></div><span className="badge badge-muted capitalize">{String(item.agencyRole || 'agency_broker').replace('agency_', '')}</span></div>)}
+          {members.map((item: any) => <div key={`member-${item.id}`} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3"><div><p className="font-semibold">{item.name}</p><p className="text-xs text-muted">{item.email}</p></div><div className="flex items-center gap-2"><span className="badge badge-muted capitalize">{String(item.agencyRole || 'agency_broker').replace('agency_', '')}</span>{isAdmin && item.agencyRole !== 'agency_admin' && <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => void remove(item)}>Remove</button>}</div></div>)}
           {invitations.map((item: any) => <div key={`invite-${item.id}`} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-line p-3"><div><p className="font-semibold">{item.name || item.email}</p><p className="text-xs text-muted">Pending invitation · {item.email}</p></div><div className="flex items-center gap-2"><span className="badge badge-muted capitalize">{String(item.role || 'agency_broker').replace('agency_', '')}</span><button type="button" className="btn btn-outline btn-sm" onClick={() => void cancel(item.id)}>Cancel</button></div></div>)}
           {!loading && !members.length && !invitations.length && <p className="text-sm text-muted">No team members or pending invitations yet.</p>}
         </div>
@@ -409,7 +440,7 @@ export function NotificationsCenter() {
   };
   const openNotification = async (item) => {
     if (!item.read) await read(item.id);
-    const href = notificationPropertyHref(item);
+    const href = notificationHref(item);
     if (href) router.push(href);
   };
   return (
@@ -422,6 +453,7 @@ export function NotificationsCenter() {
             <button type="button" className="min-w-0 flex-1 text-left" onClick={() => void openNotification(item)}>
               <p className="font-semibold">{item.title}</p>
               <p className="mt-1 text-sm text-muted">{item.message}</p>
+              {item.invitationToken && <span className="mt-2 block text-xs font-semibold text-sage-ink">Accept invitation</span>}
             </button>
             {!item.read && (
               <button className="btn btn-outline btn-sm" onClick={() => read(item.id)}>

@@ -1,3 +1,4 @@
+import { agencyBrokerReview, REVIEW_REQUIRED } from '@/lib/agencyBrokerReview';
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { getSession } from '@/lib/server/session';
@@ -21,6 +22,7 @@ export const maxDuration = 300;
  */
 export async function POST(request: Request) {
   const session = await getSession(request.headers);
+  if (agencyBrokerReview(session.data.user)) return NextResponse.json({ error: REVIEW_REQUIRED }, { status: 403 });
   const user = session.data.user;
   if (!user) return NextResponse.json({ error: 'Sign in to prepare a listing.' }, { status: 401 });
   if (!['broker', 'agency', 'developer', 'owner'].includes(user.type))

@@ -1,7 +1,11 @@
+import { agencyRosterWhere } from '@/lib/server/brokerMemberships';
+import { memberRole } from '@/lib/server/roleWorkspace/member';
+import { agencyBrokerReview, REVIEW_REQUIRED } from '@/lib/agencyBrokerReview';
 import { NextResponse } from 'next/server';
 import configPromise from '@payload-config';
 import { getPayload } from 'payload';
 import { listingFromProperty, syncMemberProperties } from '@/lib/server/member-properties';
+import { MAX_PROPERTY_BROKERS, brokerIdsOf } from '@/lib/propertyBrokers';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,9 +18,49 @@ async function getContext(request: Request) {
   return { payload, user };
 }
 
-async function agencyListingState(payload: any, memberId: number, value: any) {
+const relationId = (value: any) => String(value && typeof value === 'object' && 'id' in value ? value.id : value || '');
+
+/**
+ * Who may be one of a listing's brokers (up to MAX_PROPERTY_BROKERS, no "primary" broker):
+ * - independent broker, and a team broker listing their own property: themselves only, set here from their
+ *   own brokers record. A team broker's own listings are theirs, never the agency's (no agency ownership);
+ * - agency (admin and managers): brokers on the agency's own team;
+ * - developer: any registered broker.
+ * Agency ownership rules are unchanged: only new or agency-owned listings take agency ownership.
+ */
+async function listingBrokersState(payload: any, memberId: number, value: any) {
+  if (!Array.isArray(value?.listings)) return { value };
   const member: any = await payload.findByID({ collection: 'members', id: memberId, depth: 0, overrideAccess: true });
-  if (member.accountType !== 'agency' || !Array.isArray(value?.listings)) return { value };
+  const tooMany = value.listings.some((listing: any) => Array.isArray(listing?.brokers) && new Set(listing.brokers.map(String)).size > MAX_PROPERTY_BROKERS);
+  if (tooMany) return { error: `A property can have at most ${MAX_PROPERTY_BROKERS} brokers.` };
+
+  const teamBroker = member.accountType === 'agency' && member.profile?.agency?.agencyRole === 'agency_broker';
+  if (member.accountType !== 'agency' || teamBroker) {
+    value = { ...value, listings: value.listings.map((listing: any) => listing && { ...listing, brokerAccess: 'assigned' }) };
+  }
+  if (member.accountType === 'broker' || teamBroker) {
+    const own = await payload.find({ collection: 'brokers', where: { 'appData.ownerMemberId': { equals: memberId } }, limit: 5, depth: 0, overrideAccess: true });
+    const self = (own.docs as any[]).find((doc) => Number(doc.appData?.ownerMemberId) === memberId);
+    const brokers = self ? [String(self.id)] : [];
+    const ownListing = (listing: any) => ({
+      ...listing,
+      brokers,
+      ownerType: listing.ownerType === 'agency' ? 'other' : listing.ownerType,
+      ownerAgency: null,
+    });
+    return { value: { ...value, listings: value.listings.map((listing: any) => (listing ? ownListing(listing) : listing)) } };
+  }
+
+  if (member.accountType === 'developer' || member.accountType === 'owner') {
+    const requested = [...new Set(value.listings.flatMap((listing: any) => brokerIdsOf(listing)))];
+    if (requested.length) {
+      const found = await payload.find({ collection: 'brokers', where: { id: { in: requested } }, limit: requested.length, depth: 0, overrideAccess: true });
+      if (found.docs.length !== requested.length) return { error: 'One of the selected brokers was not found.' };
+    }
+    return { value: { ...value, listings: value.listings.map((listing: any) => (listing ? { ...listing, brokers: brokerIdsOf(listing) } : listing)) } };
+  }
+
+  if (member.accountType !== 'agency') return { value };
   const agencyId = member.profile?.agency?.agencyId || member.profile?.agencyId;
   if (!agencyId) return { error: 'Your agency profile is missing its agency record.' };
 
@@ -28,28 +72,36 @@ async function agencyListingState(payload: any, memberId: number, value: any) {
     overrideAccess: true,
   });
   const existingByListingId = new Map((ownedResult.docs as any[]).map((doc) => [String(doc.appData?.id), doc]));
-  const relationId = (value: any) => String(value && typeof value === 'object' && 'id' in value ? value.id : value || '');
+  const agencyControlled = (listing: any) => {
+    const existing: any = existingByListingId.get(String(listing?.id || ''));
+    return !existing || relationId(existing.ownerAgency) === String(agencyId);
+  };
 
-  const assignments = value.listings
-    .filter((listing: any) => {
-      if (!listing?.primaryBroker) return false;
-      const existing: any = existingByListingId.get(String(listing.id || ''));
-      return !existing || relationId(existing.ownerAgency) === String(agencyId);
-    })
-    .map((listing: any) => String(listing.primaryBroker));
+  /*
+   * Team brokers only. A broker newly added to a listing must be on the team now; one already stored on
+   * the listing who no longer is (left the agency, or their account was deleted) is dropped quietly.
+   * The whole workspace is saved at once, so rejecting stale stored brokers would block every save.
+   */
+  const storedBrokers = (listing: any) => new Set(brokerIdsOf(existingByListingId.get(String(listing?.id || ''))));
+  const isOpen = (listing: any) => ['agency', 'all'].includes(listing?.brokerAccess);
+  const manualListings = value.listings.filter((listing: any) => agencyControlled(listing) && !isOpen(listing));
+  const assignments = [...new Set(manualListings.flatMap((listing: any) => brokerIdsOf(listing)))];
+  const eligibleBrokerIds = new Set<string>();
   if (assignments.length) {
     const [team, brokers] = await Promise.all([
-      payload.find({ collection: 'members', where: { or: [{ 'profile.agency.agencyId': { equals: agencyId } }, { 'profile.agencyId': { equals: agencyId } }] }, limit: 500, depth: 0, overrideAccess: true }),
-      payload.find({ collection: 'brokers', limit: 1000, depth: 0, overrideAccess: true }),
+      payload.find({ collection: 'members', where: await agencyRosterWhere(payload, agencyId), limit: 500, depth: 0, overrideAccess: true }),
+      payload.find({ collection: 'brokers', where: { id: { in: assignments } }, limit: assignments.length, depth: 0, overrideAccess: true }),
     ]);
     const eligibleMemberIds = new Set((team.docs as any[])
-      .filter((item) => item.profile?.agency?.agencyRole === 'agency_broker')
+      .filter((item) => memberRole(item) === 'broker')
       .map((item) => String(item.id)));
-    const assignedBrokers = new Map((brokers.docs as any[]).map((broker) => [String(broker.id), broker]));
-    for (const brokerId of assignments) {
-      const broker: any = assignedBrokers.get(brokerId);
-      if (!broker || !eligibleMemberIds.has(String(broker.appData?.ownerMemberId))) {
-        return { error: 'Choose a primary broker who belongs to your agency team.' };
+    for (const broker of brokers.docs as any[]) {
+      if (eligibleMemberIds.has(String(broker.appData?.ownerMemberId))) eligibleBrokerIds.add(String(broker.id));
+    }
+    for (const listing of manualListings) {
+      const stored = storedBrokers(listing);
+      if (brokerIdsOf(listing).some((id) => !stored.has(id) && !eligibleBrokerIds.has(id))) {
+        return { error: 'Choose brokers who belong to your agency team.' };
       }
     }
   }
@@ -58,24 +110,31 @@ async function agencyListingState(payload: any, memberId: number, value: any) {
     value: {
       ...value,
       listings: value.listings.map((listing: any) => {
-        const existing: any = existingByListingId.get(String(listing?.id || ''));
-        const existingAgency = relationId(existing?.ownerAgency);
-        if (existing && existingAgency !== String(agencyId)) {
+        if (!listing) return listing;
+        const existing: any = existingByListingId.get(String(listing.id || ''));
+        if (!agencyControlled(listing)) {
           // A broker who joins an agency keeps the listings they already owned.
           // Only a newly created agency listing or one already owned by this agency
-          // can receive agency ownership or a team assignment.
+          // can receive agency ownership or team brokers.
           return {
             ...listing,
+            brokerAccess: 'assigned',
             ownerType: existing.ownerType,
             ownerAgency: existing.ownerAgency,
             ownerDeveloper: existing.ownerDeveloper,
-            primaryBroker: existing.primaryBroker,
+            brokers: brokerIdsOf(existing),
             ownerDirect: existing.ownerDirect,
             claimable: existing.claimable,
             claimPolicy: existing.claimPolicy,
           };
         }
-        return { ...listing, ownerType: 'agency', ownerAgency: agencyId };
+        return {
+          ...listing,
+          brokerAccess: isOpen(listing) ? listing.brokerAccess : 'assigned',
+          brokers: isOpen(listing) ? brokerIdsOf(existing) : brokerIdsOf(listing).filter((id) => eligibleBrokerIds.has(id)),
+          ownerType: 'agency',
+          ownerAgency: agencyId,
+        };
       }),
     },
   };
@@ -84,6 +143,8 @@ async function agencyListingState(payload: any, memberId: number, value: any) {
 export async function GET(request: Request) {
   const context = await getContext(request);
   if (!context) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+
+  if (agencyBrokerReview(context.user)) return NextResponse.json({ state: {} }, { headers: { 'Cache-Control': 'no-store' } });
 
   const { docs } = await context.payload.find({
     collection: 'member-state',
@@ -117,6 +178,8 @@ export async function PUT(request: Request) {
   const context = await getContext(request);
   if (!context) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
 
+  if (agencyBrokerReview(context.user)) return NextResponse.json({ error: REVIEW_REQUIRED }, { status: 403 });
+
   let body: { key?: unknown; value?: unknown };
   try {
     body = await request.json();
@@ -146,18 +209,9 @@ export async function PUT(request: Request) {
 
   let value = body.value;
   if (body.key === `data:${context.user.id}`) {
-    const member: any = await context.payload.findByID({ collection: 'members', id: context.user.id, depth: 0, overrideAccess: true });
-    const agencyRole = member.profile?.agency?.agencyRole;
-    if (member.accountType === 'agency' && agencyRole === 'agency_broker' && Array.isArray((value as any)?.listings)) {
-      const credentials = member.profile?.credentials || {};
-      const hasCredentials = /^\d{3,8}$/.test(String(credentials.brn || '')) && Boolean(credentials.expiry) && Boolean(credentials.cardFile);
-      if (!hasCredentials || member.credentialStatus !== 'verified') {
-        return NextResponse.json({ error: 'Complete RERA credential verification before adding property listings.' }, { status: 403 });
-      }
-    }
-    const agencyState = await agencyListingState(context.payload, Number(context.user.id), value);
-    if (agencyState.error) return NextResponse.json({ error: agencyState.error }, { status: 403 });
-    value = agencyState.value;
+    const brokersState = await listingBrokersState(context.payload, Number(context.user.id), value);
+    if (brokersState.error) return NextResponse.json({ error: brokersState.error }, { status: 403 });
+    value = brokersState.value;
   }
 
   let savedListings: { id: string; slug: string }[] | undefined;
@@ -196,6 +250,8 @@ export async function PUT(request: Request) {
 export async function DELETE(request: Request) {
   const context = await getContext(request);
   if (!context) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+
+  if (agencyBrokerReview(context.user)) return NextResponse.json({ error: REVIEW_REQUIRED }, { status: 403 });
 
   let body: { key?: unknown };
   try {

@@ -1588,11 +1588,12 @@ E08.ProfileService = { getProfile: () => ({ portfolios: [] }) };
         },
         {
           id: 'pr-offi',
-          title: 'Off-plan price & booking',
+          title: 'Off-plan price',
           when: function (c) {
             return c.priceReady && c.offInit;
           },
-          fields: ['unitPrice', 'priceOnRequest', 'bookingBasis', 'booking'],
+          // The booking payment is the first row of the payment schedule, not a separate field.
+          fields: ['unitPrice', 'priceOnRequest'],
         },
         {
           id: 'pr-ms',
@@ -1789,10 +1790,9 @@ E08.ProfileService = { getProfile: () => ({ portfolios: [] }) };
     },
     {
       id: 'review',
-      title: 'Review & publish',
-      desc: 'Check everything, preview the public listing, then submit for review.',
+      title: 'Publish',
+      desc: 'Preview the public listing, confirm the declarations, then publish.',
       sections: [
-        { id: 'rv-sum', title: 'Summary', kind: 'review' },
         { id: 'rv-decl', title: 'Declarations', fields: ['decl1', 'decl2', 'decl3'] },
       ],
     },

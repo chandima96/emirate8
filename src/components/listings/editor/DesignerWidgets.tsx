@@ -1,6 +1,5 @@
 'use client';
 
-import { focusListingField } from './EditorSection';
 import { useContext, useState } from 'react';
 import { AiField as Field, AiReviewContext, AiStatus } from '@/components/ui/AiAssist';
 import { invalidProps } from '@/components/ui/Field';
@@ -9,10 +8,10 @@ import { COMMUNITIES, EMIRATES } from '@/config/reference';
 import { currentUser } from '@/lib/store';
 import { uid } from '@/lib/utils';
 import { listingSchema as S } from './designer-schema';
-import { editorState, validateEditorStep } from './designer-model';
-import { BuildingPicker, SourceChip } from './AutofillWidgets';
-import { qualityScore } from './listing-derive';
+import { editorState } from './designer-model';
+import { BuildingPicker } from './AutofillWidgets';
 import { SeoAssistant } from './SeoAssistant';
+import { BrokerPicker } from './BrokerPicker';
 
 const U = S.util;
 export function coordinatesFromMapLink(value) {
@@ -405,19 +404,43 @@ export function AdditionalFeatures({ ed }) {
 }
 
 export function MilestonesWidget({ ed }) {
-  const rows = ed.L.editor.milestones || [];
+  const stored = ed.L.editor.milestones || [];
+  // The booking payment is part of the schedule: its row is always shown first.
+  const rows = [...stored.filter((r) => r.trigger === 'booking'), ...stored.filter((r) => r.trigger !== 'booking')];
+  const hasBooking = rows.some((r) => r.trigger === 'booking');
   const set = (next) => ed.set('editor.milestones', next);
   const change = (id, key, value) => set(rows.map((r) => (r.id === id ? { ...r, [key]: value } : r)));
+  const addBooking = () =>
+    set([{ id: uid('ms'), name: 'Booking', mode: 'pct', value: '', trigger: 'booking', when: '' }, ...rows]);
   const check = S.pricing.schedule(editorState(ed.L));
   const errors = S.milestoneErrors(editorState(ed.L));
   return (
     <div id="designer-milestones" tabIndex={-1} className="space-y-3">
       <AiStatus id="designer-milestones" value={rows.length > 0} />
       <p className="text-xs text-muted">
-        Enter each milestone in AED or as a percentage. Booking is counted once according to the option above.
+        Enter each payment in AED or as a percentage of the unit price, starting with the booking payment. Together
+        they should add up to the full price.
       </p>
+      {!hasBooking && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-line bg-paper p-4">
+          <div>
+            <p className="text-sm font-medium text-ink">Booking payment</p>
+            <p className="text-xs text-muted">The amount paid on reservation, e.g. 10% or 20% on booking.</p>
+          </div>
+          <button type="button" className="btn btn-outline btn-sm" onClick={addBooking}>
+            <Icon name="plus" />
+            Add booking payment
+          </button>
+        </div>
+      )}
       {rows.map((r) => (
-        <div key={r.id} className="rounded-lg border border-line p-4">
+        <div key={r.id} className={'rounded-lg border p-4 ' + (r.trigger === 'booking' ? 'border-sage bg-sage-soft/30' : 'border-line')}>
+          {r.trigger === 'booking' && (
+            <p className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-sage-soft px-2 py-0.5 text-2xs font-semibold text-sage-ink">
+              <Icon name="bookmark-check" />
+              Booking payment
+            </p>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <Field id={'ms-name-' + r.id} label="Milestone name" value={r.name}>
               <input
@@ -882,7 +905,7 @@ export function Representation({ ed }) {
             'Public developer inventory',
             'Show the developer as owner and allow approved brokers to request a claim.',
           ],
-          [false, 'Assign a primary broker', 'The selected broker becomes the main contact.'],
+          [false, 'Assign brokers', 'Up to 5 brokers represent this property; none of them is primary.'],
         ].map(([direct, label, help]) => (
           <button
             type="button"
@@ -895,8 +918,7 @@ export function Representation({ ed }) {
                 ...prev,
                 ownerType: 'developer',
                 ownerDirect: direct,
-                claimable: direct,
-                primaryBroker: direct ? '' : prev.primaryBroker,
+                brokers: direct ? [] : prev.brokers || [],
               }))
             }
           >
@@ -909,26 +931,17 @@ export function Representation({ ed }) {
         ))}
       </div>
       {!l.ownerDirect && (
-        <Field id="f-primary-broker" label="Primary broker" error={ed.errors.primaryBroker} value={l.primaryBroker || ''}>
-          <select
-            id="f-primary-broker"
-            className="select"
-            value={l.primaryBroker || ''}
-            onChange={(e) => ed.set('primaryBroker', e.target.value)}
-            {...invalidProps('f-primary-broker', ed.errors.primaryBroker)}
-          >
-            <option value="">Select a current broker</option>
-            {ed.developerBrokers.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-          {!ed.developerBrokers.length && (
-            <p className="mt-2 text-xs text-muted">No verified brokers are available yet.</p>
-          )}
-        </Field>
+        <BrokerPicker
+          id="f-brokers"
+          label="Brokers for this property"
+          options={ed.developerBrokers}
+          value={l.brokers || []}
+          error={ed.errors.brokers}
+          onChange={(ids) => ed.set('brokers', ids)}
+          emptyText="No verified brokers are available yet."
+        />
       )}
+      <p className="mt-3 text-xs text-muted">Brokers can also request to represent this property until it has 5 brokers; you approve each request.</p>
     </div>
   );
 }
@@ -938,7 +951,9 @@ export function ProfileWidget({ ed, kind }) {
     profile = u.profile || u;
   const credentials = u.credentials || {};
   const agency = u.portfolio?.agency || profile.agency || {};
-  const assigned = ed.isAgency ? (ed.agencyBrokers || []).find((b) => String(b.id) === String(ed.L.primaryBroker)) : null;
+  const assigned = ed.isAgency
+    ? (ed.agencyBrokers || []).filter((b) => (ed.L.brokers || []).map(String).includes(String(b.id)))
+    : [];
   const authority = S.permitAuthority(ed.L.editor.d.emirate || 'Dubai');
   if (kind === 'broker')
     return (
@@ -956,8 +971,8 @@ export function ProfileWidget({ ed, kind }) {
               ]
             : ed.isAgency
               ? [
-                  ['Assigned broker', assigned?.name],
-                  ['Broker BRN', assigned?.brn],
+                  ['Brokers', assigned.map((b) => b.name).join(', ')],
+                  ['Broker BRNs', assigned.map((b) => b.brn).filter(Boolean).join(', ')],
                   ['Agency ORN', credentials.orn || agency.orn],
                   ['Trade licence', credentials.tradeLicence],
                   ['Brokerage', u.name],
@@ -1005,201 +1020,5 @@ export function ProfileWidget({ ed, kind }) {
       Public location: {ed.L.editor.d.locPrecision === 'approximate' ? 'Community only' : 'Building / Project'}.
       Promotion does not add a verification badge.
     </p>
-  );
-}
-
-export function ReviewSummary({ ed }) {
-  const st = editorState(ed.L),
-    c = S.ctxOf(st.d);
-  const warnings = S.validateListing(st).warns;
-  const jump = (step, key) => {
-    ed.go(step, true);
-    setTimeout(() => focusListingField('designer-' + key), 50);
-  };
-  const aiChanges = ed.L.editor.ai?.changes || {};
-  const sourceOf = (key) =>
-    aiChanges[key] && JSON.stringify(aiChanges[key].applied) === JSON.stringify(st.d[key]) ? 'ai' : ed.L.editor.sources?.[key];
-  const autoCount = Object.keys(st.d).filter((key) => !U.isBlank(st.d[key]) && sourceOf(key)).length;
-  const quality = qualityScore(ed.L);
-  return (
-    <div className="space-y-4">
-      <div className="rounded-lg border border-line p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h4 className="text-[13px] font-semibold">Listing quality</h4>
-          <span className={'badge ' + (quality.score >= 80 ? 'badge-ok' : quality.score >= 50 ? 'badge-warn' : 'badge-muted')}>
-            {quality.score} / 100
-          </span>
-        </div>
-        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-mist">
-          <div className="h-full bg-sage-ink" style={{ width: quality.score + '%' }} />
-        </div>
-        {quality.tips.length > 0 && (
-          <ul className="mt-3 list-disc space-y-1 pl-4 text-xs text-muted">
-            {quality.tips.map((tip) => (
-              <li key={tip}>{tip}</li>
-            ))}
-          </ul>
-        )}
-        {autoCount > 0 && (
-          <p className="mt-3 text-xs text-muted">
-            {autoCount} answer{autoCount === 1 ? ' was' : 's were'} filled automatically — each is labelled with its source
-            below. Check them before publishing.
-          </p>
-        )}
-      </div>
-      {S.STEPS.slice(0, 7).map((step, i) => {
-        const keys = S.activeFieldKeys(c, st.d, i),
-          allStepKeys = [...new Set(step.sections.flatMap((section) => section.fields || []))] as string[],
-          hiddenKeys = allStepKeys.filter((key) => !keys.includes(key) && !U.isBlank(st.d[key]) && st.d[key] !== false),
-          invalid = validateEditorStep(i + 1, ed.L, ed.user);
-        return (
-          <div key={step.id} className="rounded-lg border border-line p-4">
-            <div className="flex justify-between gap-3">
-              <h4 className="font-semibold text-[13px]">{step.title}</h4>
-              <button type="button" className="text-xs underline" onClick={() => ed.go(i + 1, true)}>
-                Edit step
-              </button>
-            </div>
-            <dl className="mt-3 space-y-2">
-              {keys
-                .filter((key) => !U.isBlank(st.d[key]) && st.d[key] !== false)
-                .map((key) => {
-                  const f = S.FIELDS[key],
-                    value = st.d[key];
-                  const label = S.labelOf(f, c, st.d);
-                  const display =
-                    f.kind === 'check'
-                      ? 'Confirmed'
-                      : f.kind === 'area'
-                        ? value.raw + ' ' + (value.unit === 'sqm' ? 'sq m' : 'sq ft')
-                        : Array.isArray(value)
-                          ? value.map((v) => S.optsOf(f, c, st.d).find((o) => o.v === v)?.l || v).join(', ')
-                          : S.optsOf(f, c, st.d).find((o) => o.v === value)?.l || String(value);
-                  const privateField =
-                    (f.priv && key !== 'floorNo') ||
-                    (key === 'floorNo' && st.d.floorDisplay !== 'exact') ||
-                    (['rentalIncome', 'tenancyExpiry'].includes(key) && st.d.tenancyPublic !== 'show');
-                  return (
-                    <div key={key} className="grid gap-1 text-xs sm:grid-cols-[minmax(0,180px)_1fr_auto]">
-                      <dt className="text-muted">
-                        {label}
-                        <SourceChip source={sourceOf(key)} />
-                        <span className="ml-1 text-2xs">
-                          (
-                          {[
-                            'areaUnit',
-                            'locPrecision',
-                            'floorDisplay',
-                            'portfolio',
-                            'promotion',
-                            'overrideContact',
-                            'authType',
-                            'authExpiry',
-                            'finSource',
-                            'finDate',
-                            'priceBasis',
-                            'bookingBasis',
-                            'depositBasis',
-                            'commBasis',
-                          ].includes(key)
-                            ? 'Not shown'
-                            : privateField
-                              ? 'Private'
-                              : 'Public'}
-                          )
-                        </span>
-                      </dt>
-                      <dd className="min-w-0 whitespace-pre-wrap break-words">
-                        {display.length > 250 ? display.slice(0, 250) + '…' : display}
-                      </dd>
-                      <dd>
-                        <button
-                          type="button"
-                          className="underline"
-                          onClick={() => jump(i + 1, key)}
-                          aria-label={'Edit ' + label}
-                        >
-                          Edit
-                        </button>
-                      </dd>
-                    </div>
-                  );
-                })}
-            </dl>
-            {hiddenKeys.length > 0 && (
-              <div className="mt-3 rounded bg-mist p-3 text-xs text-muted">
-                <p className="font-semibold">Not shown for this property</p>
-                <p className="mt-1">
-                  {hiddenKeys.map((key) => S.labelOf(S.FIELDS[key], c, st.d)).join(', ')}. These answers remain in your
-                  draft.
-                </p>
-                <button type="button" className="mt-2 underline" onClick={() => ed.go(1, true)}>
-                  Edit classification
-                </button>
-              </div>
-            )}
-            {i === 3 && st.extraTerms?.length > 0 && (
-              <div className="mt-3 text-xs">
-                <p className="font-semibold">Additional terms (Public)</p>
-                {st.extraTerms.map((term) => (
-                  <p key={term.id} className="mt-1">
-                    {[term.label, term.amount ? 'AED ' + term.amount : '', term.freq, term.payer, term.notes]
-                      .filter(Boolean)
-                      .join(' \u00b7 ')}
-                  </p>
-                ))}
-              </div>
-            )}
-            {i === 1 && (
-              <p className="mt-2 text-xs text-muted">
-                {st.d.communityId} · {st.d.buildingName || st.d.propName || 'No building specified'}
-              </p>
-            )}
-            {i === 2 && (
-              <p className="mt-2 text-xs text-muted">
-                {ed.L.amenities.length} amenities · {(st.custom || []).length} additional features
-              </p>
-            )}
-            {i === 5 && (
-              <p className="mt-2 text-xs text-muted">
-                {ed.L.photos.length} photos · {ed.L.featured ? 'Cover chosen' : 'Cover missing'}
-              </p>
-            )}
-            {invalid.length > 0 && (
-              <ul className="mt-3 space-y-1">
-                {invalid.map((e) => (
-                  <li key={e.key}>
-                    <button
-                      type="button"
-                      className="text-xs text-danger underline"
-                      onClick={() => {
-                        ed.go(i + 1, false);
-                        setTimeout(() => focusListingField(e.id), 50);
-                      }}
-                    >
-                      {e.msg}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        );
-      })}
-      {Object.keys(warnings).length > 0 && (
-        <div className="rounded-lg bg-mist p-4">
-          <h4 className="font-semibold text-sm">Quality suggestions</h4>
-          <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-muted">
-            {Object.entries(warnings).map(([key, message]) => (
-              <li key={key}>{String(message)}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-      <p className="text-xs text-muted">
-        Private identifiers, internal notes and private documents are excluded from the public preview. Hidden answers
-        are retained in your draft and omitted from the public listing.
-      </p>
-    </div>
   );
 }

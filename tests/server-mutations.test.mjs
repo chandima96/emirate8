@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import * as crypto from 'node:crypto';
 import { test } from 'node:test';
 import ts from 'typescript';
 import * as payloadCookies from 'payload/shared';
@@ -17,11 +18,18 @@ function services(payload, config = {}) {
     });
     const exports = {};
     const require = (id) => {
+      if (id === 'node:crypto') return crypto;
+      if (id === '@/lib/agencyBrokerReview') return load('../agencyBrokerReview');
+      if (id === '@/config/plans') return load('../../config/plans');
+      if (id === '@/lib/payloadCacheHooks') return { invalidateCmsCache: async () => {} };
+      if (id === 'next/server') return { NextResponse: Response };
+      if (id === '@payloadcms/db-postgres') return { sql: (parts) => parts.join('?') };
+      if (id === '@/lib/propertyBrokers') return load('../propertyBrokers');
       if (id === 'server-only') return {};
       if (id === 'payload') return { getPayload: async () => payload };
       if (id === 'payload/shared') return payloadCookies;
       if (id === '@payload-config') return { __esModule: true, default: Promise.resolve(config) };
-      if (id.startsWith('./')) return load(id.slice(2));
+      if (id.startsWith('.')) return load(path.join(path.dirname(name), id));
       throw new Error('Unexpected service dependency: ' + id);
     };
     vm.runInNewContext(outputText, { exports, require, console }, { filename });
@@ -30,6 +38,57 @@ function services(payload, config = {}) {
   }
   return load;
 }
+
+test('workspace and session member context rejects suspended members and other collections', async () => {
+  const headers = new Headers();
+  const suspended = services({
+    auth: async () => ({ user: { id: 42, collection: 'members' } }),
+    findByID: async () => ({ id: 42, isSuspended: true }),
+  });
+  const staff = services({ auth: async () => ({ user: { id: 42, collection: 'users' } }) });
+  for (const load of [suspended, staff]) {
+    assert.equal(await load('memberContext').getMemberContext(headers), null);
+    assert.equal((await load('session').getSession(headers)).data.user, null);
+  }
+});
+
+test('open agency properties check membership, publication and capacity against the locked roster', async () => {
+  let locked = false;
+  let writes = 0;
+  const property = { ownerAgency: 7, ownerType: 'agency', status: 'published', appData: { brokerAccess: 'agency' }, brokers: [1, 2, 3, 4] };
+  const payload = {
+    db: {
+      beginTransaction: async () => 'tx',
+      sessions: { tx: { db: { execute: async () => { locked = true; } } } },
+      commitTransaction: async () => { locked = false; },
+      pool: { query: async () => ({ rowCount: 0 }) },
+    },
+    find: async ({ where }) => {
+      const ownerMemberId = where['appData.ownerMemberId'].equals;
+      return { docs: [{ id: ownerMemberId, appData: { ownerMemberId } }] };
+    },
+    findByID: async () => { assert.ok(locked); return property; },
+    update: async ({ data, req }) => {
+      assert.ok(locked);
+      assert.equal(req.transactionID, 'tx');
+      Object.assign(property, data);
+      writes++;
+    },
+  };
+  const { joinAgencyProperty } = services(payload)('roleWorkspace/joinAgencyProperty');
+  const join = async (id, agencyId) => (await joinAgencyProperty({ payload, member: { id, accountType: 'broker', profile: { agencyId } } }, 77)).status;
+  assert.equal(await join(5, 99), 403);
+  assert.equal(await join(5, 7), 200);
+  assert.equal(await join(5, 7), 200);
+  assert.equal(await join(6, 7), 409);
+  assert.equal(writes, 1);
+  property.brokers = [];
+  property.appData.brokerAccess = 'all';
+  assert.equal(await join(6, 99), 200);
+  property.status = 'draft';
+  assert.equal(await join(7, 99), 403);
+  assert.equal(writes, 2);
+});
 
 test('anonymous callers cannot change accounts, delete accounts, or update enquiries', async () => {
   const load = services({ auth: async () => ({ user: null }) });
@@ -62,6 +121,8 @@ test('account updates use the session identity instead of a supplied member ID',
   const load = services({
     auth: async () => ({ user: { id: 42, collection: 'members' } }),
     findByID: async () => ({ profile: { privacy: { showPhone: false } } }),
+    find: async () => ({ docs: [] }),
+    create: async ({ data }) => ({ id: 1, ...data }),
     update: async (options) => {
       update = options;
       return { id: 42, name: options.data.name, profile: options.data.profile };
@@ -104,6 +165,7 @@ function enquiryPayload(members, created) {
     auth: async () => ({ user: null }),
     find: async ({ collection, where }) => {
       if (collection === 'members') return { docs: members.filter((m) => String(m.id) === String(where.id.equals)) };
+      if (collection === 'properties' && where.or[0]['appData.id'].equals === 'agency-listing') return { docs: [{ ownerAgency: 7 }] };
       if (collection === 'agencies') return { docs: String(where.id.equals) === '7' ? [{ id: 7, name: 'Elite Realty' }] : [] };
       return { docs: [] };
     },
@@ -125,14 +187,32 @@ test('enquiries to an independent broker go to that broker only', async () => {
   assert.equal(created.data.agencyName, '');
 });
 
-test('enquiries to an agency broker are also routed to their agency', async () => {
+test('only enquiries about an agency-owned listing also reach the agency inbox', async () => {
   const created = {};
   const members = [{ id: 6, profile: { agency: { agencyId: 7, agencyRole: 'agency_broker' } } }];
   const load = services(enquiryPayload(members, created));
   await load('enquiries').createEnquiry({ ...enquiryBody, brokerId: '6' }, new Headers());
+  assert.equal(created.data.agency, undefined);
+  await load('enquiries').createEnquiry({ ...enquiryBody, brokerId: '6', propertyId: 'agency-listing' }, new Headers());
   assert.equal(created.data.brokerMember, 6);
   assert.equal(created.data.agency, 7);
   assert.equal(created.data.agencyName, 'Elite Realty');
+});
+
+test('a broker on two agency teams uses the broker dashboard and enquiries reach only the listing agency', async () => {
+  const created = {};
+  const member = { id: 6, accountType: 'agency', profile: { agency: { agencyId: 2, agencyRole: 'agency_broker' } } };
+  const payload = enquiryPayload([member], created);
+  const load = services({
+    ...payload,
+    db: { pool: { query: async (_sql, [memberId, agencyId]) => ({ rowCount: memberId === 6 && Number(agencyId) === 7 ? 1 : 0 }) } },
+  });
+  assert.equal(load('session').toAppUser(member).type, 'broker');
+  assert.equal(load('roleWorkspace/member').memberRole(member), 'broker');
+  await load('enquiries').createEnquiry({ ...enquiryBody, brokerId: 6, propertyId: 'agency-listing' }, new Headers());
+  assert.equal(created.data.agency, 7);
+  await load('enquiries').createEnquiry({ ...enquiryBody, brokerId: 6 }, new Headers());
+  assert.equal(created.data.agency, undefined);
 });
 
 test('agency admins read agency enquiries; agency brokers only read their own', async () => {

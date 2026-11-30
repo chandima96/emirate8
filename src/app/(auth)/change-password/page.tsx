@@ -7,7 +7,7 @@ import { Wordmark } from '@/components/layout/Wordmark';
 function ChangePasswordForm() {
   const router = useRouter();
   const params = useSearchParams();
-  const next = params.get('next') || '/agency-dashboard';
+  const next = params.get('next') || '/dashboard';
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [error, setError] = useState('');
@@ -44,7 +44,8 @@ function ChangePasswordForm() {
     const result = await response.json();
     setBusy(false);
     if (result.error) return setError(result.error);
-    router.replace(next);
+    if (!controlAccount && next === '/dashboard') window.location.replace('/dashboard');
+    else router.replace(next);
   };
 
   return (

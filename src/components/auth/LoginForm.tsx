@@ -88,7 +88,7 @@ export function LoginForm() {
         (field === 'password' ? passRef : loginRef).current?.focus();
         return;
       }
-      router.push(res.user.mustChangePassword ? `/change-password?next=${encodeURIComponent('/agency-dashboard')}` : afterSignIn(next, role(res.user) === 'buyer'));
+      router.push(res.user.mustChangePassword ? `/change-password?next=${encodeURIComponent('/dashboard')}` : afterSignIn(next, role(res.user) === 'buyer'));
     });
   };
 
@@ -181,7 +181,7 @@ export function LoginForm() {
             <span className="h-px flex-1 bg-line" />
           </div>
           <form action="/api/auth/google" method="get" className="auth-rise mt-6" style={{ '--d': 7 } as React.CSSProperties}>
-            <input type="hidden" name="next" value={next || '/saved'} />
+            <input type="hidden" name="next" value={next || '/'} />
             <button type="submit" className="auth-press btn btn-outline btn-lg w-full">
               <GoogleMark />
               Continue with Google
@@ -210,7 +210,7 @@ export function LoginForm() {
           </Link>
         </p>
       </div>
-      <aside className="relative hidden overflow-hidden bg-ink-deep lg:block" aria-hidden="true">
+      <aside className="relative hidden overflow-clip bg-ink-deep lg:block" aria-hidden="true">
         <div className="sticky top-0 h-screen overflow-hidden">
           <img
             src="/images/login-architecture.webp"

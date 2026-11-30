@@ -25,7 +25,7 @@ import {
   saveListing,
 } from '@/lib/store';
 import { routes } from '@/lib/routes';
-import { clone, cx } from '@/lib/utils';
+import { clone, cx, uid } from '@/lib/utils';
 import { DERIVED, NAMES, STEPS, blankListing, prepare, setIn, tokens } from './model';
 import { flushWrites } from '@/lib/storage';
 import { focusListingField } from './EditorSection';
@@ -34,9 +34,14 @@ import { DesignerStep } from './DesignerStep';
 import { hydrateEditor, projectListing, validateEditorStep, editorReadiness } from './designer-model';
 import { publicListing } from '@/lib/publicListing';
 import { PreviewModal } from './PreviewModal';
+<<<<<<< HEAD
 import { STEP_HINTS, STEP_TIPS } from './stepGuide';
+=======
+import { finishListingAutofill, hasPublished } from '@/lib/listingPublication';
+>>>>>>> main
 import { LISTING_AI_PRIVATE_FIELDS } from '@/lib/listingAutofill';
 import { readAiResponse } from '@/components/ai/AiCredits';
+import { BrokerPicker } from './BrokerPicker';
 
 /** Account listing defaults (Account › Listing defaults) copied into a new draft. */
 function withPresets(l, owner) {
@@ -60,11 +65,19 @@ function withPresets(l, owner) {
   return { ...l, editor: { ...l.editor, d, presets, sources } };
 }
 
+/*
+ * The agency organisation (its admin and managers) owns listings it creates and assigns them to team brokers.
+ * A team broker (agencyRole "agency_broker") lists their own properties like an independent broker:
+ * the agency has no ownership of, or say over, those listings.
+ */
+const actsForAgency = (u) => u?.type === 'agency' && u?.agency?.agencyRole !== 'agency_broker';
+
 function initialState(id, q) {
   const existing = id ? getListing(id) : null;
   const owner = currentUser();
   const base = hydrateEditor(prepare(existing ? clone(existing) : blankListing()));
   const L = projectListing(existing ? base : withPresets(base, owner));
+  if (hasPublished(L)) finishListingAutofill(L);
   if (owner?.type === 'developer' || owner?.type === 'owner') {
     L.ownerType = 'developer';
     L.ownerDeveloper = owner.id;
@@ -75,7 +88,7 @@ function initialState(id, q) {
       L.ownerDirect = true;
       L.claimable = true;
     }
-  } else if (owner?.type === 'agency') {
+  } else if (actsForAgency(owner)) {
     if (!existing) {
       L.ownerType = 'agency';
       L.ownerAgency = owner.agency?.agencyId || owner.agencyId || L.ownerAgency || '';
@@ -87,7 +100,7 @@ function initialState(id, q) {
     L.purpose = purpose;
     L.editor.d.purpose = purpose;
   }
-  const stepCount = owner?.type === 'agency' ? STEPS + 1 : STEPS;
+  const stepCount = actsForAgency(owner) ? STEPS + 1 : STEPS;
   const step = Math.min(stepCount, Math.max(1, +q.get('step') || 1));
   let note = null;
   if (existing) {
@@ -158,10 +171,10 @@ export function ListingEditor({ id = undefined }) {
   });
   const user = currentUser();
   const isDeveloper = user?.type === 'developer' || user?.type === 'owner';
-  const isAgency = user?.type === 'agency';
+  const isAgency = actsForAgency(user);
   const totalSteps = STEPS + (isAgency ? 1 : 0);
   const reviewStep = totalSteps;
-  const stepNames = isAgency ? [...NAMES.slice(0, 7), 'Team member', NAMES[7]] : NAMES;
+  const stepNames = isAgency ? [...NAMES.slice(0, 7), 'Broker access', NAMES[7]] : NAMES;
   const schemaStep = (uiStep: number) => (isAgency && uiStep === reviewStep ? STEPS : uiStep);
   const stepErrors = (uiStep: number) => isAgency && uiStep === 8 ? [] : validateEditorStep(schemaStep(uiStep), L, user);
   const verified = user.credentialStatus === 'verified';
@@ -170,6 +183,14 @@ export function ListingEditor({ id = undefined }) {
   // Photos AI listing found (attached image files, photos on linked pages). They stay here, outside the
   // draft, until the user picks which to add in Photos & media.
   const [aiPhotos, setAiPhotos] = useState<AiPhoto[]>([]);
+  function clearAiPhotos() {
+    setAiPhotos((photos) => {
+      for (const photo of photos) {
+        if (photo.kind === 'file') URL.revokeObjectURL(photo.preview);
+      }
+      return [];
+    });
+  }
   useEffect(() => {
     if (!isDeveloper) return;
     fetch('/api/role-workspace?editorContext=1', { credentials: 'same-origin', cache: 'no-store' })
@@ -221,7 +242,10 @@ export function ListingEditor({ id = undefined }) {
   /* ---------- AI review state ---------- */
   // Kept in the draft (editor.ai) so AI-filled badges and pending suggestions survive a refresh.
   type AiChange = { before: any; applied: any };
-  const aiState = L.editor?.ai || {};
+  const publishedOnce = hasPublished(saved) || hasPublished(L);
+  // Published listings start with an empty review. Fresh suggestions live in this editing session.
+  const [sessionReview, setSessionReview] = useState<Record<string, any>>({});
+  const aiState = publishedOnce ? sessionReview : L.editor?.ai || {};
   const aiChanges: Record<string, AiChange> = aiState.changes || {};
   const aiAmenChanges: Record<string, AiChange> = aiState.amen || {};
   const aiPlanChange: AiChange | null = aiState.plan || null;
@@ -229,12 +253,14 @@ export function ListingEditor({ id = undefined }) {
   // Which wizard step each AI-fillable answer lives on.
   const stepFor: Record<string, number> = { purpose: 1, category: 1, ptype: 1, devStatus: 1, stage: 1, txn: 1, emirate: 2, communityId: 2, subcommunity: 2, mapLocation: 2, buildingName: 2, developer: 2, street: 2, bedrooms: 3, bathrooms: 3, parking: 3, unitArea: 3, builtUpArea: 3, plotArea: 3, floorBand: 3, amenities: 3, furnishing: 3, condition: 3, occupancy: 3, completionYear: 3, handoverQ: 3, handoverY: 3, tenure: 3, askingPrice: 4, possession: 4, unitPrice: 4, annualRent: 4, serviceCharge: 4, serviceBasis: 4, title: 5, description: 5, locHighlights: 5 };
   const stepOf = (key: string) => stepFor[key] || (S.STEP_OF[key.replace(/(Max|Multi)$/, '')] ?? 0) + 1;
-  const patchAi = (field: 'changes' | 'amen' | 'plan' | 'suggestions', next: any) =>
-    update((prev) => {
-      const current = prev.editor?.ai || {};
+  const patchAi = (field: 'changes' | 'amen' | 'plan' | 'suggestions', next: any) => {
+    const patch = (current) => {
       const value = typeof next === 'function' ? next(current[field] || (field === 'plan' ? null : {})) : next;
-      return setIn(prev, 'editor.ai', { ...current, [field]: value });
-    });
+      return { ...current, [field]: value };
+    };
+    if (publishedOnce) setSessionReview(patch);
+    else update((prev) => setIn(prev, 'editor.ai', patch(prev.editor?.ai || {})));
+  };
   const setAiChanges = (next: Record<string, AiChange>) => patchAi('changes', next);
   const setAiAmenChanges = (next: Record<string, AiChange>) => patchAi('amen', next);
   const setAiPlanChange = (next: AiChange | null) => patchAi('plan', next);
@@ -265,6 +291,12 @@ export function ListingEditor({ id = undefined }) {
       });
       const out = await readAiResponse(response);
       if (!response.ok) throw new Error(out.error || 'SEO could not be written.');
+      if (hasPublished(savedRef.current) || hasPublished(Lref.current)) {
+        setField('seo', out.seo);
+        setSeoIssues(Array.isArray(out.issues) ? out.issues : []);
+        toast('SEO title, meta description and FAQ are ready in Marketing.');
+        return;
+      }
       const current = Lref.current.editor.d;
       const fills: Record<string, string> = {};
       const pending: Record<string, AiSuggestion> = {};
@@ -314,9 +346,23 @@ export function ListingEditor({ id = undefined }) {
   }
   const t = tokens(L);
   const live = L.status === 'published';
-  // Publishing always goes through review: the listing is saved as "pending" and goes live once approved.
-  const publishLabel = live ? 'Submit changes for review' : 'Publish listing';
+  // Publishing goes live straight away. Only members whose credentials are not yet verified wait: their
+  // listing is kept as "pending" and goes live as soon as the credential review approves them.
+  const publishLabel = live ? 'Publish changes' : 'Publish listing';
   const stepLabel = { 2: 'Location', 3: 'Property details', 4: 'Price & terms' };
+  // One-line hints under each step in the rail (Mobbin: ElevenLabs / Remote stepper pattern).
+  const baseHints = [
+    'Purpose, type & market status',
+    'Community, building & map',
+    'Size, layout & amenities',
+    'Price, fees & payment plan',
+    'Title, description & SEO',
+    'Photos, video & tour',
+    'Permit, contact & visibility',
+    'Review checklist & go live',
+  ];
+  const stepHints = isAgency ? [...baseHints.slice(0, 7), 'Choose broker access', baseHints[7]] : baseHints;
+  const [collapsed, setCollapsed] = useState(false);
 
   /* ---------- validation ---------- */
   function focusEl(elId) {
@@ -339,18 +385,14 @@ export function ListingEditor({ id = undefined }) {
   /* ---------- navigation ---------- */
   const formRef = useRef<HTMLFormElement>(null);
   const go = useCallback((n, focus) => {
+    setCollapsed(false);
     setStep(n);
     if (focus)
       setTimeout(() => {
-        const h = document.querySelector('[data-step="' + n + '"] h2');
-        (h as HTMLElement)?.focus({ preventScroll: true });
-        // Land on the top of the form, below the sticky workspace bar, not on the AI section above it.
-        const form = formRef.current;
-        if (!form) return;
-        const bar = document.querySelector('header')?.getBoundingClientRect().bottom || 0;
-        const top = form.getBoundingClientRect().top + window.scrollY - Math.max(bar, 0) - 16;
+        const header = formRef.current?.querySelector<HTMLButtonElement>(`#listing-step-${n}`);
+        header?.focus({ preventScroll: true });
         const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        window.scrollTo({ top: Math.max(top, 0), behavior: reduce ? 'auto' : 'smooth' });
+        header?.scrollIntoView({ block: 'start', behavior: reduce ? 'instant' : 'smooth' });
       }, 30);
   }, []);
 
@@ -387,12 +429,10 @@ export function ListingEditor({ id = undefined }) {
       obj.ownerType = 'developer';
       obj.ownerDeveloper = user.id;
       obj.claimPolicy = 'developer_approval';
-      if (obj.ownerDirect) {
-        obj.primaryBroker = '';
-        obj.claimable = obj.claimable !== false;
-      } else {
-        obj.claimable = false;
-      }
+      // Owner-direct publishes without brokers; either way the property stays open for broker requests
+      // until it has the maximum number of brokers (the server closes claims then).
+      if (obj.ownerDirect) obj.brokers = [];
+      obj.claimable = obj.claimable !== false;
     } else if (isAgency) {
       const agencyId = user.agency?.agencyId || user.agencyId || '';
       const previous = savedRef.current;
@@ -405,7 +445,7 @@ export function ListingEditor({ id = undefined }) {
         obj.ownerType = previous.ownerType;
         obj.ownerAgency = previous.ownerAgency;
         obj.ownerDeveloper = previous.ownerDeveloper;
-        obj.primaryBroker = previous.primaryBroker;
+        obj.brokers = previous.brokers || [];
         obj.ownerDirect = previous.ownerDirect;
         obj.claimable = previous.claimable;
         obj.claimPolicy = previous.claimPolicy;
@@ -439,6 +479,7 @@ export function ListingEditor({ id = undefined }) {
       const next = { ...(getListing(result.id) || result) };
       DERIVED.forEach((k) => delete next[k]);
       const wasNew = !savedRef.current || savedRef.current.id !== next.id;
+      if (!hasPublished(savedRef.current) && hasPublished(next)) clearAiPhotos();
       savedRef.current = next;
       setSaved(clone(next));
       if (editRevision.current === revision) {
@@ -449,6 +490,7 @@ export function ListingEditor({ id = undefined }) {
         setNote({ text: 'Saved just now' });
       } else {
         Lref.current = { ...Lref.current, slug: next.slug };
+        if (hasPublished(next)) finishListingAutofill(Lref.current);
         setL(Lref.current);
         setNote({ text: 'Unsaved changes' });
       }
@@ -506,7 +548,7 @@ export function ListingEditor({ id = undefined }) {
     setPublishing(true);
     let submitted = false;
     try {
-      submitted = await submitForReview();
+      submitted = await submitListing();
     } finally {
       if (!submitted) {
         publishingRef.current = false;
@@ -514,7 +556,7 @@ export function ListingEditor({ id = undefined }) {
       }
     }
   }
-  async function submitForReview(): Promise<boolean> {
+  async function submitListing(): Promise<boolean> {
     for (let n = 1; n <= totalSteps; n++) {
       if (!check(n)) {
         go(n, false);
@@ -553,16 +595,19 @@ export function ListingEditor({ id = undefined }) {
       return false;
     }
     Lref.current = setIn(cur, 'display.visible', cur.display?.visible !== false);
-    const s = await persist('pending');
+    const s = await persist(verified ? 'published' : 'pending');
     if (!s) return false;
-    log('Submitted for review “' + s.title + '”', 'hourglass-split');
     setPreviewOpen(false);
-    toast(
-      verified
-        ? 'Saved and sent for review. It will go live once approved.'
-        : 'Saved and sent for review. It will go live once your credentials are verified and the listing is approved.',
-      { icon: 'hourglass-split', duration: 6000 },
-    );
+    if (verified) {
+      log('Published “' + s.title + '”', 'send');
+      toast(wasLive ? 'Changes published.' : 'Listing published. It is now live.', { icon: 'check-circle', duration: 6000 });
+    } else {
+      log('Saved “' + s.title + '” — goes live once credentials are verified', 'hourglass-split');
+      toast('Listing saved. It will go live automatically once your credentials are verified.', {
+        icon: 'hourglass-split',
+        duration: 6000,
+      });
+    }
     router.push(routes.listing(s.id));
     return true;
   }
@@ -626,6 +671,7 @@ export function ListingEditor({ id = undefined }) {
     developerBrokers,
     isAgency,
     agencyBrokers,
+    suggestSeoFields: !publishedOnce,
     aiPhotos,
     setAiPhotos,
   };
@@ -647,14 +693,20 @@ export function ListingEditor({ id = undefined }) {
     return found.length;
   };
   const applyAiSuggestions = (suggestions: Record<string, any>, selected: string[], candidates?: Record<string, { value: any; sources: string[] }[]>, photos?: AiFoundPhotos) => {
+    if (!publishedOnce && hasPublished(savedRef.current)) return { filled: 0, missing: 0, review: 0, kept: 0 };
+    if (publishedOnce) {
+      setSessionReview({});
+      clearAiPhotos();
+    }
     const photoCount = offerAiPhotos(photos);
     const next = clone(Lref.current);
     const data = { ...next.editor.d };
-    const changes = { ...aiChanges };
+    const changes = publishedOnce ? {} : { ...aiChanges };
     const amenities = { ...(next.editor.amen || {}) };
-    const amenChanges = { ...aiAmenChanges };
+    const amenChanges = publishedOnce ? {} : { ...aiAmenChanges };
     const pending: Record<string, AiSuggestion> = {};
-    let planChange = aiPlanChange;
+    const previousPlanChange = publishedOnce ? null : aiPlanChange;
+    let planChange = previousPlanChange;
     let milestones = next.editor.milestones;
     let filled = 0, kept = 0;
     // An amount and its AED / % basis belong together: if either one would need review, both do.
@@ -698,6 +750,8 @@ export function ListingEditor({ id = undefined }) {
         continue;
       }
       if (/(Max|Multi)$/.test(key)) continue;
+      // The booking payment is a schedule row; it is added after this loop.
+      if (key === 'booking' || key === 'bookingBasis' || key === 'bookingInSchedule') continue;
       if (key === 'amenities') {
         const ids = (candidates?.amenities || [{ value: suggestions.amenities }]).flatMap((candidate) => Array.isArray(candidate.value) ? candidate.value : []);
         for (const id of ids) {
@@ -743,9 +797,23 @@ export function ListingEditor({ id = undefined }) {
       changes[key] = { before: changes[key]?.before ?? current, applied: suggestions[key] };
       data[key] = suggestions[key];
     }
+    // A booking amount without a booking row in the schedule becomes the schedule's first row. A plan the
+    // user wrote themselves is never changed; only an empty one or the one AI filled in this run.
+    if (selected.includes('booking') && !isBlank(suggestions.booking)) {
+      const rows = milestones || [];
+      const planIsAi = !rows.length || planChange !== previousPlanChange;
+      if (!rows.some((r) => r.trigger === 'booking') && planIsAi) {
+        milestones = [
+          { id: uid('ms'), name: 'Booking', mode: suggestions.bookingBasis === 'aed' ? 'aed' : 'pct', value: String(suggestions.booking), trigger: 'booking', when: '' },
+          ...rows,
+        ];
+        planChange = { before: planChange !== previousPlanChange ? planChange.before : next.editor.milestones, applied: milestones };
+        filled++;
+      } else kept++;
+    }
     ed.set('editor.d', data);
     ed.set('editor.amen', amenities);
-    if (planChange !== aiPlanChange) {
+    if (planChange !== previousPlanChange) {
       ed.set('editor.milestones', milestones);
       setAiPlanChange(planChange);
     }
@@ -798,7 +866,7 @@ export function ListingEditor({ id = undefined }) {
     setAiAmenChanges({});
     setAiChanges({});
     setAiSuggestions({});
-    setAiPhotos((current) => { current.forEach((p) => p.kind === 'file' && URL.revokeObjectURL(p.preview)); return []; });
+    clearAiPhotos();
     toast('AI changes undone. Your later edits have been kept.');
   };
   const aiStates: Record<string, AiFieldState> = {};
@@ -879,21 +947,34 @@ export function ListingEditor({ id = undefined }) {
   const savedAgencyId = String(saved?.ownerAgency && typeof saved.ownerAgency === 'object' ? saved.ownerAgency.id : saved?.ownerAgency || '');
   const canAssignTeamMember = !saved || (!!currentAgencyId && savedAgencyId === currentAgencyId);
 
+  // A step counts as complete when it passes validation (team assignment is optional: done once passed).
+  const done = stepNames.map((_, i) => (isAgency && i + 1 === 8 ? i + 1 < step : stepErrors(i + 1).length === 0));
+  const doneCount = done.filter(Boolean).length;
+
   const sections = stepNames.map((_, i) => {
     const uiStep = i + 1;
     if (isAgency && uiStep === 8) return (
       <div key={uiStep}>
-        <h2 className="h3" tabIndex={-1}>Assign a team member</h2>
-        <p className="mt-1 text-[13px] text-muted">Choose which broker in your agency will handle this listing. Existing broker listings stay under their original owner.</p>
+        <h2 className="h3" tabIndex={-1}>Broker access</h2>
+        <p className="mt-1 text-[13px] text-muted">Up to five brokers can represent this listing. Open listings let eligible brokers add themselves after publication.</p>
         <div className="mt-6 max-w-xl">
-          {!canAssignTeamMember && <p className="mb-4 rounded-md border border-sage/30 bg-sage-soft/40 p-3 text-sm text-sage-ink">This listing already belongs to your broker account. Its ownership and broker assignment will stay unchanged.</p>}
-          <label className="field" htmlFor="agency-listing-broker"><span className="label inline-flex flex-wrap items-center gap-2">Assigned broker <span className="opt">(optional)</span><AiStatus id="agency-listing-broker" value={L.primaryBroker || ''} optional /></span>
-            <select id="agency-listing-broker" className="select" value={L.primaryBroker || ''} disabled={!canAssignTeamMember} onChange={(event) => setField('primaryBroker', event.target.value)}>
-              <option value="">Keep this listing unassigned</option>
-              {agencyBrokers.map((broker) => <option key={broker.id} value={broker.id}>{broker.name} · {broker.email}</option>)}
+          {!canAssignTeamMember && <p className="mb-4 rounded-md border border-sage/30 bg-sage-soft/40 p-3 text-sm text-sage-ink">This listing already belongs to your broker account. Its ownership and brokers will stay unchanged.</p>}
+          {canAssignTeamMember && <label className="mb-4 block text-sm font-medium">Broker access
+            <select className="input mt-2" value={L.brokerAccess || 'assigned'} onChange={(event) => setField('brokerAccess', event.target.value)}>
+              <option value="assigned">Assign team brokers</option>
+              <option value="agency">Open for agency brokers</option>
+              <option value="all">Open for all brokers</option>
             </select>
-          </label>
-          {!agencyBrokers.length && <p className="mt-3 rounded-md border border-line bg-mist p-3 text-sm text-muted">No broker team members yet. Invite a broker by email to assign listings to them.</p>}
+          </label>}
+          {(!L.brokerAccess || L.brokerAccess === 'assigned') && <BrokerPicker
+            id="agency-listing-brokers"
+            label="Brokers for this listing (optional)"
+            options={agencyBrokers}
+            value={L.brokers || []}
+            disabled={!canAssignTeamMember}
+            onChange={(ids) => setField('brokers', ids)}
+            emptyText="No broker team members yet. Invite a broker by email to add them to listings."
+          />}
           <Link href="/agency-team" className="btn btn-outline btn-sm mt-4"><Icon name="people" />Invite or manage team members</Link>
         </div>
       </div>
@@ -950,6 +1031,7 @@ export function ListingEditor({ id = undefined }) {
         </div>
       </div>
 
+<<<<<<< HEAD
       <div className="mt-6 space-y-4">
         <AiAutofill
           id="listing-ai"
@@ -1061,11 +1143,45 @@ export function ListingEditor({ id = undefined }) {
               );
             })}
           </ol>
+=======
+      <div className="mt-6 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_clamp(320px,32%,400px)]">
+        <aside aria-label="AI autofill" className="min-w-0 space-y-4 lg:sticky lg:top-24 lg:col-start-2 lg:row-start-1">
+          <AiAutofill
+            key={publishedOnce ? 'published' : 'draft'}
+            id="listing-ai"
+            context="listing"
+            current={L.editor.d}
+            onApply={applyAiSuggestions}
+            onReview={() => go(aiFirstStep.current, true)}
+            onUndo={undoAiChanges}
+            sidebar
+            hideSummary
+          />
+          {(Object.keys(aiChanges).length > 0 || Object.keys(aiAmenChanges).length > 0 || Object.keys(aiSuggestions).length > 0 || !!aiPlanChange) && <AiNotice onReview={() => go(aiFirstStep.current, true)} filled={aiFilled} edited={aiEdited} missing={aiMissingRequired} review={Object.keys(aiSuggestions).length} onUndo={undoAiChanges} />}
+          {seoBusy && (
+            <p className="flex items-center gap-2 text-[13px] text-muted" role="status">
+              <Icon name="stars" />
+              Writing the SEO title, description and FAQ from these details…
+            </p>
+          )}
+          {!seoBusy && seoError && (
+            <p className="text-[13px] text-warn" role="alert">
+              SEO: {seoError}{' '}
+              <button type="button" className="underline" onClick={() => void runSeo()}>
+                Try again
+              </button>
+            </p>
+          )}
+>>>>>>> main
         </aside>
 
         <form
           ref={formRef}
+<<<<<<< HEAD
           className="listing-editor-panel card min-w-0 scroll-mt-24"
+=======
+          className="min-w-0 space-y-3 lg:col-start-1 lg:row-start-1"
+>>>>>>> main
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
@@ -1075,6 +1191,7 @@ export function ListingEditor({ id = undefined }) {
             }
           }}
         >
+<<<<<<< HEAD
           <div className="p-5 sm:p-7 lg:p-9">
             <p className="le-step-eyebrow">
               Step {step} of {totalSteps}
@@ -1156,8 +1273,161 @@ export function ListingEditor({ id = undefined }) {
                   </button>
                 )}
               </div>
+=======
+          <div className="wz-progress mb-4">
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="font-display text-[22px] leading-none font-semibold text-ink" aria-hidden="true">
+                <span key={step} className="wz-count inline-block">{step}</span>
+                <span className="text-[15px] font-medium text-muted"> / {totalSteps}</span>
+              </p>
+              <p className="text-xs text-muted" aria-live="polite">
+                {doneCount === totalSteps ? 'Ready to publish' : `${doneCount} of ${totalSteps} complete`}
+              </p>
+            </div>
+            <div
+              className="wz-bar mt-2.5"
+              role="progressbar"
+              aria-label="Listing completion"
+              aria-valuemin={0}
+              aria-valuemax={totalSteps}
+              aria-valuenow={doneCount}
+            >
+              <span style={{ transform: `scaleX(${doneCount / totalSteps})` }} />
+>>>>>>> main
             </div>
           </div>
+          {sections.map((content, i) => {
+            const k = i + 1;
+            const expanded = step === k && !collapsed;
+            return (
+              <section key={k} data-step={k} className="listing-editor-panel card">
+                <h2>
+                  <button
+                    id={`listing-step-${k}`} type="button" disabled={saving}
+                    aria-expanded={expanded} aria-controls={`listing-panel-${k}`}
+                    className="flex w-full scroll-mt-24 items-center gap-3 rounded-md px-4 py-4 text-left transition-colors hover:bg-mist focus-visible:outline-2 sm:px-5"
+                    onClick={() => {
+                      if (k === step) return setCollapsed(!collapsed);
+                      if (k > step && !check(step)) {
+                        setCollapsed(false);
+                        return;
+                      }
+                      setErrors({});
+                      go(k, true);
+                      if (k > step) saveInBackground();
+                    }}
+                  >
+                    <span className={cx('grid size-8 shrink-0 place-items-center rounded-full text-sm font-semibold', expanded ? 'bg-ink text-white' : 'bg-mist text-ink')}>
+                      {done[i] && !expanded ? <><Icon name="check-lg" /><span className="sr-only">Step {k} complete</span></> : k}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-ink">{stepLabel[k] || stepNames[i]}</span>
+                      <span className="block text-xs font-normal text-muted">{stepHints[i]}</span>
+                    </span>
+                    {(aiFilledByStep[k] > 0 || aiReviewByStep[k] > 0) && (
+                      <span className="ml-auto inline-flex items-center gap-1 pl-2 lg:mt-0.5">
+                        {aiFilledByStep[k] > 0 && (
+                          <span
+                            className="inline-flex h-5 items-center gap-0.5 rounded-full bg-[#ecebff] px-1.5 text-[10px] font-semibold text-[#4338a8]"
+                            title={`${aiFilledByStep[k]} field${aiFilledByStep[k] === 1 ? '' : 's'} filled by AI`}
+                          >
+                            <Icon name="stars" aria-hidden="true" />
+                            {aiFilledByStep[k]}
+                            <span className="sr-only"> filled by AI</span>
+                          </span>
+                        )}
+                        {aiReviewByStep[k] > 0 && (
+                          <span
+                            className="inline-flex h-5 items-center gap-0.5 rounded-full bg-warn-soft px-1.5 text-[10px] font-semibold text-warn"
+                            title={`${aiReviewByStep[k]} AI suggestion${aiReviewByStep[k] === 1 ? '' : 's'} to review`}
+                          >
+                            <Icon name="exclamation-circle" aria-hidden="true" />
+                            {aiReviewByStep[k]}
+                            <span className="sr-only"> to review</span>
+                          </span>
+                        )}
+                      </span>
+                    )}
+                    <span aria-hidden="true" className={cx('motion-safe:transition-transform', expanded && 'rotate-180')}><Icon name="chevron-down" /></span>
+                  </button>
+                </h2>
+                <div id={`listing-panel-${k}`} hidden={!expanded} className="border-t border-line px-5 pt-5 motion-safe:animate-[authFade_180ms_ease-out] sm:px-7 lg:px-8">
+                  {content}
+                  {expanded && <>
+                    {Object.keys(shownErrors).length > 0 && (
+                      <button
+                        type="button"
+                        className="mt-8 flex w-full items-center gap-2 rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-left text-sm font-medium text-danger"
+                        onClick={() => {
+                          const first = document.querySelector(
+                            '[data-step="' + step + '"] .field.invalid, [data-step="' + step + '"] .err:not(:empty)',
+                          );
+                          const target = first?.querySelector('input, select, textarea, button') || first;
+                          if (target) {
+                            const id = (target as HTMLElement).id;
+                            if (id) focusListingField(id);
+                            else target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                          }
+                        }}
+                      >
+                        <Icon name="exclamation-circle" />
+                        <span className="flex-1">
+                          {Object.keys(shownErrors).length === 1
+                            ? '1 field in this step needs attention.'
+                            : Object.keys(shownErrors).length + ' fields in this step need attention.'}
+                        </span>
+                        <span className="text-xs underline">Show me</span>
+                      </button>
+                    )}
+                    <div className={cx('wz-footer', Object.keys(shownErrors).length > 0 ? 'mt-4' : 'mt-8')}>
+                      <div className="wz-segs" aria-hidden="true">
+                        {stepNames.map((_, i) => (
+                          <span key={i} className={cx(i + 1 < step && 'is-past', i + 1 === step && 'is-current')} />
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+                        {step > 1 && (
+                          <button type="button" className="btn btn-ghost" onClick={() => { setErrors({}); go(step - 1, true); }}>
+                            <Icon name="arrow-left" />
+                            Back
+                          </button>
+                        )}
+                        <span className="text-xs text-muted">
+                          {step < totalSteps ? (
+                            <>
+                              <span className="hidden sm:inline">Next: </span>
+                              <span className="font-medium text-ink">{stepLabel[step + 1] || stepNames[step]}</span>
+                            </>
+                          ) : (
+                            <>Final step · {ready.complete ? 'checklist complete' : 'finish the checklist'}</>
+                          )}
+                        </span>
+                        <div className="ml-auto flex flex-wrap gap-2">
+                          {step === reviewStep ? (
+                            <>
+                              <button type="button" className="btn btn-outline" onClick={() => setPreviewOpen(true)}>
+                                <Icon name="eye" />
+                                Preview Listing
+                              </button>
+                              <button type="button" className="btn btn-dark" disabled={publishing} aria-busy={publishing} onClick={publish}>
+                                <Icon name={publishing ? 'hourglass-split' : 'send'} />
+                                {publishing ? 'Publishing…' : publishLabel}
+                              </button>
+                            </>
+                          ) : (
+                            <button type="submit" className="btn btn-dark wz-next">
+                              Continue
+                              <Icon name="arrow-right" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </>}
+                </div>
+              </section>
+            );
+          })}
         </form>
 
         {tips && (

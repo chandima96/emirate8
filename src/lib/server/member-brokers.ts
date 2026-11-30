@@ -1,3 +1,4 @@
+import { memberRole } from './roleWorkspace/member';
 import type { Payload } from 'payload';
 
 function textOr(value: unknown, fallback = '') {
@@ -5,7 +6,7 @@ function textOr(value: unknown, fallback = '') {
 }
 
 function profileData(member: any) {
-  const isAgency = member.accountType === 'agency';
+  const isAgency = memberRole(member) === 'agency';
   const profile = member.profile && typeof member.profile === 'object' ? member.profile : {};
   const portfolio = profile.portfolio && typeof profile.portfolio === 'object' ? profile.portfolio : {};
   const credentials = profile.credentials && typeof profile.credentials === 'object' ? profile.credentials : {};
@@ -23,7 +24,8 @@ function profileData(member: any) {
     name,
     slug: textOr(portfolio.slug, `member-${member.id}`),
     reraNumber: textOr(credentials.brn) || null,
-    agency: profile.agency?.agencyId || portfolio.agency?.id || undefined,
+    // null (not undefined) so a broker who leaves an agency has the stored agency cleared.
+    agency: profile.agency?.agencyId || portfolio.agency?.id || null,
     agencyLabel: textOr(portfolio.agency?.name) || textOr(profile.agency?.name) || null,
     title: textOr(portfolio.title, isAgency ? 'Real Estate Agency' : 'Licensed Real Estate Broker'),
     bio: textOr(portfolio.bio) || null,

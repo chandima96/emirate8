@@ -193,6 +193,7 @@ export const RAIL_BROKER = [
 
 export const WORKSPACE_NAV = [
   { label: 'Dashboard', href: '/dashboard', key: 'overview', icon: 'grid-1x2' },
+  { label: 'My Agencies', href: '/my-agencies', key: 'myAgencies', icon: 'building' },
   { label: 'My Listings', href: '/listings', key: 'listings', icon: 'buildings' },
   { label: 'Enquiries', href: '/enquiries', key: 'enquiries', icon: 'inbox' },
   { label: 'Profile', href: '/profile', key: 'profile', icon: 'person-badge' },
@@ -201,7 +202,7 @@ export const WORKSPACE_NAV = [
 export const WORKSPACE_NETWORK = [
   { label: 'Broker Network', href: '/network', key: 'network', icon: 'diagram-3' },
   { label: 'Developers Network', href: '/developer-network', key: 'developerNetwork', icon: 'building' },
-  { label: 'Selected Properties', href: '/selected', key: 'selected', icon: 'bookmark' },
+  { label: 'Feed API', href: '/selected', key: 'selected', icon: 'broadcast' },
   { label: 'Subscription', href: '/subscription', key: 'subscription', icon: 'credit-card' },
 ];
 

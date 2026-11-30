@@ -1,8 +1,10 @@
+import { memberRole } from './roleWorkspace/member';
 import { unstable_cache } from 'next/cache';
 import configPromise from '@payload-config';
 import { getPayload } from 'payload';
 import { publicListing } from '@/lib/publicListing';
 import { listingFromProperty } from '@/lib/server/member-properties';
+import { brokerIdsOf } from '@/lib/propertyBrokers';
 import { profileExtras } from '@/lib/brokerProfile';
 import { PLAN_CATALOG } from '@/config/plans';
 
@@ -13,7 +15,7 @@ import { PLAN_CATALOG } from '@/config/plans';
 export const loadPublicData = unstable_cache(async () => {
   const config = await configPromise;
   const payload = await getPayload({ config });
-  const [propertyResult, brokerResult, memberResult, planResult, agencyResult] = await Promise.all([
+  const [propertyResult, brokerResult, memberResult, planResult, agencyResult, affiliations] = await Promise.all([
     payload.find({
       collection: 'properties',
       where: {
@@ -35,7 +37,19 @@ export const loadPublicData = unstable_cache(async () => {
     }),
     payload.find({ collection: 'plans', sort: 'sortOrder', limit: 100, depth: 0, overrideAccess: true }),
     payload.find({ collection: 'agencies', limit: 500, depth: 1, overrideAccess: true }),
+    payload.db.pool.query('SELECT member_id, agency_id FROM broker_agency_memberships'),
   ]);
+
+  const linkedAgencies = new Map<number, string[]>();
+  for (const row of affiliations.rows) {
+    const ids = linkedAgencies.get(row.member_id) || [];
+    ids.push(String(row.agency_id));
+    linkedAgencies.set(row.member_id, ids);
+  }
+  const organizationIds = (member: any) => [...new Set([
+    String(member.profile?.agency?.agencyId || member.profile?.agencyId || ''),
+    ...(linkedAgencies.get(member.id) || []),
+  ].filter(Boolean))];
 
   const sampleBrokers = brokerResult.docs
     .map((doc: any) => doc.appData)
@@ -69,11 +83,11 @@ export const loadPublicData = unstable_cache(async () => {
     const broker = {
       id: member.id,
       userId: member.id,
-      type: member.accountType === 'agency' ? 'agency' : 'broker',
+      type: memberRole(member) === 'agency' ? 'agency' : 'broker',
       slug: portfolio.slug,
       name,
       title:
-        portfolio.title || (member.accountType === 'agency' ? 'Real Estate Agency' : 'Licensed Real Estate Broker'),
+        portfolio.title || (memberRole(member) === 'agency' ? 'Real Estate Agency' : 'Licensed Real Estate Broker'),
       location: portfolio.location || '',
       headline: portfolio.headline || '',
       intro: portfolio.intro || '',
@@ -101,11 +115,12 @@ export const loadPublicData = unstable_cache(async () => {
       email: privacy.showEmail === false ? '' : portfolio.publicEmail || '',
       preferred: portfolio.preferred || 'whatsapp',
       agency: portfolio.agency?.name ? portfolio.agency : null,
-      independent: member.accountType !== 'agency' && !portfolio.agency?.name,
-      agencyName: member.accountType === 'agency' ? '' : portfolio.agency?.name || '',
+      independent: !organizationIds(member).length && memberRole(member) !== 'agency' && !portfolio.agency?.name,
+      agencyName: memberRole(member) === 'agency' ? '' : portfolio.agency?.name || '',
       agencyId: portfolio.agency?.name || '',
       organizationId: profile.agency?.agencyId || profile.agencyId || '',
-      agencyRole: profile.agency?.agencyRole || '',
+      organizationIds: organizationIds(member),
+      agencyRole: profile.agency?.agencyRole || (linkedAgencies.has(member.id) ? 'agency_broker' : ''),
       showClosed: portfolio.showClosed !== false,
       defaultSort: portfolio.defaultSort || 'featured',
       featuredOrder: portfolio.featuredOrder || [],
@@ -132,11 +147,9 @@ export const loadPublicData = unstable_cache(async () => {
   for (const member of memberResult.docs as any[]) {
     const profile = member.profile && typeof member.profile === 'object' ? member.profile : {};
     const portfolio = profile.portfolio || {};
-    const orgId = String(profile.agency?.agencyId || profile.agencyId || '');
-    if (!orgId || profile.agency?.agencyRole !== 'agency_broker' || portfolio.isPublic === false) continue;
+    if (memberRole(member) !== 'broker' || portfolio.isPublic === false) continue;
     const name = portfolio.displayName || member.name || 'Agency broker';
-    const team = agencyTeams.get(orgId) || [];
-    team.push({
+    const entry = {
       id: member.id,
       slug: portfolio.slug || undefined,
       name,
@@ -144,8 +157,12 @@ export const loadPublicData = unstable_cache(async () => {
       title: portfolio.title || 'Real estate broker',
       photo: portfolio.photo || '',
       specialties: portfolio.specialties || [],
-    });
-    agencyTeams.set(orgId, team);
+    };
+    for (const orgId of organizationIds(member)) {
+      const team = agencyTeams.get(orgId) || [];
+      team.push(entry);
+      agencyTeams.set(orgId, team);
+    }
   }
   for (const agency of memberBrokers) {
     if (agency.type !== 'agency') continue;
@@ -168,7 +185,7 @@ export const loadPublicData = unstable_cache(async () => {
           broker.agency?.agencyRole !== 'agency_admin',
       );
     const teamMembers = memberBrokers.filter(
-      (member) => String(member.organizationId || '') === String(doc.id) && member.type !== 'agency',
+      (member) => member.organizationIds.includes(String(doc.id)) && member.type !== 'agency',
     );
     const agencyAccount = teamMembers.find((member) => member.type === 'agency');
     const areas = [...new Set([
@@ -197,25 +214,62 @@ export const loadPublicData = unstable_cache(async () => {
   // Published member listings come from the properties collection. The complete
   // editable listing is stored in appData with its owning member ID.
   const brokersByMemberId = new Map(memberBrokers.map((broker) => [String(broker.id), broker]));
+  // A property's brokers (properties.brokers -> brokers rows) as public profiles: a member's live portfolio when
+  // the row mirrors a member, otherwise the sample profile. Private or unsearchable profiles are left out.
+  const profileByBrokerRowId = new Map<string, any>();
+  for (const row of brokerResult.docs as any[]) {
+    const memberId = row.appData?.ownerMemberId;
+    const profile = memberId ? brokersByMemberId.get(String(memberId)) : row.appData;
+    if (profile && profile.isPublic !== false && profile.searchable !== false && (memberId || profile.slug)) {
+      profileByBrokerRowId.set(String(row.id), profile);
+    }
+  }
+  const profilesOf = (doc: any) => brokerIdsOf(doc).map((id) => profileByBrokerRowId.get(id)).filter(Boolean);
+
   for (const doc of propertyResult.docs as any[]) {
     const listing = publicListing(listingFromProperty(doc));
     const ownerId = doc.appData?.ownerMemberId;
     if (!ownerId || listing.status !== 'published' || listing.display?.visible === false) continue;
+    const brokerProfiles = profilesOf(doc);
     const broker = brokersByMemberId.get(String(ownerId));
+    if (!broker && doc.ownerAgency && brokerProfiles.length) {
+      const contact = brokerProfiles[0];
+      memberListings.push({ ...listing, brokerId: contact.id, broker: contact, brokerProfiles, own: false });
+      continue;
+    }
     if (broker) {
-      memberListings.push({ ...listing, brokerId: ownerId, broker, own: false });
+      // An independent broker's own listing names them even before it is re-saved with its broker list.
+      const independent = broker.type === 'broker' && !broker.agencyRole;
+      const profiles = brokerProfiles.length || !independent ? brokerProfiles : [broker];
+      memberListings.push({ ...listing, brokerId: ownerId, broker, brokerProfiles: profiles, own: false });
       continue;
     }
     const ownerIdFromRelation = doc.ownerDeveloper?.id || doc.ownerDeveloper;
     const developer = developersById.get(String(ownerIdFromRelation || ownerId));
-    if (developer && doc.ownerDirect && doc.claimable) {
-      memberListings.push({ ...listing, brokerId: null, broker: null, ownerDirect: true, claimable: true, owner: developer, own: false });
+    // Developer properties are public while owner-direct, while open for broker requests, or once they have brokers.
+    if (developer && (doc.ownerDirect || doc.claimable || brokerProfiles.length)) {
+      const lead = brokerProfiles[0] || null;
+      memberListings.push({
+        ...listing,
+        brokerId: lead?.id ?? null,
+        broker: lead,
+        brokerProfiles,
+        ownerDirect: Boolean(doc.ownerDirect),
+        claimable: Boolean(doc.claimable),
+        owner: developer,
+        own: false,
+      });
     }
   }
+  const docsByListingId = new Map((propertyResult.docs as any[]).map((doc) => [String(doc.appData?.id || doc.id), doc]));
+  const sampleWithBrokers = sampleListings.map((listing: any) => {
+    const doc = docsByListingId.get(String(listing.id));
+    return { ...listing, brokerProfiles: doc ? profilesOf(doc) : [] };
+  });
 
   return {
     brokers: sampleBrokers,
-    listings: [...sampleListings, ...memberListings],
+    listings: [...sampleWithBrokers, ...memberListings],
     memberBrokers,
     agencies,
     plans: planResult.docs.filter((plan: any) => Boolean(PLAN_CATALOG[plan.slug])).map((plan: any) => ({
@@ -232,7 +286,7 @@ export const loadPublicData = unstable_cache(async () => {
         highlighted: Boolean(plan.highlighted),
     })),
   };
-}, ['app-public-v2'], { revalidate: 60, tags: ['cms'] });
+}, ['app-public-v3'], { revalidate: 60, tags: ['cms'] });
 
 /** loadPublicData for pages: a CMS outage logs and renders empty results (the client store retries) instead of a 500. */
 export async function loadPublicDataSafe() {
