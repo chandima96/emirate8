@@ -1,25 +1,40 @@
 import 'server-only';
+import { brokerIdsOf } from '@/lib/propertyBrokers';
 import { publicListing } from '@/lib/publicListing';
 import { NextResponse } from 'next/server';
 import { listingFromProperty } from '@/lib/server/member-properties';
 import type { MemberContext } from '../memberContext';
 import { agencyId, memberRole } from './member';
 
-async function notifications(payload: any, memberId: number) {
+async function notifications(payload: any, member: MemberContext['member']) {
   const result = await payload.find({
     collection: 'notifications',
-    where: { recipient: { equals: memberId } },
+    where: { recipient: { equals: member.id } },
     sort: '-createdAt',
     limit: 100,
     depth: 1,
     overrideAccess: true,
   });
+  const invitationTokens = new Map<string, string>();
+  if (result.docs.some((item: any) => item.eventKey?.startsWith('agency-invite:'))) {
+    const pending = await payload.find({
+      collection: 'agency-invitations',
+      where: { and: [{ email: { equals: member.email.toLowerCase() } }, { status: { equals: 'pending' } }] },
+      select: { token: true, expiresAt: true }, pagination: false, depth: 0, overrideAccess: true,
+    });
+    for (const invite of pending.docs) {
+      if (!invite.expiresAt || Date.parse(invite.expiresAt) > Date.now()) {
+        invitationTokens.set(`agency-invite:${invite.id}`, invite.token);
+      }
+    }
+  }
   return result.docs.filter((item: any) => {
     const title = String(item.title || '').trim();
     const message = String(item.message || '').trim();
     return title && !/^notification\s*\d+$/i.test(title) && !/^notification\s*\d+$/i.test(message);
   }).map((item: any) => ({
     ...item,
+    invitationToken: invitationTokens.get(item.eventKey),
     propertySlug: typeof item.property === 'object' && item.property ? item.property.slug || '' : '',
   }));
 }
@@ -27,7 +42,7 @@ async function notifications(payload: any, memberId: number) {
 export async function readWorkspace({ payload, member }: MemberContext, params: URLSearchParams) {
   const role = memberRole(member);
   if (params.get('notifications') === '1') {
-    return NextResponse.json({ notifications: await notifications(payload, member.id) }, { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json({ notifications: await notifications(payload, member) }, { headers: { 'Cache-Control': 'no-store' } });
   }
   const search = params.get('teamSearch')?.trim();
   if (role === 'agency' && search && search.length >= 2) {
@@ -51,34 +66,61 @@ export async function readWorkspace({ payload, member }: MemberContext, params: 
       .filter((item: any) => !item.profile?.agency?.agencyId && !item.profile?.agencyId && item.id !== member.id)
       .map((item: any) => ({ id: item.id, name: item.profile?.portfolio?.displayName || item.name, email: item.email })) });
   }
-  if (role === 'agency' && params.get('teamBrokers') === '1') {
+  if (params.get('teamBrokers') === '1') {
+    if (role !== 'agency') return NextResponse.json({ error: 'Agency account required.' }, { status: 403 });
     const currentAgencyId = agencyId(member);
-    if (!currentAgencyId) return NextResponse.json({ teamBrokers: [] });
-    const [teamMembers, brokers] = await Promise.all([
-      payload.find({ collection: 'members', where: { or: [{ 'profile.agency.agencyId': { equals: currentAgencyId } }, { 'profile.agencyId': { equals: currentAgencyId } }] }, limit: 500, depth: 0, overrideAccess: true }),
-      payload.find({ collection: 'brokers', limit: 1000, depth: 0, overrideAccess: true }),
+    if (!currentAgencyId) return NextResponse.json({ team: [], teamBrokers: [] });
+    const roster = await payload.find({
+      collection: 'members',
+      where: { or: [{ 'profile.agency.agencyId': { equals: currentAgencyId } }, { 'profile.agencyId': { equals: currentAgencyId } }] },
+      pagination: false, depth: 0, overrideAccess: true,
+    });
+    const members = roster.docs.filter((item) => String(item.id) !== String(member.id) && String(agencyId(item)) === String(currentAgencyId));
+    if (!members.length) return NextResponse.json({ team: [], teamBrokers: [] });
+    const [brokers, listings] = await Promise.all([
+      payload.find({
+        collection: 'brokers', where: { 'appData.ownerMemberId': { in: members.map(({ id }) => id) } },
+        pagination: false, depth: 0, overrideAccess: true,
+      }),
+      payload.find({
+        collection: 'properties', where: { ownerAgency: { equals: currentAgencyId } },
+        select: { brokers: true, appData: true, title: true, slug: true, ref: true, status: true, purpose: true, price: true },
+        pagination: false, sort: '-updatedAt', depth: 0, overrideAccess: true,
+      }),
     ]);
-    const eligibleMembers = new Map((teamMembers.docs as any[])
-      .filter((item) => item.profile?.agency?.agencyRole === 'agency_broker')
+    const ownerByBroker = new Map(brokers.docs.map((broker: any) => [String(broker.id), String(broker.appData?.ownerMemberId)]));
+    type PropertySummary = Pick<(typeof listings.docs)[number], 'title' | 'slug' | 'ref' | 'status' | 'purpose' | 'price'> & { id: string };
+    const assignments = new Map<string, PropertySummary[]>();
+    for (const doc of listings.docs) {
+      const listing = listingFromProperty(doc);
+      const { title, slug, ref, status, purpose, price } = listing;
+      const summary = { id: String(listing.id), title, slug, ref, status, purpose, price };
+      const owners = new Set(brokerIdsOf(listing).map((id) => ownerByBroker.get(id)));
+      for (const owner of owners) {
+        if (!owner) continue;
+        const properties = assignments.get(owner) || [];
+        properties.push(summary);
+        assignments.set(owner, properties);
+      }
+    }
+    const team = members.map((item: any) => ({
+      id: item.id, name: item.profile?.portfolio?.displayName || item.name, email: item.email,
+      agencyRole: item.profile?.agency?.agencyRole || 'agency_broker', properties: assignments.get(String(item.id)) || [],
+    }));
+    const eligibleMembers = new Map(members.filter((item: any) => item.profile?.agency?.agencyRole === 'agency_broker')
       .map((item) => [String(item.id), item]));
-    const teamBrokers = (brokers.docs as any[])
-      .filter((broker) => eligibleMembers.has(String(broker.appData?.ownerMemberId)))
-      .map((broker) => {
-        const teamMember: any = eligibleMembers.get(String(broker.appData?.ownerMemberId));
-        const portfolio = teamMember.profile?.portfolio || {};
-        return {
-          id: broker.id,
-          memberId: teamMember.id,
-          name: broker.name || portfolio.displayName || teamMember.name,
-          email: teamMember.email,
-          // Licence and public contact used for the listing's permit and contact steps.
-          brn: teamMember.profile?.credentials?.brn || broker.reraNumber || '',
-          phone: portfolio.publicPhone || broker.phone || '',
-          whatsapp: portfolio.whatsapp || broker.whatsapp || '',
-          publicEmail: portfolio.publicEmail || broker.email || '',
-        };
-      });
-    return NextResponse.json({ teamBrokers });
+    const teamBrokers = brokers.docs.flatMap((broker: any) => {
+      const teamMember: any = eligibleMembers.get(String(broker.appData?.ownerMemberId));
+      if (!teamMember) return [];
+      const portfolio = teamMember.profile?.portfolio || {};
+      return [{
+        id: broker.id, memberId: teamMember.id, name: broker.name || portfolio.displayName || teamMember.name,
+        email: teamMember.email, brn: teamMember.profile?.credentials?.brn || broker.reraNumber || '',
+        phone: portfolio.publicPhone || broker.phone || '', whatsapp: portfolio.whatsapp || broker.whatsapp || '',
+        publicEmail: portfolio.publicEmail || broker.email || '', properties: assignments.get(String(teamMember.id)) || [],
+      }];
+    });
+    return NextResponse.json({ team, teamBrokers }, { headers: { 'Cache-Control': 'no-store' } });
   }
   if (role === 'developer' && params.get('editorContext') === '1') {
     const brokers = await payload.find({ collection: 'brokers', limit: 500, depth: 0, overrideAccess: true });
@@ -102,7 +144,7 @@ export async function readWorkspace({ payload, member }: MemberContext, params: 
       payload.find({ collection: 'members', where: { or: [{ 'profile.agency.agencyId': { equals: currentAgencyId } }, { 'profile.agencyId': { equals: currentAgencyId } }] }, limit: 500, depth: 0, overrideAccess: true }),
       payload.find({ collection: 'agency-invitations', where: { agency: { equals: currentAgencyId } }, sort: '-createdAt', limit: 100, overrideAccess: true }),
       includeProperties ? payload.find({ collection: 'properties', where: { or: [{ ownerAgency: { equals: currentAgencyId } }, { 'appData.ownerMemberId': { equals: member.id } }] }, limit: 500, depth: 2, overrideAccess: true }) : Promise.resolve({ docs: [] as any[] }),
-      includeProperties ? notifications(payload, member.id) : Promise.resolve([]),
+      includeProperties ? notifications(payload, member) : Promise.resolve([]),
     ]);
     // Agency listings only: team brokers' own listings are theirs alone, so the agency does not load them.
     const properties = (ownedResult.docs as any[])
@@ -166,7 +208,7 @@ async function readDashboard({ payload, member }: MemberContext, role: string) {
       depth: 1,
       overrideAccess: true,
     }),
-    notifications(payload, member.id),
+    notifications(payload, member),
     role === 'agency' && agencyId(member)
       ? payload.find({ collection: 'members', where: { or: [{ 'profile.agency.agencyId': { equals: agencyId(member) } }, { 'profile.agencyId': { equals: agencyId(member) } }] }, limit: 500, overrideAccess: true })
       : Promise.resolve({ docs: [] }),

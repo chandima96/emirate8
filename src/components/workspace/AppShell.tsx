@@ -15,7 +15,7 @@ import { counts, fmtNumber, network, plan, signOut } from '@/lib/store';
 import { loadFeed, resetFeedClient, useFeed } from '@/lib/feedClient';
 import { canUseFeedAccount, isInFeed } from '@/lib/propertyFeed';
 import { cx } from '@/lib/utils';
-import { notificationPropertyHref } from '@/lib/notificationLinks';
+import { notificationHref } from '@/lib/notificationLinks';
 
 const SECTIONS = [
   ['/dashboard', 'overview', 'Overview'],
@@ -24,7 +24,7 @@ const SECTIONS = [
   ['/profile', 'profile', 'Profile'],
   ['/account', 'account', 'Account'],
   ['/network', 'network', 'Broker Network'],
-  ['/selected', 'selected', 'Property Feed API'],
+  ['/selected', 'selected', 'Feed API'],
   ['/subscription', 'subscription', 'Subscription'],
   ['/agency-dashboard', 'agency', 'Agency Dashboard'],
   ['/agency-team', 'team', 'Team'],
@@ -156,7 +156,7 @@ export function AppShell({ children }) {
   const openNotification = async (item) => {
     if (!item.read) await markNotificationRead(item.id);
     setNotificationsOpen(false);
-    const href = notificationPropertyHref(item);
+    const href = notificationHref(item);
     if (href) router.push(href);
   };
   const c = allowed ? counts(user) : { listings: 0, selected: 0, network: 0, enquiries: 0 };
@@ -181,7 +181,7 @@ export function AppShell({ children }) {
             { label: 'Developers Network', href: '/developer-network', key: 'developerNetwork', icon: 'building' },
             { label: 'Properties', href: '/listings', key: 'listings', icon: 'buildings' },
             { label: 'Enquiries', href: '/enquiries', key: 'enquiries', icon: 'inbox' },
-            ...(feedUser ? [{ label: 'Property Feed API', href: '/selected', key: 'selected', icon: 'broadcast' }] : []),
+            ...(feedUser ? [{ label: 'Feed API', href: '/selected', key: 'selected', icon: 'broadcast' }] : []),
             { label: 'Account', href: '/account', key: 'account', icon: 'gear' },
           ]
         : WORKSPACE_NAV;
@@ -331,6 +331,7 @@ export function AppShell({ children }) {
                       <span className="min-w-0 flex-1">
                         <span className={item.read ? 'block text-xs font-medium text-text' : 'block text-xs font-semibold text-ink'}>{item.title}</span>
                         <span className="mt-1 block text-2xs leading-relaxed text-muted">{item.message || 'Workspace activity updated.'}</span>
+                        {item.invitationToken && <span className="mt-2 block text-xs font-semibold text-sage-ink">Accept invitation</span>}
                       </span>
                       {!item.read && <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-danger" />}
                     </button>

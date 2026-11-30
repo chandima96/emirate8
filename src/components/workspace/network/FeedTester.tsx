@@ -6,7 +6,7 @@ import { useFeedback } from '@/components/providers/FeedbackProvider';
 import { fmtNumber } from '@/lib/listingFormat';
 import { copyText } from '@/lib/share';
 import { cx } from '@/lib/utils';
-import { FEED_PATH } from '@/lib/propertyFeed';
+import { FEED_PATH, TEAM_FEED_PATH } from '@/lib/propertyFeed';
 
 /*
  * In-page API tester for the property feed. It calls the real endpoint on this origin with the key the
@@ -26,7 +26,7 @@ function priceText(p) {
   return 'AED ' + fmtNumber(p.price.amount) + (p.price.frequency ? ' / ' + (p.price.frequency === 'monthly' ? 'month' : 'year') : '');
 }
 
-export function FeedTester({ apiKey, onKeyChange, hasKey }) {
+export function FeedTester({ apiKey, onKeyChange, hasKey, isAgency }) {
   const { toast } = useFeedback();
   const [showKey, setShowKey] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -34,7 +34,9 @@ export function FeedTester({ apiKey, onKeyChange, hasKey }) {
   const [view, setView] = useState<'preview' | 'json'>('preview');
 
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
-  const url = origin + FEED_PATH;
+  const [endpoint, setEndpoint] = useState(FEED_PATH);
+  const team = isAgency && endpoint === TEAM_FEED_PATH;
+  const url = origin + (team ? TEAM_FEED_PATH : FEED_PATH);
   const curl = `curl "${url}" -H "Authorization: Bearer YOUR_API_KEY"`;
 
   const send = async (page = 1) => {
@@ -84,6 +86,19 @@ export function FeedTester({ apiKey, onKeyChange, hasKey }) {
           </p>
         </div>
       </div>
+
+      {isAgency && (
+        <div className="seg mt-4" role="group" aria-label="Endpoint to test">
+          {[[FEED_PATH, 'Properties'], [TEAM_FEED_PATH, 'Agency team']].map(([path, label]) => (
+            <button key={path} type="button" disabled={busy} aria-pressed={endpoint === path} onClick={() => {
+              if (endpoint !== path) {
+                setEndpoint(path);
+                setResult(null);
+              }
+            }}>{label}</button>
+          ))}
+        </div>
+      )}
 
       <div className="mt-4">
         <label className="label text-2xs" htmlFor="ft-key">
@@ -140,7 +155,7 @@ export function FeedTester({ apiKey, onKeyChange, hasKey }) {
             <span className="text-muted">{fmtNumber(result.ms)} ms</span>
             {meta && (
               <span className="text-muted">
-                {fmtNumber(meta.total)} total · page {meta.page} of {meta.pages}
+                {fmtNumber(meta.total)} total{meta.page != null && ` · page ${meta.page} of ${meta.pages}`}
               </span>
             )}
             {result.remaining !== null && <span className="text-muted">{result.remaining} requests left this minute</span>}
@@ -177,6 +192,23 @@ export function FeedTester({ apiKey, onKeyChange, hasKey }) {
             <pre className="mt-3 max-h-[420px] overflow-auto rounded bg-ink p-3 font-mono text-[12px] leading-[1.55] text-white">
               {JSON.stringify(result.body, null, 2)}
             </pre>
+          ) : team && items.length ? (
+            <div className="mt-3 space-y-2">
+              {items.map((member) => (
+                <details key={member.id} className="rounded border border-line px-3 py-2">
+                  <summary className="cursor-pointer text-sm">
+                    <strong>{member.name}</strong> · {member.role} · {fmtNumber(member.assignedProperties)} assigned
+                  </summary>
+                  {member.properties.length ? (
+                    <ul className="mt-2 divide-y divide-line border-t border-line text-sm">
+                      {member.properties.map((property) => (
+                        <li key={property.id} className="py-2">{property.title} <span className="text-xs text-muted">{property.reference}</span></li>
+                      ))}
+                    </ul>
+                  ) : <p className="mt-2 text-xs text-muted">No assigned properties in this feed.</p>}
+                </details>
+              ))}
+            </div>
           ) : items.length ? (
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
               {items.map((p) => (
@@ -200,7 +232,7 @@ export function FeedTester({ apiKey, onKeyChange, hasKey }) {
               ))}
             </div>
           ) : (
-            !result.body?.error && <p className="mt-3 text-[13px] text-muted">No properties in this response.</p>
+            !result.body?.error && <p className="mt-3 text-[13px] text-muted">{team ? 'No public team members in this feed.' : 'No properties in this response.'}</p>
           )}
 
           {meta && meta.pages > 1 && view === 'preview' && (

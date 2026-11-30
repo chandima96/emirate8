@@ -167,13 +167,13 @@ export function Network() {
             <h1 className="h2 text-[24px] lg:text-[28px]">Broker Network</h1>
             <p className="mt-1 max-w-[560px] text-[14px] text-muted">
               Browse property opportunities published by participating brokers. Properties in your feed are available to
-              your website through the property feed API.
+              your website through the Feed API.
             </p>
           </div>
           {feed.status === 'ready' && (
             <Link href="/selected" className="w-full max-w-[260px] rounded-lg border border-line bg-white p-3 hover:border-ink">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-muted">Property feed API</span>
+                <span className="text-muted">Feed API</span>
                 <span className="font-semibold text-ink">
                   {fmtNumber(inFeedCount)} / {fmtNumber(published.length)} in feed
                 </span>

@@ -1518,7 +1518,7 @@ export function BrokerProfileBuilder() {
     const out = r ? await r.json().catch(() => ({})) : {};
     if (!r || !r.ok) return setInvite({ ...invite, busy: false, err: out.error || 'Could not send the invitation.' });
     setInvite({ name: '', email: '', busy: false, err: '' });
-    toast('Invitation sent. They appear publicly only after joining and verifying their BRN.', { icon: 'send' });
+    toast(out.message || 'Invitation sent. They appear publicly only after joining and verifying their BRN.', { icon: 'send' });
     loadWs();
   };
   const cancelInvite = async (id: string) => {

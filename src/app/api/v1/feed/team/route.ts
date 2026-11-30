@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { FEED_CORS, feedAgencyId, feedTeam, recordFeedUse, startFeedRequest } from '@/lib/server/propertyFeed';
 
 /*
- * Agency team API (v1): the agency's team members with how many of the agency's properties each handles.
+ * Agency team API (v1): the agency's public team members with their assigned feed properties.
  * Same API key as the property feed; agency admin keys only. One member and their properties:
  * GET /api/v1/feed/team/<id or slug>. See api-fetch.md, section 9.
  */
@@ -29,6 +29,8 @@ export async function GET(request: NextRequest) {
   const team = await feedTeam(auth.feed, agencyId);
   recordFeedUse(auth.payload, auth.feed);
 
-  const members = team.map((entry) => entry.member).filter((member) => !role || member.role === role);
+  const members = team
+    .filter(({ member }) => !role || member.role === role)
+    .map(({ member, properties }) => ({ ...member, properties }));
   return NextResponse.json({ data: members, meta: { total: members.length, generatedAt: new Date().toISOString() } }, { headers });
 }

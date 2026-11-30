@@ -1,8 +1,8 @@
 import { PropertyFeed } from '@/components/workspace/network/PropertyFeed';
 
 export const metadata = {
-  title: 'Property Feed API',
-  description: 'Choose which published properties your website pulls through the Emirate08 property feed API.',
+  title: 'Feed API',
+  description: 'Manage API access to published properties and agency team assignments.',
 };
 
 export default function SelectedPage() {

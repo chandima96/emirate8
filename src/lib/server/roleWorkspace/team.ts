@@ -42,18 +42,36 @@ export async function inviteTeam({ payload, member }: MemberContext, body: Recor
   const existingMember = (await payload.find({ collection: 'members', where: { email: { equals: email } }, limit: 1, overrideAccess: true })).docs[0] as any;
   const agencyDoc: any = await payload.findByID({ collection: 'agencies', id: currentAgencyId, overrideAccess: true });
   if (existingMember) {
-    if (existingMember.accountType !== 'broker' || existingMember.profile?.agency?.agencyId) {
+    if (existingMember.accountType !== 'broker' || agencyId(existingMember)) {
       await payload.delete({ collection: 'agency-invitations', id: invitation.id, overrideAccess: true });
       return NextResponse.json({ error: 'That email already belongs to an account. Only an independent broker can be linked this way.' }, { status: 409 });
     }
-    try {
-      await sendNewMemberCredentials({ to: email, name: existingMember.name, agencyName: agencyDoc?.name || 'the agency', invitationToken: invitation.token });
-    } catch (error) {
-      console.error('[agency-team] Existing broker invitation email failed:', error instanceof Error ? error.message : error);
-      await payload.delete({ collection: 'agency-invitations', id: invitation.id, overrideAccess: true });
-      return NextResponse.json({ error: smtpFailureHint(error) }, { status: 400 });
+    const agencyName = agencyDoc?.name || 'the agency';
+    const [notification, emailDelivery] = await Promise.allSettled([
+      payload.create({
+        collection: 'notifications',
+        data: {
+          recipient: existingMember.id, type: 'general', eventKey: `agency-invite:${invitation.id}`,
+          title: 'Agency team invitation', message: `${agencyName} invited you to join its team.`,
+        },
+        overrideAccess: true,
+      }),
+      sendNewMemberCredentials({ to: email, name: existingMember.name, agencyName, invitationToken: invitation.token }),
+    ]);
+    if (notification.status === 'rejected') console.error('[agency-team] Invitation notification failed:', notification.reason);
+    if (emailDelivery.status === 'rejected') {
+      console.error('[agency-team] Invitation email failed:', emailDelivery.reason);
+      if (notification.status === 'rejected') {
+        await payload.delete({ collection: 'agency-invitations', id: invitation.id, overrideAccess: true });
+        return NextResponse.json({ error: smtpFailureHint(emailDelivery.reason) }, { status: 400 });
+      }
     }
-    return NextResponse.json({ ok: true, invitation, linkedExistingBroker: true }, { status: 201 });
+    const message = emailDelivery.status === 'rejected'
+      ? 'Invitation sent to the broker\'s notifications. Email delivery failed.'
+      : notification.status === 'rejected'
+        ? 'Invitation emailed to the broker. In-app delivery failed.'
+        : 'Invitation sent by email and in-app notification.';
+    return NextResponse.json({ ok: true, invitation, linkedExistingBroker: true, message }, { status: 201 });
   }
   const temporaryPassword = generateTemporaryPassword();
   let created: any;

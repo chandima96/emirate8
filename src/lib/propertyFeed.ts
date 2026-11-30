@@ -9,6 +9,7 @@ export const FEED_ID_LIMIT = 5000;
 export const FEED_PAGE_LIMIT = 100;
 export const FEED_DEFAULT_LIMIT = 25;
 export const FEED_PATH = '/api/v1/feed/properties';
+export const TEAM_FEED_PATH = '/api/v1/feed/team';
 export const TEAM_PATH = '/api/v1/feed/team';
 
 /**

@@ -176,7 +176,7 @@ export function Overview() {
         <Kpi href="/network" label="Network Opportunities" icon="diagram-3" value={c.network}>
           <p className="mt-2 text-2xs text-muted">Available sample records</p>
         </Kpi>
-        <Kpi href="/selected" label="Property Feed API" icon="broadcast" value={feedCount}>
+        <Kpi href="/selected" label="Feed API" icon="broadcast" value={feedCount}>
           <p className="mt-2 text-2xs text-muted">
             {feed.status !== 'ready' ? 'Loading…' : feed.key ? 'Published properties shared with your website' : 'Generate an API key to connect your website'}
           </p>
