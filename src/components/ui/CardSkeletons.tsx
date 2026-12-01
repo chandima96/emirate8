@@ -11,7 +11,7 @@ export function CardSkeletons({ count = 4, variant = 'property', className = '' 
         <div
           key={i}
           aria-hidden="true"
-          className={`overflow-hidden rounded-lg border border-line bg-white motion-safe:animate-pulse ${className}`}
+          className={`overflow-hidden rounded-card border border-line bg-white motion-safe:animate-pulse ${className}`}
         >
           {variant === 'property' ? (
             <>
@@ -21,7 +21,7 @@ export function CardSkeletons({ count = 4, variant = 'property', className = '' 
                 <Bone className="h-4 w-full" />
                 <Bone className="h-4 w-3/4" />
                 <Bone className="h-4 w-4/5" />
-                <div className="mt-4 flex items-center gap-2 border-t border-mist pt-4">
+                <div className="mt-4 flex items-center gap-2 border-t border-line pt-4">
                   <Bone className="h-7 w-7 rounded-full" />
                   <Bone className="h-3 w-1/2" />
                 </div>

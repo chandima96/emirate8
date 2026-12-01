@@ -49,10 +49,10 @@ function ChangePasswordForm() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-ink-deep px-5 py-12">
-      <div className="w-full max-w-[480px] rounded-2xl border border-white/10 bg-white p-8 shadow-2xl">
+    <main className="flex min-h-screen items-center justify-center bg-mist px-5 py-12">
+      <div className="w-full max-w-[480px] rounded-2xl border border-line bg-white p-8 shadow-card">
         <Wordmark />
-        <p className="eyebrow mt-12 text-sage">First sign-in</p>
+        <p className="eyebrow mt-12">First sign-in</p>
         <h1 className="h2 mt-3 text-[34px]">
           Set your <em className="f font-normal">password.</em>
         </h1>
@@ -87,5 +87,5 @@ function ChangePasswordForm() {
 }
 
 export default function ChangePasswordPage() {
-  return <Suspense fallback={<main className="min-h-screen bg-ink-deep" />}><ChangePasswordForm /></Suspense>;
+  return <Suspense fallback={<main className="min-h-screen bg-mist" />}><ChangePasswordForm /></Suspense>;
 }

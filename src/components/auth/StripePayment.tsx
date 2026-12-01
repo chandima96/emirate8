@@ -11,53 +11,54 @@ import { cx } from '@/lib/utils';
  * subscription and the webhook; card data stays inside Stripe's secure fields.
  */
 
-/** Mirrors the design tokens in globals.css (ink, line, muted, danger, 4px radius, Instrument Sans). */
+/** Mirrors the design tokens in globals.css (pine, green, control border, danger, 14px radius, Inter). Stripe needs literal values. */
 const APPEARANCE: Appearance = {
   theme: 'stripe',
   labels: 'above',
   variables: {
-    colorPrimary: '#142326',
+    colorPrimary: '#235347',
     colorBackground: '#ffffff',
-    colorText: '#172326',
-    colorTextSecondary: '#6a7472',
-    colorTextPlaceholder: '#9aa3a1',
+    colorText: '#051F20',
+    colorTextSecondary: '#235347',
+    colorTextPlaceholder: '#235347',
     colorDanger: '#a23b32',
     colorSuccess: '#2f6b4a',
-    fontFamily: '"Instrument Sans", ui-sans-serif, system-ui, sans-serif',
+    fontFamily: '"Inter", ui-sans-serif, system-ui, sans-serif',
     fontSizeBase: '14px',
     fontWeightNormal: '400',
     fontWeightMedium: '600',
-    borderRadius: '4px',
+    borderRadius: '14px',
     spacingUnit: '4px',
     gridRowSpacing: '16px',
     gridColumnSpacing: '12px',
-    focusBoxShadow: '0 0 0 3px rgba(169, 192, 175, 0.35)',
+    focusBoxShadow: 'none',
     focusOutline: 'none',
   },
   rules: {
-    '.Label': { fontSize: '12px', fontWeight: '600', color: '#142326', marginBottom: '6px' },
+    '.Label': { fontSize: '12px', fontWeight: '600', color: '#051F20', marginBottom: '6px' },
     '.Input': {
-      border: '1px solid #dce2de',
+      border: '1px solid #577267',
       boxShadow: 'none',
       padding: '11px 12px',
       transition: 'border-color .2s, box-shadow .2s',
     },
-    '.Input:hover': { borderColor: '#c3ccc7' },
-    '.Input:focus': { borderColor: '#142326', boxShadow: '0 0 0 3px rgba(169, 192, 175, 0.35)' },
+    '.Input:hover': { borderColor: '#235347' },
+    '.Input:focus': { borderColor: '#235347', boxShadow: 'none' },
     '.Input--invalid': { borderColor: '#a23b32', boxShadow: 'none' },
     '.Error': { fontSize: '12px', marginTop: '6px' },
-    '.Tab': { border: '1px solid #dce2de', boxShadow: 'none', padding: '12px' },
-    '.Tab:hover': { borderColor: '#b8c3be' },
+    '.Tab': { border: '1px solid #CFDFD4', boxShadow: 'none', padding: '12px' },
+    '.Tab:hover': { borderColor: '#8EB69B' },
     '.Tab--selected, .Tab--selected:hover, .Tab--selected:focus': {
-      borderColor: '#142326',
-      boxShadow: 'inset 0 0 0 1px #142326',
+      borderColor: '#235347',
+      backgroundColor: '#DAF1DE',
+      boxShadow: 'inset 0 0 0 1px #235347',
     },
     '.TabLabel': { fontWeight: '600' },
-    '.Block': { border: '1px solid #dce2de', boxShadow: 'none' },
+    '.Block': { border: '1px solid #CFDFD4', boxShadow: 'none' },
   },
 };
 
-const FONTS = [{ cssSrc: 'https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap' }];
+const FONTS = [{ cssSrc: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap' }];
 
 type Props = {
   stripe: Promise<StripeJs | null> | null;
@@ -125,7 +126,7 @@ function PaymentForm({ onComplete, onBack }: { onComplete: () => void; onBack: (
             {item ? (
               <p className="mt-1 font-display text-[16px] font-semibold text-ink">{item.name}</p>
             ) : (
-              <span className="mt-1.5 block h-5 w-44 animate-pulse rounded bg-mist" />
+              <span className="mt-1.5 block h-5 w-44 animate-pulse rounded bg-line/60" />
             )}
             <p className="mt-1 text-[13px] text-muted">Billed every {interval} · cancel any time</p>
           </div>
@@ -133,7 +134,7 @@ function PaymentForm({ onComplete, onBack }: { onComplete: () => void; onBack: (
             {total ? (
               <p className="font-display text-[22px] leading-none font-semibold text-ink tabular-nums">{total}</p>
             ) : (
-              <span className="block h-6 w-24 animate-pulse rounded bg-mist" />
+              <span className="block h-6 w-24 animate-pulse rounded bg-line/60" />
             )}
             <p className="mt-1 text-xs text-muted">per {interval}</p>
           </div>
@@ -219,7 +220,7 @@ function FieldsSkeleton() {
           <span key={i} className="h-[58px] animate-pulse rounded border border-line bg-white" />
         ))}
       </div>
-      <span className="block h-3 w-24 animate-pulse rounded bg-mist" />
+      <span className="block h-3 w-24 animate-pulse rounded bg-line/60" />
       <span className="block h-11 animate-pulse rounded border border-line bg-white" />
       <div className="grid grid-cols-2 gap-3">
         <span className="h-11 animate-pulse rounded border border-line bg-white" />

@@ -139,7 +139,7 @@ export function BudgetExplorer() {
             </div>
             <div
               ref={track}
-              className="no-scrollbar flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth pb-2"
+              className="no-scrollbar flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth -mb-8 pb-10"
               tabIndex={0}
               aria-label="Properties within budget"
             >
@@ -148,7 +148,7 @@ export function BudgetExplorer() {
                     .slice(0, 6)
                     .map((n) => <PropertyCard key={n.id} listing={n} tag="Within budget" className={CARD} />)
                 : ready && (
-                    <div className="flex w-full min-w-[260px] flex-col items-start justify-center rounded-lg border border-dashed border-line bg-white p-8">
+                    <div className="flex w-full min-w-[260px] flex-col items-start justify-center rounded-card border border-dashed border-line bg-white p-8">
                       <p className="font-display text-[16px] font-semibold text-ink">No listings in this range yet</p>
                       <p className="mt-1 text-[13px] text-muted">Try a higher budget or another community.</p>
                     </div>

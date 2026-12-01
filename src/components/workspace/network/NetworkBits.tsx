@@ -102,7 +102,7 @@ export function NetworkCard({ n, bulk = undefined, bulkChecked = undefined, onBu
           <label className="absolute top-3 left-3 flex h-8 w-8 cursor-pointer items-center justify-center rounded bg-white/95 shadow-card">
             <input
               type="checkbox"
-              className="h-4 w-4 accent-[#142326]"
+              className="h-4 w-4 accent-primary"
               aria-label={'Choose ' + n.title + ' to add to your feed'}
               disabled={selected}
               checked={!selected && !!bulkChecked}

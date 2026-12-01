@@ -408,7 +408,7 @@ export function MarketHeader() {
               </Link>
             </div>
             {!accountKnown ? (
-              <span className="ml-2 h-9 w-[76px] animate-pulse rounded-full bg-mist" aria-hidden="true" />
+              <span className="ml-2 h-9 w-[76px] animate-pulse rounded-full bg-line/60" aria-hidden="true" />
             ) : account ? (
               <AccountMenu user={account} role={accountRole} />
             ) : (

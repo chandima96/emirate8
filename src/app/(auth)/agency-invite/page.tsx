@@ -21,9 +21,9 @@ function AcceptAgencyInvite() {
       window.location.assign('/dashboard');
     })();
   }, [router, token]);
-  return <main className="flex min-h-screen items-center justify-center bg-ink-deep px-5"><div className="w-full max-w-md rounded-2xl bg-white p-8"><Wordmark /><p className="mt-8 text-sm text-muted">{token ? message : 'This invitation link is invalid.'}</p></div></main>;
+  return <main className="flex min-h-screen items-center justify-center bg-mist px-5"><div className="w-full max-w-md rounded-2xl border border-line bg-white p-8 shadow-card"><Wordmark /><p className="mt-8 text-sm text-muted">{token ? message : 'This invitation link is invalid.'}</p></div></main>;
 }
 
 export default function AgencyInvitePage() {
-  return <Suspense fallback={<main className="min-h-screen bg-ink-deep" />}><AcceptAgencyInvite /></Suspense>;
+  return <Suspense fallback={<main className="min-h-screen bg-mist" />}><AcceptAgencyInvite /></Suspense>;
 }

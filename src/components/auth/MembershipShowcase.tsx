@@ -194,7 +194,7 @@ export function MembershipShowcase({ plans, selected, onSelect, onClose, originR
 
       {/* Top bar */}
       <header className="ms-top">
-        <span className="ms-rise text-[12px] font-semibold tracking-[.14em] text-sage uppercase" style={{ '--d': 0 } as React.CSSProperties}>
+        <span className="ms-rise text-[12px] font-semibold tracking-[.14em] text-muted uppercase" style={{ '--d': 0 } as React.CSSProperties}>
           Step 3 · Membership
         </span>
         <button type="button" className="ms-close" onClick={close} aria-label="Close plan details" data-autofocus>
@@ -205,10 +205,10 @@ export function MembershipShowcase({ plans, selected, onSelect, onClose, originR
       <div className="mx-auto w-full max-w-[1180px] px-4 pb-40 sm:px-8">
         {/* Heading */}
         <div className="pt-6 text-center sm:pt-10">
-          <h2 id="ms-title" className="ms-rise font-display text-[30px] leading-[1.08] font-semibold text-white sm:text-[44px]" style={{ '--d': 1 } as React.CSSProperties}>
-            Choose your <em className="f font-normal text-sage">membership.</em>
+          <h2 id="ms-title" className="ms-rise font-display text-[30px] leading-[1.08] font-semibold text-ink sm:text-[44px]" style={{ '--d': 1 } as React.CSSProperties}>
+            Choose your <em className="f font-normal text-primary">membership.</em>
           </h2>
-          <p className="ms-rise mx-auto mt-3 max-w-[520px] text-[14px] leading-[1.6] text-[#B9C4C1] sm:text-[15px]" style={{ '--d': 2 } as React.CSSProperties}>
+          <p className="ms-rise mx-auto mt-3 max-w-[520px] text-[14px] leading-[1.6] text-muted sm:text-[15px]" style={{ '--d': 2 } as React.CSSProperties}>
             Every {audienceLabel} plan includes your public profile and secure workspace. Pick the tier that fits how you
             work today — you can change it any time.
           </p>
@@ -344,15 +344,15 @@ export function MembershipShowcase({ plans, selected, onSelect, onClose, originR
         <Compare plans={plans} selected={selected} metrics={metrics} onPick={pick} />
 
         {/* Reassurance strip */}
-        <ul className="ms-reveal mx-auto mt-14 grid max-w-[880px] gap-4 text-[13px] text-[#B9C4C1] sm:grid-cols-3">
+        <ul className="ms-reveal mx-auto mt-14 grid max-w-[880px] gap-4 text-[13px] text-muted sm:grid-cols-3">
           {[
             ['shield-check', 'Verified professionals only', 'Credentials are reviewed before your profile goes live.'],
             ['arrow-left-right', 'Switch tiers any time', 'Upgrade or downgrade from your workspace subscription page.'],
             ['lock', 'Secure billing', 'Payments run through Stripe. We never store card details.'],
           ].map(([icon, t, d]) => (
             <li key={t} className="ms-perk">
-              <i className={`bi bi-${icon} text-[18px] text-sage`} aria-hidden="true" />
-              <p className="mt-2 font-semibold text-white">{t}</p>
+              <i className={`bi bi-${icon} text-[18px] text-primary`} aria-hidden="true" />
+              <p className="mt-2 font-semibold text-ink">{t}</p>
               <p className="mt-1 leading-[1.55]">{d}</p>
             </li>
           ))}
@@ -365,10 +365,10 @@ export function MembershipShowcase({ plans, selected, onSelect, onClose, originR
           <div className="flex min-w-0 items-center gap-3">
             <span key={current?.id} className="ms-medal ms-pop h-8 w-8 shrink-0" style={{ background: TIER_TONE[current?.name] }} aria-hidden="true" />
             <div className="min-w-0" aria-live="polite">
-              <p className="truncate text-[14px] font-semibold text-white">
-                {current?.name} <span className="font-normal text-white/60">· {audienceLabel} membership</span>
+              <p className="truncate text-[14px] font-semibold text-ink">
+                {current?.name} <span className="font-normal text-muted">· {audienceLabel} membership</span>
               </p>
-              <p className="truncate text-[12px] text-white/55">
+              <p className="truncate text-[12px] text-muted">
                 {typeof current?.price === 'number' && current.price > 0
                   ? `AED ${current.price.toLocaleString()} / month · cancel any time`
                   : 'No payment now — our team confirms your rate'}
@@ -423,7 +423,7 @@ function Compare({
 
   return (
     <div ref={ref} className={cx('ms-compare mt-16 sm:mt-20', seen && 'is-seen')}>
-      <h3 className="text-center font-display text-[22px] font-semibold text-white sm:text-[26px]">Compare every detail</h3>
+      <h3 className="text-center font-display text-[22px] font-semibold text-ink sm:text-[26px]">Compare every detail</h3>
       <div className="ms-scroll-x mt-6">
         <table className="ms-table" style={{ '--col': col } as React.CSSProperties}>
           <thead>
@@ -458,9 +458,9 @@ function Compare({
                 {plans.map((p) => (
                   <td key={p.id} className={cx(p.id === selected && 'is-on')}>
                     {(p.features || []).includes(f) ? (
-                      <i className="bi bi-check2 text-[16px] text-sage" aria-label="Included" />
+                      <i className="bi bi-check2 text-[16px] text-primary" aria-label="Included" />
                     ) : (
-                      <span className="text-white/25" aria-label="Not included">
+                      <span className="text-muted" aria-label="Not included">
                         —
                       </span>
                     )}

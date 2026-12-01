@@ -102,7 +102,7 @@ function MembershipPlans() {
         </p>
       )}
       {notice && (
-        <p role="status" className="text-sage-deep text-sm">
+        <p role="status" className="text-sage-ink text-sm">
           {notice}
         </p>
       )}

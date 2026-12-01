@@ -268,7 +268,7 @@ function ApiAccess({ inFeedCount, onNewKey, isAgency, query, onQueryChange, type
         <div id="feed-docs" className="mt-4 space-y-4 border-t border-line pt-4 text-[13px] text-text">
           <div>
             <p className="font-semibold text-ink">Request</p>
-            <pre className="mt-2 overflow-x-auto rounded bg-ink p-3 font-mono text-[12px] leading-[1.6] text-white">{sample}</pre>
+            <pre className="mt-2 overflow-x-auto rounded border border-line bg-mist p-3 font-mono text-[12px] leading-[1.6] text-ink">{sample}</pre>
             <p className="mt-2 text-xs text-muted">
               Send the key as <code>Authorization: Bearer &lt;key&gt;</code> or <code>X-API-Key: &lt;key&gt;</code>. Keep
               it on your server — anyone with the key can read your feed.
@@ -298,7 +298,7 @@ function ApiAccess({ inFeedCount, onNewKey, isAgency, query, onQueryChange, type
             </p>
             <details className="mt-2 text-xs">
               <summary className="cursor-pointer font-medium text-ink">Example team response (selected fields)</summary>
-              <pre className="mt-2 overflow-x-auto rounded bg-ink p-3 text-white">{JSON.stringify({
+              <pre className="mt-2 overflow-x-auto rounded border border-line bg-mist p-3 text-ink">{JSON.stringify({
                 data: [{ id: '41', name: 'Sara Ali', role: 'broker', assignedProperties: 1,
                   properties: [{ id: 'p1', title: 'Dubai Marina apartment' }] }],
                 meta: { total: 1 },
@@ -438,15 +438,15 @@ export function PropertyFeed() {
   if (feed.status === 'idle' || feed.status === 'loading') {
     return (
       <div className="mx-auto max-w-[1100px]" aria-busy="true">
-        <div className="h-8 w-64 animate-pulse rounded bg-mist" />
-        <div className="mt-6 h-40 animate-pulse rounded-lg bg-mist" />
-        <div className="mt-4 h-64 animate-pulse rounded-lg bg-mist" />
+        <div className="h-8 w-64 animate-pulse rounded bg-line/60" />
+        <div className="mt-6 h-40 animate-pulse rounded-lg bg-line/60" />
+        <div className="mt-4 h-64 animate-pulse rounded-lg bg-line/60" />
       </div>
     );
   }
   if (feed.status !== 'ready') {
     return (
-      <div className="mx-auto max-w-[640px] rounded-lg border border-dashed border-line bg-white p-10 text-center">
+      <div className="mx-auto max-w-[640px] rounded-card border border-dashed border-line bg-white p-10 text-center">
         <Icon name={feed.status === 'unavailable' ? 'lock' : 'exclamation-circle'} className="mx-auto h-6 w-6 text-muted" />
         <p className="mt-3 font-display text-[16px] font-semibold text-ink">
           {feed.status === 'unavailable' ? 'Available to independent brokers and agency admins' : 'The property feed could not be loaded'}
@@ -605,7 +605,7 @@ export function PropertyFeed() {
               <article key={id} className={cx('card flex items-center gap-3 p-3', !on && 'bg-mist/30')}>
                 <input
                   type="checkbox"
-                  className="h-4 w-4 shrink-0 accent-[#142326]"
+                  className="h-4 w-4 shrink-0 accent-primary"
                   aria-label={'Choose ' + n.title}
                   checked={!!picked[id]}
                   onChange={(e) => setPicked({ ...picked, [id]: e.target.checked })}
@@ -655,14 +655,14 @@ export function PropertyFeed() {
             );
           })
         ) : published.length ? (
-          <div className="rounded-lg border border-dashed border-line bg-white p-10 text-center">
+          <div className="rounded-card border border-dashed border-line bg-white p-10 text-center">
             <p className="font-display text-[16px] font-semibold text-ink">Nothing matches these filters</p>
             <button type="button" className="btn btn-outline btn-sm mt-4" onClick={reset}>
               Clear filters
             </button>
           </div>
         ) : (
-          <div className="rounded-lg border border-dashed border-line bg-white p-10 text-center">
+          <div className="rounded-card border border-dashed border-line bg-white p-10 text-center">
             <Icon name="buildings" className="mx-auto h-6 w-6 text-muted" />
             <p className="mt-3 font-display text-[16px] font-semibold text-ink">No published properties yet</p>
             <p className="mt-1 text-[13px] text-muted">Published properties will appear here and in your feed automatically.</p>
@@ -680,19 +680,19 @@ export function PropertyFeed() {
       {/* Bulk bar */}
       {pickedIds.length > 0 && (
         <div className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-4 lg:pl-[224px]">
-          <div className="flex w-full max-w-[600px] flex-wrap items-center gap-2 rounded-lg bg-ink px-4 py-3 text-white shadow-pop">
-            <Icon name="list-check" className="h-5 w-5 text-sage" />
+          <div className="flex w-full max-w-[600px] flex-wrap items-center gap-2 rounded-lg border border-line bg-white px-4 py-3 text-ink shadow-pop">
+            <Icon name="list-check" className="h-5 w-5 text-primary" />
             <p className="flex-1 text-[13px] font-semibold" role="status">
               {pickedIds.length} chosen
             </p>
-            <button type="button" className="btn btn-sm text-white/80 hover:text-white" onClick={() => setPicked({})}>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPicked({})}>
               Clear
             </button>
-            <button type="button" className="btn btn-sm border border-white/30 text-white" onClick={() => run(pickedIds, false, `Removed ${pickedIds.length} from your feed.`)}>
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => run(pickedIds, false, `Removed ${pickedIds.length} from your feed.`)}>
               <Icon name="dash-circle" />
               Remove
             </button>
-            <button type="button" className="btn btn-sage btn-sm" onClick={() => run(pickedIds, true, `Added ${pickedIds.length} to your feed.`)}>
+            <button type="button" className="btn btn-dark btn-sm" onClick={() => run(pickedIds, true, `Added ${pickedIds.length} to your feed.`)}>
               <Icon name="plus-circle" />
               Add to feed
             </button>

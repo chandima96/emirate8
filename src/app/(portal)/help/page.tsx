@@ -113,7 +113,7 @@ export default function HelpPage() {
         </div>
         <aside
           id="contact"
-          className="scroll-mt-24 self-start rounded-lg border border-line bg-white p-6 sm:p-7"
+          className="scroll-mt-24 self-start rounded-card border border-line bg-white p-6 sm:p-7"
           aria-labelledby="contact-h"
         >
           <h2 id="contact-h" className="h4">

@@ -228,7 +228,7 @@ export default function ControlRoomPage() {
     </button>
   );
   return (
-    <main className="min-h-screen bg-[#f5f6f2] text-ink">
+    <main className="min-h-screen bg-mist text-ink">
       <header className="flex h-16 items-center justify-between border-b border-line bg-white px-5 sm:px-10">
         <Wordmark href="/control-room" label="Emirate08 Control Room" />
         <div className="flex items-center gap-4 text-sm">
@@ -250,7 +250,7 @@ export default function ControlRoomPage() {
       <div className="mx-auto max-w-[1380px] px-5 py-8 sm:px-10 lg:py-12">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="eyebrow text-sage-deep">Platform operations</p>
+            <p className="eyebrow text-sage-ink">Platform operations</p>
             <h1 className="h1 mt-2 text-[38px]">
               Control <em className="f font-normal">Room.</em>
             </h1>
@@ -317,7 +317,7 @@ export default function ControlRoomPage() {
                 <div className="mt-8 flex items-center gap-8">
                   <div
                     className="relative h-36 w-36 shrink-0 rounded-full"
-                    style={{ background: `conic-gradient(#9bb7a4 ${verificationRate}%, #e7ebe5 0)` }}
+                    style={{ background: `conic-gradient(var(--ui-accent) ${verificationRate}%, var(--ui-surface-alt) 0)` }}
                   >
                     <div className="absolute inset-3 flex items-center justify-center rounded-full bg-white">
                       <span className="font-display text-3xl font-semibold">{verificationRate}%</span>
@@ -329,7 +329,7 @@ export default function ControlRoomPage() {
                       {verified} verified or cleared
                     </p>
                     <p>
-                      <span className="bg-amber-400 mr-2 inline-block h-2 w-2 rounded-full" />
+                      <span className="bg-warn mr-2 inline-block h-2 w-2 rounded-full" />
                       {stats?.pendingMembers ?? 0} pending review
                     </p>
                     <button className="btn btn-dark btn-sm mt-2" onClick={() => setSection('verification')}>
@@ -338,23 +338,23 @@ export default function ControlRoomPage() {
                   </div>
                 </div>
               </article>
-              <article className="rounded-xl border border-line bg-ink-deep p-6 text-white">
-                <p className="eyebrow text-sage">Operations</p>
-                <h2 className="mt-2 font-display text-xl text-white/40 font-semibold">Everything stays in Control Room.</h2>
+              <article className="rounded-xl border border-line bg-sage-soft p-6">
+                <p className="eyebrow">Operations</p>
+                <h2 className="mt-2 font-display text-xl font-semibold">Everything stays in Control Room.</h2>
                 <div className="mt-6 space-y-3">
                   <button
                     onClick={() => setSection('properties')}
-                    className="flex w-full items-center justify-between rounded-lg border border-white/10 px-4 py-3 text-left text-sm hover:bg-white/5"
+                    className="flex w-full items-center justify-between rounded-lg border border-control bg-white px-4 py-3 text-left text-sm hover:border-primary hover:bg-mist"
                   >
                     <span>Manage properties</span>
-                    <Icon name="arrow-right" className="text-sage" />
+                    <Icon name="arrow-right" className="text-primary" />
                   </button>
                   <button
                     onClick={() => setSection('accounts')}
-                    className="flex w-full items-center justify-between rounded-lg border border-white/10 px-4 py-3 text-left text-sm hover:bg-white/5"
+                    className="flex w-full items-center justify-between rounded-lg border border-control bg-white px-4 py-3 text-left text-sm hover:border-primary hover:bg-mist"
                   >
                     <span>Manage accounts</span>
-                    <Icon name="arrow-right" className="text-sage" />
+                    <Icon name="arrow-right" className="text-primary" />
                   </button>
                 </div>
               </article>

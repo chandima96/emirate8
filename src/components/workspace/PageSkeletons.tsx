@@ -202,12 +202,12 @@ function FormCard({ fields = 4 }) {
 function DashboardSkeleton({ label }: { label: string }) {
   return (
     <Frame label={label} className="mx-auto max-w-[1240px]">
-      <div className="space-y-3 rounded-lg bg-ink px-6 py-7 sm:px-8 sm:py-8">
-        <Bone className="h-4 w-36 bg-white/15" />
-        <Bone className="h-12 w-72 max-w-full bg-white/20" />
+      <div className="space-y-3 rounded-card border border-line bg-mist px-6 py-7 sm:px-8 sm:py-8">
+        <Bone className="h-4 w-36 bg-line" />
+        <Bone className="h-12 w-72 max-w-full bg-line" />
         <div className="flex gap-2 pt-2">
-          <Bone className="h-10 w-28 bg-white/20" />
-          <Bone className="h-10 w-28 bg-white/15" />
+          <Bone className="h-10 w-28 bg-line" />
+          <Bone className="h-10 w-28 bg-line" />
         </div>
       </div>
       <KpiTiles count={4} className="mt-6 grid grid-cols-2 gap-3 xl:grid-cols-4" />
@@ -339,7 +339,7 @@ export function DeveloperNetworkSkeleton() {
 /** /control-room: top bar, title, section tabs, six stat cards, verification + operations panels. */
 export function ControlRoomSkeleton() {
   return (
-    <main className="min-h-screen bg-[#f5f6f2]" role="status" aria-busy="true">
+    <main className="min-h-screen bg-mist" role="status" aria-busy="true">
       <span className="sr-only">Loading Control Room…</span>
       <div aria-hidden="true" className="motion-safe:animate-pulse">
         <div className="flex h-16 items-center justify-between border-b border-line bg-white px-5 sm:px-10">
@@ -399,12 +399,12 @@ export function ControlRoomOverviewBones({ animate = true }: { animate?: boolean
             </div>
           </div>
         </div>
-        <div className="rounded-xl bg-ink-deep/90 p-6">
-          <Bone className="h-3 w-24 bg-white/15" />
-          <Bone className="mt-2 h-6 w-64 bg-white/15" />
+        <div className="rounded-xl border border-line bg-sage-soft p-6">
+          <Bone className="h-3 w-24 bg-line" />
+          <Bone className="mt-2 h-6 w-64 bg-line" />
           <div className="mt-6 space-y-3">
-            <Bone className="h-11 w-full rounded-lg bg-white/10" />
-            <Bone className="h-11 w-full rounded-lg bg-white/10" />
+            <Bone className="h-11 w-full rounded-lg bg-white/70" />
+            <Bone className="h-11 w-full rounded-lg bg-white/70" />
           </div>
         </div>
       </div>
@@ -599,11 +599,11 @@ export function SubscriptionSkeleton() {
     <Frame label="Loading subscription…" className="mx-auto max-w-[1100px]">
       <PageHeader />
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
-        <div className="space-y-3 rounded-lg bg-ink/90 p-5 sm:p-6">
-          <Bone className="h-3 w-24 bg-white/15" />
-          <Bone className="h-8 w-32 bg-white/15" />
-          <Bone className="h-4 w-full bg-white/15" />
-          <Bone className="mt-4 h-10 w-full rounded-lg bg-white/15" />
+        <div className="space-y-3 rounded-card border border-line bg-sage-soft p-5 sm:p-6">
+          <Bone className="h-3 w-24 bg-line" />
+          <Bone className="h-8 w-32 bg-line" />
+          <Bone className="h-4 w-full bg-line" />
+          <Bone className="mt-4 h-10 w-full rounded-lg bg-line" />
         </div>
         <div className="card p-5 sm:p-6 lg:col-span-2">
           <Bone className="h-6 w-28" />

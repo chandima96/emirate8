@@ -142,9 +142,9 @@ export function RegisterWizard({ mode = 'signup' }: { mode?: 'signup' | 'profess
             >
               <svg className="h-[20px] w-[20px]" viewBox="0 0 24 24" aria-hidden="true">
                 <rect width="24" height="24" rx="3" fill="#FFFFFF" fillOpacity=".12" />
-                <rect x="5" y="9" width="3" height="10" fill="#A9C0AF" />
+                <rect x="5" y="9" width="3" height="10" fill="#8EB69B" />
                 <rect x="10.5" y="4.5" width="3" height="14.5" fill="#FFFFFF" />
-                <rect x="16" y="11.5" width="3" height="7.5" fill="#A9C0AF" />
+                <rect x="16" y="11.5" width="3" height="7.5" fill="#8EB69B" />
               </svg>
               <span className="font-display text-[16px] font-semibold">
                 Emirate<span className="f font-normal">08</span>
@@ -154,7 +154,7 @@ export function RegisterWizard({ mode = 'signup' }: { mode?: 'signup' | 'profess
               <h1 className="font-display text-[30px] leading-[1.12] font-semibold text-white xl:text-[34px]">
                 Your Next <em className="f font-normal text-sage">Opportunity</em> Starts Here.
               </h1>
-              <p className="mt-4 text-[14px] leading-[1.65] text-[#C9D2CF]">
+              <p className="mt-4 text-[14px] leading-[1.65] text-white/85">
                 {professional
                   ? 'Create your account, confirm your email, then add your professional credentials.'
                   : 'One account to save homes, contact brokers and follow developer launches.'}
@@ -735,7 +735,7 @@ function ProSuccess({ paid = false }: { paid?: boolean }) {
       </p>
       <div className="auth-rise mt-8 w-full max-w-[260px]" style={{ '--d': 8 } as React.CSSProperties}>
         <div className="h-1 overflow-hidden rounded-full bg-line">
-          <span className="pay-done-bar block h-full bg-ink" style={{ animationDuration: `${REDIRECT_MS}ms` }} />
+          <span className="pay-done-bar block h-full bg-primary" style={{ animationDuration: `${REDIRECT_MS}ms` }} />
         </div>
         <p className="mt-3 text-xs text-muted">
           Taking you to the home page…{' '}

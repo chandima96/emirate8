@@ -70,7 +70,7 @@ export default function PrivacyPage() {
         '7. Your rights',
         'Subject to the PDPL, you may request access to, correction of, or deletion of your personal data, restrict or object to processing, and request a copy of your data in a portable format.',
       )}
-      <LegalSection id="p8" title="8. This demo" className="rounded-lg border border-line bg-white p-5">
+      <LegalSection id="p8" title="8. This demo" className="rounded-card border border-line bg-white p-5">
         <p className="mt-2 text-muted">
           Account and workspace data is stored in Supabase through the Emirate08 platform. Uploaded listing images are
           stored with their listing records; credential documents are not currently uploaded. You can export or

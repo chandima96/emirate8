@@ -61,16 +61,16 @@ export function Directory({
   const shown = all.slice(0, limit);
 
   const help = (
-    <aside className="on-dark flex flex-col justify-center gap-3 rounded-lg bg-ink p-7">
-      <Icon name="chat-square-text" className="h-6 w-6 text-sage" />
-      <h3 className="font-display text-[21px] font-semibold text-white">
+    <aside className="flex flex-col justify-center gap-3 rounded-card border border-line bg-sage-soft p-7">
+      <Icon name="chat-square-text" className="h-6 w-6 text-primary" />
+      <h3 className="font-display text-[21px] font-semibold text-ink">
         Need help finding the right {view === 'agents' ? 'agent' : 'agency'}?
       </h3>
-      <p className="text-[14px] leading-[1.6] text-[#A9B4B1]">
+      <p className="text-[14px] leading-[1.6] text-muted">
         Start with the community you’re interested in — professionals who list there know its buildings, service charges
         and pricing.
       </p>
-      <Link href="/properties" className="mt-1 text-[14px] font-semibold text-sage underline underline-offset-4">
+      <Link href="/properties" className="mt-1 text-[14px] font-semibold text-primary underline underline-offset-4">
         Browse properties by community
       </Link>
     </aside>
@@ -113,7 +113,7 @@ export function Directory({
               </div>
               <form
                 id="dir-form"
-                className="mt-4 flex h-14 items-center rounded-lg border border-line bg-white pr-1.5 pl-4 focus-within:border-ink"
+                className="mt-4 flex h-14 items-center rounded-lg border border-control bg-white pr-1.5 pl-4 focus-within:border-primary"
                 role="search"
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -132,7 +132,7 @@ export function Directory({
                   ref={inputRef}
                   id="dir-q"
                   type="search"
-                  className="h-full min-w-0 flex-1 bg-transparent px-3 text-[15px] focus:outline-hidden"
+                  className="h-full min-w-0 flex-1 bg-transparent px-3 text-[15px] placeholder:text-muted placeholder:opacity-100 focus:outline-hidden"
                   placeholder={
                     by === 'location'
                       ? 'Community or area, e.g. Dubai Marina'

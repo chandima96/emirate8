@@ -101,37 +101,37 @@ export function Subscription() {
       </div>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
-        <section className="on-dark rounded-lg bg-ink p-5 sm:p-6 lg:col-span-1" aria-labelledby="cp-title">
-          <p className="text-2xs font-semibold tracking-[.12em] text-sage uppercase">Current plan</p>
-          <h2 id="cp-title" className="mt-3 font-display text-[26px] font-semibold text-white">
+        <section className="rounded-card border border-line bg-sage-soft p-5 sm:p-6 lg:col-span-1" aria-labelledby="cp-title">
+          <p className="text-2xs font-semibold tracking-[.12em] text-muted uppercase">Current plan</p>
+          <h2 id="cp-title" className="mt-3 font-display text-[26px] font-semibold text-ink">
             {p.name}{' '}
-            <em className="f text-[22px] font-normal text-sage">
+            <em className="f text-[22px] font-normal text-primary">
               {user.trial ? 'trial' : user.cancelled ? 'cancelled' : ''}
             </em>
           </h2>
-          <p className="mt-1 text-[13px] text-[#A9B4B1]">{p.audience}</p>
-          <dl className="mt-5 space-y-2 border-t border-white/15 pt-4 text-[13px]">
+          <p className="mt-1 text-[13px] text-muted">{p.audience}</p>
+          <dl className="mt-5 space-y-2 border-t border-sage pt-4 text-[13px]">
             <div className="flex justify-between">
-              <dt className="text-[#A9B4B1]">Price</dt>
-              <dd className="text-white">{p.price == null ? 'To be confirmed' : `AED ${p.price.toLocaleString()} / month`}</dd>
+              <dt className="text-muted">Price</dt>
+              <dd className="text-ink">{p.price == null ? 'To be confirmed' : `AED ${p.price.toLocaleString()} / month`}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-[#A9B4B1]">Trial ends</dt>
-              <dd className="text-white">
+              <dt className="text-muted">Trial ends</dt>
+              <dd className="text-ink">
                 {user.trial ? fmtDate(user.trialEnds) + ' (' + trialLeft(user) + ' days)' : '—'}
               </dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-[#A9B4B1]">Status</dt>
-              <dd className="text-white">{user.cancelled ? 'Ends with trial' : user.trial ? 'Trialing' : 'Active'}</dd>
+              <dt className="text-muted">Status</dt>
+              <dd className="text-ink">{user.cancelled ? 'Ends with trial' : user.trial ? 'Trialing' : 'Active'}</dd>
             </div>
           </dl>
           <div className="mt-5 flex flex-wrap gap-2">
-            <a href="#compare" className="btn btn-sage btn-sm">
+            <a href="#compare" className="btn btn-dark btn-sm">
               Change plan
             </a>
             {user.trial && !user.cancelled && (
-              <button type="button" className="btn btn-outline-light btn-sm" onClick={cancel}>
+              <button type="button" className="btn btn-outline btn-sm" onClick={cancel}>
                 Cancel trial
               </button>
             )}

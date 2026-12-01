@@ -67,7 +67,7 @@ export function PropertyCard({ listing: l, preview = false, agent = true, tag = 
           {[l.building, l.area].filter(Boolean).join(', ') || 'Location not set'}
         </p>
         {agent && b.name && (
-          <div className="mt-auto flex items-center gap-2 border-t border-mist pt-3">
+          <div className="mt-auto flex items-center gap-2 border-t border-line pt-3">
             <span className="mt-3 flex items-center gap-2">
               <Avatar person={b} size={26} />
               <span className="text-xs text-muted">

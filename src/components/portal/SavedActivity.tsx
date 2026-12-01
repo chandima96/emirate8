@@ -120,7 +120,7 @@ export function SavedActivity() {
 function EnquiryItem({ e }) {
   const b = broker(e.brokerId);
   return (
-    <article className="rounded-lg border border-line bg-white p-5">
+    <article className="rounded-card border border-line bg-white p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="font-display text-[16px] font-semibold text-ink">

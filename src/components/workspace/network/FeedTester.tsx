@@ -191,7 +191,7 @@ export function FeedTester({ apiKey, onKeyChange, hasKey, isAgency, propertyQuer
           )}
 
           {view === 'json' ? (
-            <pre className="mt-3 max-h-[420px] overflow-auto rounded bg-ink p-3 font-mono text-[12px] leading-[1.55] text-white">
+            <pre className="mt-3 max-h-[420px] overflow-auto rounded border border-line bg-mist p-3 font-mono text-[12px] leading-[1.55] text-ink">
               {JSON.stringify(result.body, null, 2)}
             </pre>
           ) : team && items.length ? (

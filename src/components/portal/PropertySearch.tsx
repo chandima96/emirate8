@@ -101,7 +101,7 @@ export function PropertySearch({ initialListings = [], initialTotal = 0 }: { ini
             setQuery(qInput.trim());
           }}
         >
-          <div className="flex h-11 items-center rounded border border-line bg-white pr-1 pl-3 focus-within:border-ink">
+          <div className="flex h-11 items-center rounded-input border border-control bg-white pr-1.5 pl-3 focus-within:border-primary">
             <Icon name="search" className="h-4 w-4 shrink-0 text-muted" />
             <label htmlFor="ps-q" className="sr-only">
               Community, building or keyword
@@ -109,7 +109,7 @@ export function PropertySearch({ initialListings = [], initialTotal = 0 }: { ini
             <input
               id="ps-q"
               type="search"
-              className="h-full min-w-0 flex-1 bg-transparent px-2 text-[14px] focus:outline-hidden"
+              className="h-full min-w-0 flex-1 bg-transparent px-2 text-[14px] placeholder:text-muted placeholder:opacity-100 focus:outline-hidden"
               placeholder="Community, building or keyword"
               value={qInput}
               onChange={(e) => {

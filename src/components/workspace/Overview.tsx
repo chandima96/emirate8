@@ -94,7 +94,7 @@ function Opportunities() {
               ))}
             </div>
           ) : (
-            <p className="rounded-lg border border-line bg-white p-5 text-base text-muted">
+            <p className="rounded-card border border-line bg-white p-5 text-base text-muted">
               No published broker properties are available.
             </p>
           )}
@@ -131,7 +131,7 @@ function Opportunities() {
             </div>
           )}
           {developers?.length === 0 && (
-            <p className="rounded-lg border border-line bg-white p-5 text-base text-muted">
+            <p className="rounded-card border border-line bg-white p-5 text-base text-muted">
               No published developer properties are available.
             </p>
           )}
@@ -168,13 +168,13 @@ export function Overview() {
   return (
     <div className="mx-auto max-w-[1240px] space-y-5 sm:space-y-6">
       <DashboardHeader role="Broker" name={user.portfolio?.displayName || user.name}>
-        <Button asChild variant="secondary">
+        <Button asChild>
           <Link href="/listings/new">
             <Icon name="plus-lg" />
             Add property
           </Link>
         </Button>
-        <Button asChild variant="outline" className="border-white/40 bg-ink/55 text-white hover:bg-ink">
+        <Button asChild variant="outline" className="bg-white">
           <Link href="/network">Browse network</Link>
         </Button>
       </DashboardHeader>

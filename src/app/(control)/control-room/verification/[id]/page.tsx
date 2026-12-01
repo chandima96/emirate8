@@ -89,7 +89,7 @@ function EvidenceView({ value }: { value: any }) {
   if (!image) {
     return (
       <div className="flex min-h-48 flex-col items-center justify-center gap-3 rounded-lg bg-mist p-6 text-center">
-        <Icon name="file-check" className="text-sage-deep" />
+        <Icon name="file-check" className="text-sage-ink" />
         <p className="text-sm font-semibold">{value.filename || 'Uploaded PDF'}</p>
         <p className="text-xs text-muted">PDF documents are available as downloads for clearer viewing.</p>
         <a href={value.url} download={value.filename || 'uploaded-evidence.pdf'} className="btn btn-dark btn-sm">
@@ -274,7 +274,7 @@ export default function MemberVerificationPage() {
 
         <header className="mt-12 flex flex-wrap items-end justify-between gap-5">
           <div>
-            <p className="eyebrow text-sage-deep">Verification review</p>
+            <p className="eyebrow text-sage-ink">Verification review</p>
             <h1 className="mt-2 font-display text-4xl font-semibold">{member.name}&apos;s evidence</h1>
             <p className="mt-3 text-sm text-muted">Compare the submitted registration values with the uploaded evidence.</p>
           </div>
@@ -283,7 +283,7 @@ export default function MemberVerificationPage() {
           </span>
         </header>
 
-        {notice && <p className="mt-5 rounded-lg bg-sage/10 p-3 text-sm text-sage-deep">{notice}</p>}
+        {notice && <p className="mt-5 rounded-lg bg-sage/10 p-3 text-sm text-sage-ink">{notice}</p>}
         {error && <p className="mt-5 rounded-lg bg-danger/10 p-3 text-sm text-danger">{error}</p>}
 
         <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(380px,.8fr)]">
@@ -295,7 +295,7 @@ export default function MemberVerificationPage() {
                   {reviewingBroker ? 'RERA card document' : 'Registration documents'}
                 </h2>
               </div>
-              <Icon name="file-check" className="text-sage-deep" />
+              <Icon name="file-check" className="text-sage-ink" />
             </div>
             <div className="mt-6">
               <EvidenceView value={reviewingBroker ? credentials.cardFile : credentials.cardFile || credentials.licenceFile} />
@@ -312,18 +312,18 @@ export default function MemberVerificationPage() {
             </p>
             <div className="mt-6 space-y-3">
               {checks.map((check) => (
-                <label key={check.key} className={`block cursor-pointer rounded-lg border p-4 ${checkedFields[check.key] ? 'border-sage/30 bg-sage/10' : 'border-amber-300/50 bg-amber-50'}`}>
+                <label key={check.key} className={`block cursor-pointer rounded-lg border p-4 ${checkedFields[check.key] ? 'border-sage/30 bg-sage/10' : 'border-warn/30 bg-warn-soft'}`}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <input
                         type="checkbox"
-                        className="h-5 w-5 accent-sage-deep"
+                        className="h-5 w-5 accent-sage-ink"
                         checked={checkedFields[check.key] === true}
                         onChange={(event) => setCheckedFields((current) => ({ ...current, [check.key]: event.target.checked }))}
                       />
                       <p className="font-semibold">{check.label}</p>
                     </div>
-                    <Icon name={checkedFields[check.key] ? 'check-circle' : 'exclamation-circle'} className={checkedFields[check.key] ? 'text-sage-deep' : 'text-amber-700'} />
+                    <Icon name={checkedFields[check.key] ? 'check-circle' : 'exclamation-circle'} className={checkedFields[check.key] ? 'text-sage-ink' : 'text-warn'} />
                   </div>
                   <p className="mt-2 text-[10px] font-semibold tracking-[.12em] text-muted uppercase">Filled during registration</p>
                   <p className="mt-1 text-sm font-semibold">{check.submitted}</p>

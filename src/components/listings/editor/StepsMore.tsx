@@ -314,7 +314,7 @@ export function StepPermit({ ed }) {
               type="button"
               className={cx(
                 'rounded-lg border p-4 text-left transition-colors',
-                L.ownerDirect ? 'border-ink bg-white shadow-sm' : 'border-line bg-white/60 hover:border-ink',
+                L.ownerDirect ? 'border-primary bg-sage-soft shadow-sm' : 'border-line bg-white hover:border-primary',
               )}
               onClick={() => chooseRepresentation(true)}
               aria-pressed={L.ownerDirect === true}
@@ -331,7 +331,7 @@ export function StepPermit({ ed }) {
               type="button"
               className={cx(
                 'rounded-lg border p-4 text-left transition-colors',
-                !L.ownerDirect ? 'border-ink bg-white shadow-sm' : 'border-line bg-white/60 hover:border-ink',
+                !L.ownerDirect ? 'border-primary bg-sage-soft shadow-sm' : 'border-line bg-white hover:border-primary',
               )}
               onClick={() => chooseRepresentation(false)}
               aria-pressed={L.ownerDirect === false}
@@ -483,7 +483,7 @@ export function StepPermit({ ed }) {
             <input
               id="f-auth"
               type="checkbox"
-              className="mt-0.5 h-4 w-4 accent-[#142326]"
+              className="mt-0.5 h-4 w-4 accent-primary"
               checked={!!L.authorised}
               onChange={(e) => set('authorised', e.target.checked)}
               {...invalidProps('f-auth', errors.authorised)}

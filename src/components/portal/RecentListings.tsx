@@ -59,7 +59,7 @@ export function RecentListings() {
         </div>
         <div
           ref={track}
-          className="-mx-4 mt-6 no-scrollbar flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth px-4 pb-2 sm:mx-0 sm:px-0"
+          className="-mx-4 mt-6 no-scrollbar flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth px-4 -mb-8 pb-10 sm:mx-0 sm:px-0"
           tabIndex={0}
           aria-label="Recommended properties"
         >

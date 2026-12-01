@@ -60,11 +60,11 @@ function NotFoundContent() {
             </ul>
           </div>
         </div>
-        <div className="relative hidden overflow-hidden bg-ink-deep lg:block">
+        <div className="relative hidden overflow-hidden bg-mist lg:block">
           <img
             src={IMG + 'downtown-aerial.webp'}
             alt="Aerial view of Downtown Dubai"
-            className="img-cover opacity-90"
+            className="img-cover"
             width="1300"
             height="975"
           />

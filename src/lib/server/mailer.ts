@@ -87,36 +87,36 @@ function messageBody(to: string, from: string, name: string, temporaryPassword: 
     : 'An Emirate08 account has been created for you by an administrator. Use the sign-in details below to get started.';
   const actionLabel = invitationToken ? 'Accept team invitation' : 'Sign in to Emirate08';
   const html = `<!doctype html>
-<html lang="en"><body style="margin:0;padding:0;background:#f2f4f0;font-family:Arial,Helvetica,sans-serif;color:#172627;-webkit-text-size-adjust:100%">
+<html lang="en"><body style="margin:0;padding:0;background:#F5FAF6;font-family:Arial,Helvetica,sans-serif;color:#051F20;-webkit-text-size-adjust:100%">
   <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${agencyName ? `Invitation to join ${safeAgency} on Emirate08.` : 'Your Emirate08 sign-in details are ready.'}</div>
-  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f2f4f0;border-collapse:collapse">
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#F5FAF6;border-collapse:collapse">
     <tr><td align="center" style="padding:32px 14px">
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="width:100%;max-width:600px;border-collapse:separate;border-spacing:0;background:#ffffff;border:1px solid #e1e6df;border-radius:16px;overflow:hidden">
-        <tr><td style="padding:28px 34px;background:#142326">
-          <div style="font-size:20px;line-height:1.2;font-weight:700;letter-spacing:2px;color:#ffffff">EMIRATE<span style="color:#b6c9b3">08</span></div>
-          <div style="margin-top:9px;font-size:12px;line-height:1.5;letter-spacing:.5px;color:#d1ddd5">REAL ESTATE, MADE CLEAR</div>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="width:100%;max-width:600px;border-collapse:separate;border-spacing:0;background:#ffffff;border:1px solid #CFDFD4;border-radius:18px;overflow:hidden">
+        <tr><td style="padding:28px 34px;background:#DAF1DE">
+          <div style="font-size:20px;line-height:1.2;font-weight:700;letter-spacing:2px;color:#051F20">EMIRATE<span style="color:#235347">08</span></div>
+          <div style="margin-top:9px;font-size:12px;line-height:1.5;letter-spacing:.5px;color:#235347">REAL ESTATE, MADE CLEAR</div>
         </td></tr>
         <tr><td style="padding:34px 34px 12px">
-          <p style="margin:0 0 10px;font-size:12px;line-height:1.5;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#718175">${agencyName ? 'Team invitation' : 'Account access'}</p>
-          <h1 style="margin:0;font-size:27px;line-height:1.25;font-weight:700;color:#172627">${headline}</h1>
-          <p style="margin:17px 0 0;font-size:15px;line-height:1.7;color:#586663">Hello ${safeName},<br>${intro}</p>
+          <p style="margin:0 0 10px;font-size:12px;line-height:1.5;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#235347">${agencyName ? 'Team invitation' : 'Account access'}</p>
+          <h1 style="margin:0;font-size:27px;line-height:1.25;font-weight:700;color:#051F20">${headline}</h1>
+          <p style="margin:17px 0 0;font-size:15px;line-height:1.7;color:#235347">Hello ${safeName},<br>${intro}</p>
         </td></tr>
         <tr><td style="padding:18px 34px 8px">
-          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:separate;border-spacing:0;background:#f6f8f4;border:1px solid #e1e7df;border-radius:12px">
-            <tr><td style="padding:18px 20px 8px;font-size:11px;line-height:1.4;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#718175">${temporaryPassword ? 'Your temporary sign-in details' : 'Your account email'}</td></tr>
-            <tr><td style="padding:5px 20px 16px;font-size:14px;line-height:1.65;color:#172627"><strong style="color:#65726d">Email</strong><br><span style="overflow-wrap:anywhere">${safeEmail}</span>${temporaryPassword ? `<br><br><strong style="color:#65726d">Temporary password</strong><br><span style="display:inline-block;margin-top:5px;padding:9px 12px;border:1px solid #dce4db;border-radius:7px;background:#ffffff;font-family:Consolas,Monaco,monospace;font-size:16px;letter-spacing:.5px">${safePassword}</span>` : '<br><span style="color:#65726d">Use your existing password to sign in.</span>'}</td></tr>
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:separate;border-spacing:0;background:#F5FAF6;border:1px solid #CFDFD4;border-radius:12px">
+            <tr><td style="padding:18px 20px 8px;font-size:11px;line-height:1.4;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#235347">${temporaryPassword ? 'Your temporary sign-in details' : 'Your account email'}</td></tr>
+            <tr><td style="padding:5px 20px 16px;font-size:14px;line-height:1.65;color:#051F20"><strong style="color:#235347">Email</strong><br><span style="overflow-wrap:anywhere">${safeEmail}</span>${temporaryPassword ? `<br><br><strong style="color:#235347">Temporary password</strong><br><span style="display:inline-block;margin-top:5px;padding:9px 12px;border:1px solid #CFDFD4;border-radius:7px;background:#ffffff;font-family:Consolas,Monaco,monospace;font-size:16px;letter-spacing:.5px">${safePassword}</span>` : '<br><span style="color:#235347">Use your existing password to sign in.</span>'}</td></tr>
           </table>
         </td></tr>
         <tr><td style="padding:20px 34px 10px">
-          <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tr><td align="center" bgcolor="#173b36" style="border-radius:8px">
-            <a href="${htmlEscape(loginUrl)}" style="display:inline-block;padding:14px 23px;border:1px solid #173b36;border-radius:8px;color:#ffffff;font-size:14px;line-height:1.2;font-weight:700;text-decoration:none">${actionLabel}</a>
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tr><td align="center" bgcolor="#235347" style="border-radius:999px">
+            <a href="${htmlEscape(loginUrl)}" style="display:inline-block;padding:14px 23px;border:1px solid #235347;border-radius:999px;color:#ffffff;font-size:14px;line-height:1.2;font-weight:700;text-decoration:none">${actionLabel}</a>
           </td></tr></table>
         </td></tr>
         <tr><td style="padding:12px 34px 30px">
-          <p style="margin:0;font-size:13px;line-height:1.7;color:#687571">${temporaryPassword ? 'For your security, change your temporary password as soon as you sign in.' : 'Sign in with your existing account to accept and join the team.'} If you weren’t expecting this email, you can ignore it or contact your agency.</p>
+          <p style="margin:0;font-size:13px;line-height:1.7;color:#235347">${temporaryPassword ? 'For your security, change your temporary password as soon as you sign in.' : 'Sign in with your existing account to accept and join the team.'} If you weren’t expecting this email, you can ignore it or contact your agency.</p>
         </td></tr>
-        <tr><td style="padding:18px 34px;border-top:1px solid #e8ece7;background:#fbfcfa">
-          <p style="margin:0;font-size:12px;line-height:1.6;color:#7b8781">Emirate08 · Real estate workspace<br>This is an automated account email. Please don’t reply directly.</p>
+        <tr><td style="padding:18px 34px;border-top:1px solid #CFDFD4;background:#F5FAF6">
+          <p style="margin:0;font-size:12px;line-height:1.6;color:#235347">Emirate08 · Real estate workspace<br>This is an automated account email. Please don’t reply directly.</p>
         </td></tr>
       </table>
     </td></tr>

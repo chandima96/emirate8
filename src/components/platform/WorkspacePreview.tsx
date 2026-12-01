@@ -69,13 +69,13 @@ export function WorkspacePreview() {
   });
 
   return (
-    <section id="workspace" className="on-dark overflow-hidden bg-ink py-16 lg:py-[88px]">
+    <section id="workspace" className="overflow-hidden border-y border-line bg-mist py-16 lg:py-[88px]">
       <div className="wrap">
         <div className="grid gap-5 lg:grid-cols-12 lg:items-end" data-reveal>
           <div className="lg:col-span-7">
             <p className="eyebrow">Your Brokerage Workspace</p>
             <h2 className="h2 mt-4 max-w-[560px]">
-              Everything You Need. <em className="f font-normal text-sage">Beautifully</em> Organised.
+              Everything You Need. <em className="f font-normal text-primary">Beautifully</em> Organised.
             </h2>
           </div>
           <p className="lead lg:col-span-5 lg:pb-1">
@@ -97,19 +97,19 @@ export function WorkspacePreview() {
                 aria-controls={'ws-' + key}
                 aria-selected={active === key}
                 tabIndex={active === key ? 0 : -1}
-                className="ws-tab relative flex w-full gap-4 rounded-lg px-4 py-4 text-left transition-colors hover:bg-white/5"
+                className="ws-tab relative flex w-full gap-4 rounded-lg px-4 py-4 text-left transition-colors hover:bg-sage-soft/60"
                 onClick={() => activate(i)}
                 onKeyDown={onKey(i)}
               >
-                <span className="ws-tab-bar absolute inset-y-3 left-0 w-0.5 bg-sage" />
-                <i className={`bi bi-${icon} mt-0.5 h-[18px] w-[18px] shrink-0 text-sage`} aria-hidden="true" />
+                <span className="ws-tab-bar absolute inset-y-3 left-0 w-0.5 bg-primary" />
+                <i className={`bi bi-${icon} mt-0.5 h-[18px] w-[18px] shrink-0 text-primary`} aria-hidden="true" />
                 <span>
-                  <span className="block font-display text-[16px] font-semibold text-white">{title}</span>
-                  <span className="mt-1 block text-[13px] leading-[1.55] text-[#A9B4B1]">{text}</span>
+                  <span className="block font-display text-[16px] font-semibold text-ink">{title}</span>
+                  <span className="mt-1 block text-[13px] leading-[1.55] text-muted">{text}</span>
                 </span>
               </button>
             ))}
-            <Link href="/register" className="btn btn-sage mt-6 hidden lg:inline-flex">
+            <Link href="/register" className="btn btn-dark mt-6 hidden lg:inline-flex">
               Create your workspace
               <i className="bi bi-arrow-right" aria-hidden="true" />
             </Link>
@@ -117,7 +117,7 @@ export function WorkspacePreview() {
 
           {/* Preview: built in HTML/CSS */}
           <div className="lg:col-span-8" data-reveal>
-            <div className="overflow-hidden rounded-lg border border-white/10 bg-paper text-text shadow-pop">
+            <div className="overflow-hidden rounded-card border border-line bg-paper text-text shadow-pop">
               <div className="flex h-9 items-center gap-2 border-b border-line bg-white px-3">
                 <span className="h-2.5 w-2.5 rounded-full bg-line" />
                 <span className="h-2.5 w-2.5 rounded-full bg-line" />
@@ -128,8 +128,8 @@ export function WorkspacePreview() {
                 <span className="demo-tag ml-auto sm:ml-0">Preview</span>
               </div>
               <div className="flex">
-                <div className="hidden w-[150px] shrink-0 flex-col gap-1 bg-ink-deep p-3 sm:flex" aria-hidden="true">
-                  <span className="mb-2 font-display text-[13px] font-semibold text-white">
+                <div className="hidden w-[150px] shrink-0 flex-col gap-1 border-r border-line bg-white p-3 sm:flex" aria-hidden="true">
+                  <span className="mb-2 font-display text-[13px] font-semibold text-ink">
                     Emirate<span className="f font-normal">08</span>
                   </span>
                   {SIDE.map(([key, label]) => (
@@ -137,7 +137,7 @@ export function WorkspacePreview() {
                       key={key}
                       className={cx(
                         'rounded px-2 py-1.5 text-2xs',
-                        active === key ? 'bg-white/10 text-white' : 'text-[#B9C3C0]',
+                        active === key ? 'bg-sage-soft font-semibold text-ink' : 'text-muted',
                       )}
                     >
                       {label}
@@ -155,7 +155,7 @@ export function WorkspacePreview() {
                       </span>
                     </div>
                     <div className="mt-3 flex gap-1 text-2xs font-semibold">
-                      <span className="rounded-sm bg-ink px-2 py-1 text-white">All</span>
+                      <span className="rounded-sm bg-sage-soft px-2 py-1 text-ink">All</span>
                       <span className="rounded-sm px-2 py-1 text-muted">Active</span>
                       <span className="rounded-sm px-2 py-1 text-muted">Drafts</span>
                       <span className="rounded-sm px-2 py-1 text-muted">Completed</span>

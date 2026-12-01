@@ -387,7 +387,7 @@ export function StepMedia({ ed }) {
                   <Icon name="grip-vertical" className="h-4 w-4" />
                 </span>
                 {feat ? (
-                  <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-sm bg-ink px-1.5 py-0.5 text-2xs font-semibold text-white">
+                  <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-sm bg-primary px-1.5 py-0.5 text-2xs font-semibold text-white">
                     <Icon name="star-fill" className="h-3 w-3" />
                     Featured
                   </span>
@@ -512,7 +512,7 @@ export function StepMedia({ ed }) {
                     Set as Featured Photo
                   </button>
                 )}
-                <div className="flex items-center justify-between gap-1 border-t border-mist pt-1">
+                <div className="flex items-center justify-between gap-1 border-t border-line pt-1">
                   <span className="flex">
                     <button
                       type="button"
@@ -800,7 +800,7 @@ export function StepMedia({ ed }) {
                 >
                   <img src={src} alt="" className="img-cover" loading="lazy" />
                   {on && (
-                    <span className="absolute top-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-ink text-white">
+                    <span className="absolute top-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-primary text-white">
                       <Icon name="check-lg" className="h-3.5 w-3.5" />
                     </span>
                   )}

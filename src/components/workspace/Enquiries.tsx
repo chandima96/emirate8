@@ -154,7 +154,7 @@ export function Enquiries() {
             );
           })
         ) : (
-          <div className="rounded-lg border border-dashed border-line bg-white p-10 text-center">
+          <div className="rounded-card border border-dashed border-line bg-white p-10 text-center">
             <Icon name="inbox" className="mx-auto h-6 w-6 text-muted" />
             <p className="mt-3 font-display text-[17px] font-semibold text-ink">
               {filter === 'all' ? 'No enquiries yet' : 'Nothing here'}

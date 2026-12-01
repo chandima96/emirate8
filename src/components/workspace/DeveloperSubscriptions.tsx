@@ -78,7 +78,7 @@ export function DeveloperNetwork() {
   if (!data && !message) return <DeveloperNetworkSkeleton />;
   if (!data) {
     return (
-      <div className="mx-auto max-w-[1100px] rounded-lg border border-dashed border-line bg-white p-10 text-center" role="alert">
+      <div className="mx-auto max-w-[1100px] rounded-card border border-dashed border-line bg-white p-10 text-center" role="alert">
         <p className="font-display text-[16px] font-semibold text-ink">{message}</p>
         <button type="button" className="btn btn-outline btn-sm mt-4" onClick={() => { setMessage(''); void load(); }}>
           Try again
@@ -159,7 +159,7 @@ export function DeveloperNetwork() {
             <NetworkCard key={property.id} n={property} onToggle={toggle} onContact={() => {}} developer />
           ))}
           {!properties.length && (
-            <div className="col-span-full rounded-lg border border-dashed border-line bg-white p-10 text-center">
+            <div className="col-span-full rounded-card border border-dashed border-line bg-white p-10 text-center">
               <Icon name="buildings" className="mx-auto h-6 w-6 text-muted" />
               <p className="mt-3 font-display text-[16px] font-semibold text-ink">No published developer properties yet</p>
               <p className="mt-1 text-[13px] text-muted">Subscribed developers will appear here when they publish visible inventory.</p>

@@ -29,7 +29,7 @@ export function AgentCard({ broker: b }) {
           <Icon name="geo-alt" className="h-3.5 w-3.5" />
           {(b.areas || []).join(' · ')}
         </p>
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-mist pt-3 text-[13px] text-muted">
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-3 text-[13px] text-muted">
           <span>
             <b className="font-semibold text-ink">{st.active}</b> active listing{st.active === 1 ? '' : 's'}
           </span>
@@ -65,7 +65,7 @@ export function AgencyCard({ agency: a }) {
           <Icon name="geo-alt" className="h-3.5 w-3.5" />
           {(a.areas || []).join(' · ') || a.location || 'United Arab Emirates'}
         </p>
-        <p className="mt-3 border-t border-mist pt-3 text-[13px] text-muted">
+        <p className="mt-3 border-t border-line pt-3 text-[13px] text-muted">
           <b className="font-semibold text-ink">{a.brokers.length}</b> broker{a.brokers.length === 1 ? '' : 's'} on
           Emirate08
         </p>

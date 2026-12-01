@@ -19,7 +19,7 @@ export function ProHeader() {
             Emirate08 Home
           </Link>
           {!accountKnown ? (
-            <span className="h-4 w-24 animate-pulse rounded bg-mist" aria-hidden="true" />
+            <span className="h-4 w-24 animate-pulse rounded bg-line/60" aria-hidden="true" />
           ) : account ? (
             <Link href="/dashboard" className="font-semibold text-ink hover:underline">
               Open workspace
@@ -135,7 +135,7 @@ const cols: [string, [string, string][]][] = [
 
 export function ProFooter() {
   return (
-    <footer className="bg-white">
+    <footer className="bg-mist">
       <div className="wrap grid gap-10 border-t border-line py-14 md:grid-cols-12">
         <div className="md:col-span-4">
           <Wordmark href="/for-professionals" />

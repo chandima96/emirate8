@@ -27,7 +27,7 @@ function download(filename: string, rows: unknown[][]) {
 function Status({ value }: { value: string }) {
   return (
     <span
-      className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${['active', 'paid'].includes(value) ? 'bg-emerald-50 text-emerald-600' : ['pending'].includes(value) ? 'bg-amber-50 text-amber-600' : 'bg-red-50 text-red-500'}`}
+      className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${['active', 'paid'].includes(value) ? 'bg-ok-soft text-ok' : ['pending'].includes(value) ? 'bg-warn-soft text-warn' : 'bg-danger-soft text-danger'}`}
     >
       {statuses[value] || value}
     </span>
@@ -84,7 +84,7 @@ export function Subscribers() {
     <section className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="eyebrow text-emerald-600">Member directory</p>
+          <p className="eyebrow text-sage-ink">Member directory</p>
           <h2 className="mt-2 font-display text-3xl font-semibold">Subscribers</h2>
           <p className="mt-2 text-sm text-muted">Manage memberships across every account type.</p>
         </div>
@@ -116,7 +116,7 @@ export function Subscribers() {
         </p>
       )}
       {notice && (
-        <p role="status" className="text-emerald-700 text-sm">
+        <p role="status" className="text-ok text-sm">
           {notice}
         </p>
       )}
@@ -160,7 +160,7 @@ export function Subscribers() {
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[850px] text-left">
-            <thead className="bg-slate-50/60 border-b border-line">
+            <thead className="bg-mist border-b border-line">
               <tr>
                 {['Subscriber', 'Member type', 'Plan', 'Status', 'Monthly price', 'Actions'].map((label) => (
                   <th key={label} className={th}>
@@ -174,7 +174,7 @@ export function Subscribers() {
                 <tr key={item.id} className="border-b border-line last:border-0">
                   <td className={td}>
                     <div className="flex items-center gap-3">
-                      <span className="bg-blue-50 text-blue-500 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xs font-semibold">
+                      <span className="bg-sage-soft text-sage-ink flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xs font-semibold">
                         {item.name
                           .split(/\s+/)
                           .slice(0, 2)
@@ -356,7 +356,7 @@ export function PaymentsBilling() {
     <section className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="eyebrow text-emerald-600">Financial operations</p>
+          <p className="eyebrow text-sage-ink">Financial operations</p>
           <h2 className="mt-2 font-display text-3xl font-semibold">Payments &amp; Billing</h2>
           <p className="mt-2 text-sm text-muted">Review subscription charges, billing records and payment outcomes.</p>
         </div>
@@ -420,13 +420,13 @@ export function PaymentsBilling() {
         </p>
       )}
       {notice && (
-        <p role="status" className="text-emerald-700 text-sm">
+        <p role="status" className="text-ok text-sm">
           {notice}
         </p>
       )}
       <div className="overflow-x-auto rounded-2xl border border-line bg-white p-4 sm:p-7">
         <table className="w-full min-w-[850px] text-left">
-          <thead className="bg-slate-50/60 border-b border-line">
+          <thead className="bg-mist border-b border-line">
             <tr>
               {['Transaction', 'Subscriber', 'Plan', 'Amount', 'Date', 'Status'].map((label) => (
                 <th key={label} className={th}>
@@ -516,7 +516,7 @@ export function PaymentsBilling() {
             </select>
           </label>
           {chosen && (
-            <p className="bg-slate-50 rounded-lg p-3 text-sm">
+            <p className="bg-mist rounded-lg p-3 text-sm">
               {chosen.planName} � {money(chosen.price)}
               <span className="mt-1 block text-xs text-muted">Amount comes from the member�s saved monthly rate.</span>
             </p>

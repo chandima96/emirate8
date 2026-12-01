@@ -1151,7 +1151,7 @@ export function ListingEditor({ id = undefined }) {
                       if (dirtyRef.current && (L.status === 'draft' || !stepErrors(step).length)) saveInBackground();
                     }}
                   >
-                    <span className={cx('grid size-8 shrink-0 place-items-center rounded-full text-sm font-semibold', expanded ? 'bg-ink text-white' : 'bg-mist text-ink')}>
+                    <span className={cx('grid size-8 shrink-0 place-items-center rounded-full text-sm font-semibold', expanded ? 'bg-primary text-white' : 'bg-sage-soft text-ink')}>
                       {done[i] && !expanded ? <><Icon name="check-lg" /><span className="sr-only">Step {k} complete</span></> : k}
                     </span>
                     <span className="min-w-0 flex-1">

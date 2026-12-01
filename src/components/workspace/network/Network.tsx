@@ -326,7 +326,7 @@ export function Network() {
               />
             ))
           ) : (
-            <div className="col-span-full rounded-lg border border-dashed border-line bg-white p-10 text-center">
+            <div className="col-span-full rounded-card border border-dashed border-line bg-white p-10 text-center">
               <Icon name="search" className="mx-auto h-6 w-6 text-muted" />
               <p className="mt-3 font-display text-[16px] font-semibold text-ink">No properties match these filters</p>
               <p className="mt-1 text-[13px] text-muted">Try a different area, type, or price range.</p>
@@ -341,16 +341,16 @@ export function Network() {
       {/* Bulk bar */}
       {chosen.length > 0 && (
         <div className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-4 lg:pl-[224px]">
-          <div className="flex w-full max-w-[560px] items-center gap-3 rounded-lg bg-ink px-4 py-3 text-white shadow-pop">
-            <Icon name="list-check" className="h-5 w-5 text-sage" />
+          <div className="flex w-full max-w-[560px] items-center gap-3 rounded-lg border border-line bg-white px-4 py-3 text-ink shadow-pop">
+            <Icon name="list-check" className="h-5 w-5 text-primary" />
             <p className="flex-1 text-[13px]" role="status">
               <span className="font-semibold">{chosen.length} chosen</span>
-              <span className="hidden text-[#A9B4B1] sm:inline"> · add them to your property feed</span>
+              <span className="hidden text-muted sm:inline"> · add them to your property feed</span>
             </p>
-            <button type="button" className="btn btn-sm text-white/80 hover:text-white" onClick={() => setBulk({})}>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBulk({})}>
               Clear
             </button>
-            <button type="button" className="btn btn-sage btn-sm" onClick={addChosen}>
+            <button type="button" className="btn btn-dark btn-sm" onClick={addChosen}>
               <Icon name="plus-circle" />
               Add chosen to feed
             </button>

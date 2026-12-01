@@ -156,7 +156,6 @@ export function PlatformPage() {
     ...plan,
     href: `/register?plan=${plan.id}${plan.roleAudience && plan.roleAudience !== 'platform' ? `&type=${plan.roleAudience}` : ''}`,
     cta: plan.id === 'enterprise' ? 'Explore Enterprise' : `Choose ${plan.name}`,
-    dark: plan.highlighted,
   }));
 
   /* Map + community panel with a crossfade */
@@ -334,7 +333,7 @@ export function PlatformPage() {
           </div>
           <ol className="mt-10 grid gap-4 md:grid-cols-3 lg:mt-12 lg:gap-6" data-stagger>
             {STEPS.map((s) => (
-              <li key={s.n} className="card group flex flex-col p-6 transition-colors hover:border-[#B8C3BE]">
+              <li key={s.n} className="card group flex flex-col p-6 transition-colors hover:border-sage">
                 <div className="flex items-center justify-between">
                   <span className="f text-[26px] leading-none text-ink">{s.n}</span>
                   <i className={`bi bi-${s.icon} h-5 w-5 text-muted`} aria-hidden="true" />
@@ -523,28 +522,28 @@ export function PlatformPage() {
           </div>
           <div className="mt-10 grid gap-4 md:grid-cols-3 lg:mt-12 lg:gap-5" data-stagger>
             {planCards.map((p) =>
-              p.dark ? (
-                <article key={p.name} className="on-dark relative flex flex-col rounded-lg bg-ink p-6 lg:p-7">
-                  <span className="badge absolute top-6 right-5 bg-sage text-ink">For agencies</span>
+              p.highlighted ? (
+                <article key={p.id} className="card relative flex flex-col border-primary bg-sage-soft p-6 lg:p-7">
+                  <span className="badge absolute top-6 right-5 bg-white text-ink">For agencies</span>
                   <h3 className="h3">{p.name}</h3>
-                  <p className="mt-1 text-[13px] text-[#A9B4B1]">{p.audience}</p>
-                  <p className="mt-6 border-y border-white/15 py-4 text-[13px] font-semibold text-white">
+                  <p className="mt-1 text-[13px] text-muted">{p.audience}</p>
+                  <p className="mt-6 border-y border-sage py-4 text-[13px] font-semibold text-ink">
                     Pricing to be confirmed
                   </p>
-                  <ul className="mt-5 space-y-2.5 text-[13px] text-[#DCE2DE]">
+                  <ul className="mt-5 space-y-2.5 text-[13px]">
                     {p.features.map((f) => (
                       <li key={f} className="flex gap-2.5">
-                        <i className="bi bi-check-lg mt-0.5 h-4 w-4 shrink-0 text-sage" aria-hidden="true" />
+                        <i className="bi bi-check-lg mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                         {f}
                       </li>
                     ))}
                   </ul>
-                  <Link href={p.href} className="btn btn-sage mt-8 w-full">
+                  <Link href={p.href} className="btn btn-dark mt-8 w-full">
                     {p.cta}
                   </Link>
                 </article>
               ) : (
-                <article key={p.name} className="card flex flex-col p-6 lg:p-7">
+                <article key={p.id} className="card flex flex-col p-6 lg:p-7">
                   <h3 className="h3">{p.name}</h3>
                   <p className="mt-1 text-[13px] text-muted">{p.audience}</p>
                   <p className="mt-6 border-y border-line py-4 text-[13px] font-semibold text-ink">
@@ -632,25 +631,25 @@ export function PlatformPage() {
       </section>
 
       {/* 10 FINAL CTA */}
-      <section className="on-dark grid bg-ink-deep lg:grid-cols-2">
+      <section className="grid bg-(image:--gradient-panel) lg:grid-cols-2">
         <div
           className="flex flex-col justify-center px-4 py-16 sm:px-6 lg:py-[88px] lg:pr-14 lg:pl-[max(3rem,calc((100vw-1320px)/2+4rem))]"
           data-reveal
         >
           <p className="eyebrow">Join Emirate08</p>
           <h2 className="h2 mt-4 max-w-[480px]">
-            The Next Step for Your Brokerage <em className="f font-normal text-sage">Starts Here.</em>
+            The Next Step for Your Brokerage <em className="f font-normal text-primary">Starts Here.</em>
           </h2>
           <p className="lead mt-4 max-w-[460px]">
             Create your professional account and bring your property portfolio and broker connections into one modern
             workspace.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/register" className="btn btn-sage btn-lg">
+            <Link href="/register" className="btn btn-dark btn-lg">
               Create Your Account
               <i className="bi bi-arrow-right" aria-hidden="true" />
             </Link>
-            <Link href="/login" className="btn btn-outline-light btn-lg">
+            <Link href="/login" className="btn btn-outline btn-lg">
               Sign In
             </Link>
           </div>

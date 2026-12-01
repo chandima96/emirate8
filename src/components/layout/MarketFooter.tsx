@@ -5,7 +5,7 @@ import { FOOTER_COLUMNS } from '@/config/navigation';
 
 export function MarketFooter() {
   return (
-    <footer className="border-t border-line bg-white">
+    <footer className="border-t border-line bg-mist">
       <div className="wrap grid gap-10 py-14 lg:grid-cols-12">
         <div className="lg:col-span-3">
           <Wordmark />

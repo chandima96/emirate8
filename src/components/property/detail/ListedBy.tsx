@@ -21,7 +21,7 @@ export function ListedBy({ listing: l, preview }) {
       <h2 id="h-by" className="h3">
         Listed by
       </h2>
-      <div className="mt-4 grid gap-5 rounded-lg border border-line bg-white p-5 sm:grid-cols-[auto_1fr_auto] sm:items-center sm:p-6">
+      <div className="mt-4 grid gap-5 rounded-card border border-line bg-white p-5 sm:grid-cols-[auto_1fr_auto] sm:items-center sm:p-6">
         {preview ? (
           <Avatar person={b} size={104} />
         ) : (

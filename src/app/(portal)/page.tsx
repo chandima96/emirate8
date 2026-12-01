@@ -115,20 +115,20 @@ export default function HomePage() {
       {/* AGENT CTA */}
       <section className="pb-16 sm:pb-20" aria-labelledby="agent-cta">
         <div className="wrap">
-          <div className="grid overflow-hidden rounded-lg bg-ink lg:grid-cols-2">
-            <div className="on-dark flex flex-col justify-center p-8 sm:p-12">
-              <p className="eyebrow text-white/70">Find an agent</p>
-              <h2 id="agent-cta" className="h3 mt-3 text-white">
+          <div className="grid overflow-hidden rounded-card border border-line bg-(image:--gradient-panel) lg:grid-cols-2">
+            <div className="flex flex-col justify-center p-8 sm:p-12">
+              <p className="eyebrow">Find an agent</p>
+              <h2 id="agent-cta" className="h3 mt-3">
                 Work with a broker who knows the community
               </h2>
-              <p className="mt-3 max-w-[440px] text-[14px] leading-[1.6] text-[#A9B4B1]">
+              <p className="mt-3 max-w-[440px] text-[14px] leading-[1.6] text-muted">
                 Every profile shows the broker’s registration number, agency, languages and current listings.
               </p>
               <div className="mt-6 flex flex-wrap gap-3">
-                <Link href="/agents" className="btn btn-light">
+                <Link href="/agents" className="btn btn-dark">
                   Find an agent
                 </Link>
-                <Link href="/agents?view=agencies" className="btn btn-outline-light">
+                <Link href="/agents?view=agencies" className="btn btn-outline">
                   Browse agencies
                 </Link>
               </div>

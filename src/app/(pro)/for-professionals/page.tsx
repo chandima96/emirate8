@@ -43,33 +43,33 @@ export default function ForProfessionalsPage() {
     <>
       {/* HERO */}
       <section className="grid lg:grid-cols-[60fr_40fr]" aria-labelledby="pro-h">
-        <div className="on-dark flex flex-col justify-center bg-ink px-4 py-14 sm:px-10 sm:py-20 lg:px-16 xl:px-24">
+        <div className="flex flex-col justify-center bg-(image:--gradient-hero) px-4 py-14 sm:px-10 sm:py-20 lg:px-16 xl:px-24">
           <p className="eyebrow">Emirate08 for professionals</p>
           <h1
             id="pro-h"
-            className="mt-5 max-w-[640px] font-display text-[36px] leading-[1.06] font-semibold tracking-[-0.03em] text-white sm:text-[52px]"
+            className="mt-5 max-w-[640px] font-display text-[36px] leading-[1.06] font-semibold tracking-[-0.03em] text-ink sm:text-[52px]"
           >
             Be the broker buyers <em className="f font-normal">find first.</em>
           </h1>
-          <p className="mt-5 max-w-[520px] text-[16px] leading-[1.65] text-[#A9B4B1]">
+          <p className="mt-5 max-w-[520px] text-[16px] leading-[1.65] text-muted">
             A verified public profile, listings that show your name, and enquiries that land in one workspace.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/register?type=broker" className="btn btn-light btn-lg">
+            <Link href="/register?type=broker" className="btn btn-dark btn-lg">
               Create a broker profile
             </Link>
-            <Link href="/register?type=agency" className="btn btn-outline-light btn-lg">
+            <Link href="/register?type=agency" className="btn btn-outline btn-lg">
               Register an agency
             </Link>
           </div>
-          <p className="mt-6 text-[13px] text-[#A9B4B1]">
+          <p className="mt-6 text-[13px] text-muted">
             Already a member?{' '}
-            <Link href="/login" className="font-semibold text-white underline underline-offset-4">
+            <Link href="/login" className="font-semibold text-primary underline underline-offset-4">
               Sign in
             </Link>
           </p>
         </div>
-        <div className="relative min-h-[320px] bg-ink-deep">
+        <div className="relative min-h-[320px] bg-mist">
           <img
             src={IMG + 'register-architecture.webp'}
             alt="Modern tower façade in Dubai"
@@ -100,7 +100,7 @@ export default function ForProfessionalsPage() {
                   </span>
                 ))}
               </div>
-              <div className="mt-4 flex items-center gap-2 border-t border-mist pt-4 text-[12px] text-muted">
+              <div className="mt-4 flex items-center gap-2 border-t border-line pt-4 text-[12px] text-muted">
                 <Icon name="patch-check-fill" className="h-4 w-4 text-ok" />
                 BRN shown on your profile
               </div>
@@ -178,13 +178,13 @@ export default function ForProfessionalsPage() {
                 <p className="text-[14px] font-semibold text-ink">Enquiries</p>
                 <span className="badge badge-sage">New</span>
               </div>
-              <div className="mt-4 rounded border border-mist p-3">
+              <div className="mt-4 rounded border border-line p-3">
                 <p className="text-[13px] font-semibold text-ink">Viewing request</p>
                 <p className="mt-1 text-[12px] leading-[1.5] text-muted">
                   “Is the Marina apartment still available? I’d like to arrange a viewing.”
                 </p>
               </div>
-              <div className="mt-3 rounded border border-mist p-3">
+              <div className="mt-3 rounded border border-line p-3">
                 <p className="text-[13px] font-semibold text-ink">General enquiry</p>
                 <p className="mt-1 text-[12px] leading-[1.5] text-muted">
                   “Looking for a three-bedroom rental in Dubai Hills.”
@@ -246,21 +246,21 @@ export default function ForProfessionalsPage() {
       </section>
 
       {/* CTA BAND */}
-      <section className="on-dark bg-ink" aria-labelledby="cta-h">
+      <section className="border-t border-line bg-(image:--gradient-panel)" aria-labelledby="cta-h">
         <div className="wrap flex flex-col items-start justify-between gap-6 py-14 sm:py-16 md:flex-row md:items-center">
           <div>
-            <h2 id="cta-h" className="h2 text-white">
+            <h2 id="cta-h" className="h2">
               Ready when you are
             </h2>
-            <p className="mt-2 text-[15px] text-[#A9B4B1]">
+            <p className="mt-2 text-[15px] text-muted">
               Registration takes a few minutes. Try the demo workspace first if you like.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
-            <Link href="/register" className="btn btn-light btn-lg">
+            <Link href="/register" className="btn btn-dark btn-lg">
               Get started
             </Link>
-            <Link href="/login" className="btn btn-outline-light btn-lg">
+            <Link href="/login" className="btn btn-outline btn-lg">
               Try the demo
             </Link>
           </div>

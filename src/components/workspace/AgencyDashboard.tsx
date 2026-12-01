@@ -127,13 +127,13 @@ function AgencyOverview({ user }: { user: ReturnType<typeof useSession>['user'] 
   const agencyName = user.agency?.name || user.credentials?.agencyName || user.name;
   const header = (
     <DashboardHeader role="Agency" name={agencyName}>
-      <Button asChild variant="secondary">
+      <Button asChild>
         <Link href="/agency-team">
           <Icon name="people" />
           Manage team
         </Link>
       </Button>
-      <Button asChild variant="outline" className="border-white/40 bg-ink/55 text-white hover:bg-ink">
+      <Button asChild variant="outline" className="bg-white">
         <Link href="/profile">Agency portfolio</Link>
       </Button>
     </DashboardHeader>

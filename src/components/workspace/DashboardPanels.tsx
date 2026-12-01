@@ -17,7 +17,7 @@ type HeaderProps = {
 export function DashboardHeader({ role, name, children }: HeaderProps) {
   const agency = role === 'Agency';
   return (
-    <header className="on-dark relative isolate overflow-hidden rounded-lg bg-ink px-6 py-7 sm:px-8 sm:py-8">
+    <header className="relative isolate overflow-hidden rounded-card border border-line bg-mist px-6 py-7 sm:px-8 sm:py-8">
       <img
         src={agency ? '/images/downtown-aerial.webp' : '/images/dubai-marina.webp'}
         alt=""
@@ -25,13 +25,13 @@ export function DashboardHeader({ role, name, children }: HeaderProps) {
       />
       <div
         aria-hidden="true"
-        className="absolute inset-0 -z-10 bg-linear-to-r from-ink via-ink/90 to-ink/40 sm:via-ink/85 sm:to-transparent"
+        className="absolute inset-0 -z-10 bg-linear-to-r from-white via-white/90 to-white/60 sm:via-white/85 sm:to-transparent"
       />
-      <p className="flex items-center gap-2 text-sm font-medium text-sage-soft">
+      <p className="flex items-center gap-2 text-sm font-medium text-primary">
         <Icon name={agency ? 'buildings' : 'person-badge'} className="h-4 w-4" />
         {name}
       </p>
-      <h1 className="mt-2 font-display text-[clamp(2rem,4vw,3rem)] leading-tight font-semibold tracking-tight text-white">
+      <h1 className="mt-2 font-display text-[clamp(2rem,4vw,3rem)] leading-tight font-semibold tracking-tight text-ink">
         {role} dashboard
       </h1>
       <div className="mt-5 flex flex-wrap gap-2">{children}</div>
