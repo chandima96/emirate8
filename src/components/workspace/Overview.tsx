@@ -1,328 +1,262 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { Icon } from '@/components/ui/Icon';
-import { useStoreVersion } from '@/hooks/useStore';
-import { counts, currentUser, data, fmtPrice, inbox, network, plan, relTime } from '@/lib/store';
-import { STATUS } from '@/config/reference';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useSession } from '@/components/providers/SessionProvider';
+import { useFeed } from '@/lib/feedClient';
+import { isInFeed } from '@/lib/propertyFeed';
+import { counts, data, network, plan, relTime } from '@/lib/store';
 import { routes } from '@/lib/routes';
 import { bi, credText, trialLeft } from './shared';
 import { ContactModal, NetworkCard, useSelectToggle } from './network/NetworkBits';
-import { useFeed } from '@/lib/feedClient';
-import { isInFeed } from '@/lib/propertyFeed';
-import { PropertyCardBones } from './PageSkeletons';
+import { BrokerDashboardSkeleton, PropertyCardBones } from './PageSkeletons';
+import { DashboardHeader, DashboardMetrics, PanelHeader, RecentListings } from './DashboardPanels';
 
-function greeting() {
-  const h = new Date().getHours();
-  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-}
-
-function Kpi({ href, label, icon, value, children }) {
+function AccountRow({
+  label,
+  icon,
+  href,
+  children,
+}: {
+  label: string;
+  icon: string;
+  href: string;
+  children: ReactNode;
+}) {
   return (
-    <Link href={href} className="kpi group transition-colors hover:border-[#B8C3BE]">
-      <div className="flex items-center justify-between text-xs text-muted">
-        {label}
-        <Icon name={icon} className="h-4 w-4" />
-      </div>
-      <p className="mt-3 font-display text-[28px] leading-none font-semibold text-ink">{value}</p>
+    <Link href={href} className="flex items-center gap-3 px-5 py-3.5 hover:bg-paper">
+      <Icon name={icon} className="h-[18px] w-[18px] text-sage-ink" />
+      <span className="min-w-0 flex-1 font-medium">{label}</span>
       {children}
     </Link>
   );
 }
 
-/** Workspace overview (old dashboard.html + dashboard.js overview part). */
-export function Overview() {
-  useStoreVersion();
+function Opportunities() {
   const toggle = useSelectToggle();
-  const feed = useFeed();
   const [contactId, setContactId] = useState(null);
-  const [opportunityTab, setOpportunityTab] = useState('brokers');
-  const [developerProperties, setDeveloperProperties] = useState([]);
-  const [developerPropertiesLoading, setDeveloperPropertiesLoading] = useState(true);
-  const [hello] = useState(greeting);
-  const user = currentUser();
-  const cs = credText(user);
-  const verified = user.credentialStatus === 'verified';
-  const pf = user.portfolio || {};
-  const [pfLabel, pfCls] =
-    pf.isPublic === false
-      ? ['Private', 'badge-muted']
-      : user.portfolioDraft
-        ? ['Unpublished changes', 'badge-warn']
-        : ['Live', 'badge-ok'];
-  const newEnquiries = inbox().filter((q) => q.status !== 'replied').length;
-  const p = plan(user);
-  const c = counts(user);
-  const d = data();
-  const feedCount = network().filter((n) => n.available && isInFeed(feed.config, n.id)).length;
-  const recent = d.listings
-    .slice()
-    .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
-    .slice(0, 5);
-  const net = network()
-    .filter((n) => n.available)
+  const [tab, setTab] = useState('brokers');
+  const [developers, setDevelopers] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const brokers = network()
+    .filter((item) => item.available)
     .sort((a, b) => a.listed - b.listed)
     .slice(0, 3);
 
   useEffect(() => {
-    let alive = true;
-    fetch('/api/role-workspace?developerNetwork=preview', { credentials: 'same-origin', cache: 'no-store' })
-      .then((response) => (response.ok ? response.json() : Promise.reject(new Error('Could not load developer properties.'))))
-      .then((result) => {
-        if (!alive) return;
-        setDeveloperProperties(result.developerProperties || []);
+    if (tab !== 'developers' || developers !== null) return;
+    const controller = new AbortController();
+    fetch('/api/role-workspace?developerNetwork=preview', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+      .then((response) => {
+        if (!response.ok) throw new Error('Developer properties unavailable');
+        return response.json();
       })
-      .catch(() => { if (alive) setDeveloperProperties([]); })
-      .finally(() => { if (alive) setDeveloperPropertiesLoading(false); });
-    return () => { alive = false; };
-  }, []);
+      .then((result) => {
+        if (!controller.signal.aborted) setDevelopers(result.developerProperties || []);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
+    return () => controller.abort();
+  }, [tab, developers, attempt]);
 
   return (
-    <div className="mx-auto max-w-[1240px]">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="h2 text-[24px] lg:text-[28px]">
-            {hello}, {user.name.split(' ')[0]}.
-          </h1>
-          <p className="mt-1 text-[14px] text-muted">Here’s what’s happening across your brokerage workspace.</p>
-        </div>
-        <div className="flex gap-2">
-          <Link href="/listings/new" className="btn btn-dark">
-            <Icon name="plus-lg" />
-            Add Property
-          </Link>
-          <Link href="/network" className="btn btn-outline">
-            <Icon name="diagram-3" />
-            Browse Network
-          </Link>
-        </div>
+    <section aria-labelledby="opportunities-title">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 id="opportunities-title" className="font-display text-xl font-semibold">
+          Property opportunities
+        </h2>
+        <Button asChild variant="outline" size="sm">
+          <Link href={tab === 'brokers' ? '/network' : '/developer-network'}>Browse network</Link>
+        </Button>
       </div>
-
-      {/* Status */}
-      <div className="mt-6 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        <div className="card flex items-start gap-3.5 p-4">
-          <span
-            className={
-              'flex h-9 w-9 shrink-0 items-center justify-center rounded-full ' +
-              (verified ? 'bg-ok-soft text-ok' : 'bg-warn-soft text-warn')
-            }
-          >
-            <Icon name={verified ? 'shield-check' : 'shield-exclamation'} className="h-[18px] w-[18px]" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-[13px] font-semibold text-ink">Professional Credentials</p>
-              <span className={'badge ' + cs[1]}>{cs[0]}</span>
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList aria-label="Property source">
+          <TabsTrigger value="brokers">Brokers</TabsTrigger>
+          <TabsTrigger value="developers">Developers</TabsTrigger>
+        </TabsList>
+        <TabsContent value="brokers">
+          {brokers.length ? (
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {brokers.map((item) => (
+                <NetworkCard key={item.id} n={item} onToggle={toggle} onContact={setContactId} />
+              ))}
             </div>
-            <p className="mt-1 text-xs leading-[1.55] text-muted">
-              {verified
-                ? 'Your credentials are verified — you can publish listings.'
-                : 'You can prepare drafts and browse the network. Publishing unlocks after verification.'}
+          ) : (
+            <p className="rounded-lg border border-line bg-white p-5 text-base text-muted">
+              No published broker properties are available.
             </p>
-          </div>
-          <Link href="/account#credentials" className="btn btn-ghost btn-sm shrink-0">
-            View
-          </Link>
-        </div>
-        <div className="card flex items-start gap-3.5 p-4">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sage-soft text-sage-ink">
-            <Icon name="gem" className="h-[18px] w-[18px]" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-[13px] font-semibold text-ink">Plan</p>
-              <span className="badge badge-sage">{p.name + (user.trial ? ' Trial' : '')}</span>
-            </div>
-            <p className="mt-1 text-xs leading-[1.55] text-muted">
-              {user.trial
-                ? trialLeft(user) + ' days left in your trial · pricing to be confirmed.'
-                : 'Your plan is active.'}
-            </p>
-          </div>
-          <Link href="/subscription" className="btn btn-ghost btn-sm shrink-0">
-            Manage
-          </Link>
-        </div>
-        <div className="card flex min-w-0 items-start gap-3.5 p-4 md:col-span-2 xl:col-span-1">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-mist text-ink">
-            <Icon name="person-badge" className="h-[18px] w-[18px]" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-[13px] font-semibold text-ink">Public portfolio</p>
-              <span className={'badge ' + pfCls}>{pfLabel}</span>
-            </div>
-            <p className="mt-1 truncate text-xs text-muted">
-              /brokers/{pf.slug || '—'} · {newEnquiries} new enquiries
-            </p>
-          </div>
-          <div className="flex shrink-0 flex-col gap-1">
-            <Link href="/brokers/me" className="btn btn-ghost btn-sm">
-              View
-            </Link>
-            <Link href="/profile" className="btn btn-ghost btn-sm">
-              Edit
-            </Link>
-          </div>
-        </div>
-      </div>
-
-      {/* KPIs */}
-      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi href="/listings?status=published" label="Published Listings" icon="buildings" value={c.published}>
-          <p className="mt-2 text-2xs text-muted">{p.listings ? 'of ' + p.listings + ' on your plan' : 'Fair use'}</p>
-        </Kpi>
-        <Kpi href="/listings?status=draft" label="Draft Listings" icon="pencil-square" value={c.draft + c.pending}>
-          <p className="mt-2 text-2xs text-muted">Waiting for details or permits</p>
-        </Kpi>
-        <Kpi href="/network" label="Network Opportunities" icon="diagram-3" value={c.network}>
-          <p className="mt-2 text-2xs text-muted">Available sample records</p>
-        </Kpi>
-        <Kpi href="/selected" label="Feed API" icon="broadcast" value={feedCount}>
-          <p className="mt-2 text-2xs text-muted">
-            {feed.status !== 'ready' ? 'Loading…' : feed.key ? 'Published properties shared with your website' : 'Generate an API key to connect your website'}
-          </p>
-        </Kpi>
-      </div>
-
-      <div className="mt-6 grid gap-6 xl:grid-cols-3">
-        {/* Listings preview */}
-        <section className="card overflow-hidden xl:col-span-2" aria-labelledby="lp-title">
-          <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
-            <h2 id="lp-title" className="h4 text-[15px]">
-              My Listings
-            </h2>
-            <Link href="/listings" className="arrow-link text-xs">
-              View all
-              <Icon name="arrow-right" />
-            </Link>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="table min-w-[620px]">
-              <thead>
-                <tr>
-                  <th>Property</th>
-                  <th>Price</th>
-                  <th>Status</th>
-                  <th className="text-right">Updated</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recent.length ? (
-                  recent.map((l) => {
-                    const s = STATUS[l.status] || STATUS.draft;
-                    return (
-                      <tr key={l.id}>
-                        <td>
-                          <Link href={routes.listing(l.id)} className="flex items-center gap-3">
-                            {l.images && l.images[0] ? (
-                              <img
-                                src={l.images[0]}
-                                alt=""
-                                className="h-10 w-14 shrink-0 rounded object-cover"
-                                loading="lazy"
-                              />
-                            ) : (
-                              <span className="h-10 w-14 shrink-0 rounded bg-mist" />
-                            )}
-                            <span className="min-w-0">
-                              <span className="block max-w-[240px] truncate font-semibold text-ink hover:underline">
-                                {l.title || 'Untitled draft'}
-                              </span>
-                              <span className="block text-2xs text-muted">
-                                {(l.area || '—') + ' · ' + (l.type || '') + (l.sample ? ' · Sample' : '')}
-                              </span>
-                            </span>
-                          </Link>
-                        </td>
-                        <td className="font-semibold whitespace-nowrap text-ink">{l.price ? fmtPrice(l) : '—'}</td>
-                        <td>
-                          <span className={'badge ' + s.cls}>{s.label}</span>
-                        </td>
-                        <td className="text-right text-xs whitespace-nowrap text-muted">{relTime(l.updatedAt)}</td>
-                      </tr>
-                    );
-                  })
-                ) : (
-                  <tr>
-                    <td colSpan={4} className="py-8 text-center text-[13px] text-muted">
-                      No listings yet.{' '}
-                      <Link href="/listings/new" className="link">
-                        Create your first listing
-                      </Link>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
-        {/* Activity */}
-        <section className="card xl:col-span-1" aria-labelledby="ra-title">
-          <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
-            <h2 id="ra-title" className="h4 text-[15px]">
-              Recent Activity
-            </h2>
-            <span className="badge badge-muted">This browser</span>
-          </div>
-          <ol className="divide-y divide-line">
-            {d.activity.length ? (
-              d.activity.slice(0, 6).map((a, i) => (
-                <li key={a.at + i} className="flex gap-3 px-4 py-3">
-                  <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-mist">
-                    <Icon name={bi(a.icon || 'dot')} className="h-3.5 w-3.5 text-ink" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-[13px] leading-[1.45] text-text">{a.text}</p>
-                    <p className="mt-0.5 text-2xs text-muted">{relTime(a.at)}</p>
-                  </div>
-                </li>
-              ))
+          )}
+        </TabsContent>
+        <TabsContent value="developers">
+          {developers === null &&
+            (failed ? (
+              <Card>
+                <CardContent className="flex flex-wrap items-center gap-3">
+                  <span role="alert">Developer properties could not be loaded.</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setFailed(false);
+                      setAttempt((value) => value + 1);
+                    }}
+                  >
+                    Try again
+                  </Button>
+                </CardContent>
+              </Card>
             ) : (
-              <li className="px-4 py-6 text-center text-[13px] text-muted">No activity yet.</li>
-            )}
-          </ol>
-        </section>
-      </div>
-
-      {/* Network preview */}
-      <section className="mt-6" aria-labelledby="np-title">
-        <div className="flex items-end justify-between">
-          <div>
-            <h2 id="np-title" className="h4 text-[15px]">Property Opportunities</h2>
-            <p className="mt-0.5 text-xs text-muted">Browse published properties from brokers and developers.</p>
-          </div>
-          <Link href={opportunityTab === 'brokers' ? '/network' : '/developer-network'} className="arrow-link text-xs">
-            Browse all
-            <Icon name="arrow-right" />
-          </Link>
-        </div>
-        <div className="mt-3 flex gap-2" role="tablist" aria-label="Property source">
-          {[
-            { key: 'brokers', label: 'Brokers', total: net.length },
-            { key: 'developers', label: 'Developers', total: developerProperties.length },
-          ].map(({ key, label, total }) => (
-            <button key={key} type="button" role="tab" aria-selected={opportunityTab === key}
-              className={`btn btn-sm ${opportunityTab === key ? 'btn-dark' : 'btn-outline'}`}
-              onClick={() => setOpportunityTab(key)}>
-              {label} <span className="ml-1 opacity-75">{total}</span>
-            </button>
-          ))}
-        </div>
-        <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3" role="tabpanel">
-          {opportunityTab === 'brokers' && net.map((n) => (
-            <NetworkCard key={n.id} n={n} onToggle={toggle} onContact={setContactId} />
-          ))}
-          {opportunityTab === 'developers' && developerProperties.slice(0, 3).map((property) => (
-            <NetworkCard key={property.id} n={property} onToggle={toggle} onContact={() => {}} developer />
-          ))}
-          {opportunityTab === 'brokers' && net.length === 0 && <p className="col-span-full py-6 text-center text-sm text-muted">No published broker properties are available right now.</p>}
-          {opportunityTab === 'developers' && developerPropertiesLoading && <PropertyCardBones count={3} label="Loading developer properties…" />}
-          {opportunityTab === 'developers' && !developerPropertiesLoading && developerProperties.length === 0 && <p className="col-span-full py-6 text-center text-sm text-muted">No published developer properties are available right now.</p>}
-        </div>
-      </section>
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                <PropertyCardBones label="Loading developer properties…" />
+              </div>
+            ))}
+          {developers?.length > 0 && (
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {developers.slice(0, 3).map((item) => (
+                <NetworkCard key={item.id} n={item} onToggle={toggle} onContact={setContactId} developer />
+              ))}
+            </div>
+          )}
+          {developers?.length === 0 && (
+            <p className="rounded-lg border border-line bg-white p-5 text-base text-muted">
+              No published developer properties are available.
+            </p>
+          )}
+        </TabsContent>
+      </Tabs>
       <ContactModal id={contactId} onClose={() => setContactId(null)} />
+    </section>
+  );
+}
+
+export function Overview() {
+  const { user, role } = useSession();
+  const feed = useFeed();
+  if (!user || role !== 'broker') return <BrokerDashboardSkeleton />;
+
+  const c = counts(user);
+  const p = plan(user);
+  const workspace = data(user);
+  const recent = workspace.listings
+    .slice()
+    .sort((a, b) => (Date.parse(b.updatedAt || b.createdAt) || 0) - (Date.parse(a.updatedAt || a.createdAt) || 0))
+    .slice(0, 5);
+  const [credential, credentialClass] = credText(user);
+  const portfolio =
+    user.portfolio?.isPublic === false ? 'Private' : user.portfolioDraft ? 'Unpublished changes' : 'Live';
+  const feedCount = network().filter((item) => item.available && isInFeed(feed.config, item.id)).length;
+  const feedLabel =
+    feed.status === 'ready'
+      ? feedCount + (feedCount === 1 ? ' property' : ' properties')
+      : feed.status === 'error' || feed.status === 'unavailable'
+        ? 'Unavailable'
+        : 'Loading…';
+
+  return (
+    <div className="mx-auto max-w-[1240px] space-y-5 sm:space-y-6">
+      <DashboardHeader role="Broker" name={user.portfolio?.displayName || user.name}>
+        <Button asChild variant="secondary">
+          <Link href="/listings/new">
+            <Icon name="plus-lg" />
+            Add property
+          </Link>
+        </Button>
+        <Button asChild variant="outline" className="border-white/40 bg-ink/55 text-white hover:bg-ink">
+          <Link href="/network">Browse network</Link>
+        </Button>
+      </DashboardHeader>
+      <DashboardMetrics
+        items={[
+          {
+            label: 'Published listings',
+            value: c.published,
+            note: p.listings ? 'Of ' + p.listings + ' on your plan' : 'Fair use plan',
+            icon: 'buildings',
+            href: '/listings?status=published',
+          },
+          {
+            label: 'Drafts & pending',
+            value: c.draft + c.pending,
+            note: c.pending + ' awaiting verification',
+            icon: 'pencil-square',
+            href: '/listings?status=draft',
+          },
+          { label: 'Open enquiries', value: c.enquiries, note: 'Awaiting a reply', icon: 'inbox', href: '/enquiries' },
+          {
+            label: 'Network properties',
+            value: c.network,
+            note: 'Available to browse',
+            icon: 'diagram-3',
+            href: '/network',
+          },
+        ]}
+      />
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
+        <RecentListings title="My recent listings" listings={recent} hrefFor={(item) => routes.listing(item.id)} />
+        <Card>
+          <PanelHeader title="Workspace details" />
+          <div className="divide-y divide-line border-t border-line">
+            <AccountRow label="Credentials" icon="shield-check" href="/account#credentials">
+              <Badge className={credentialClass}>{credential}</Badge>
+            </AccountRow>
+            <AccountRow label="Membership" icon="gem" href="/subscription">
+              <span className="text-right text-sm">
+                {p.name}
+                {user.trial && ' trial'}
+                {user.trial && user.trialEnds && (
+                  <small className="block text-xs text-muted">{trialLeft(user)} days left</small>
+                )}
+              </span>
+            </AccountRow>
+            <AccountRow label="Public portfolio" icon="person-badge" href="/brokers/me">
+              <Badge className={portfolio === 'Live' ? 'badge-ok' : 'badge-muted'}>{portfolio}</Badge>
+            </AccountRow>
+            <AccountRow label="Property feed API" icon="broadcast" href="/selected">
+              <span className="text-right text-sm">
+                {feedLabel}
+                {feed.status === 'ready' && !feed.key && <small className="block text-xs text-muted">No API key</small>}
+              </span>
+            </AccountRow>
+          </div>
+          <div className="border-t border-line px-5 py-3">
+            <Button asChild variant="outline" size="sm">
+              <Link href="/profile">Edit portfolio</Link>
+            </Button>
+          </div>
+        </Card>
+      </div>
+      <Opportunities key={user.id} />
+      <Card>
+        <PanelHeader title="Recent activity" />
+        <CardContent className="border-t border-line py-2">
+          {workspace.activity.length ? (
+            <ol className="divide-y divide-line">
+              {workspace.activity.slice(0, 6).map((item, index) => (
+                <li key={item.at + '-' + index} className="flex items-start gap-3 py-3">
+                  <Icon name={bi(item.icon || 'clock-history')} className="mt-1 h-4 w-4 text-sage-ink" />
+                  <span className="min-w-0 flex-1 text-base">{item.text}</span>
+                  <span className="shrink-0 text-xs text-muted">{relTime(item.at)}</span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="py-4 text-base text-muted">No activity yet.</p>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

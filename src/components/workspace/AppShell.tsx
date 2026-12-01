@@ -19,7 +19,7 @@ import { cx } from '@/lib/utils';
 import { notificationHref } from '@/lib/notificationLinks';
 
 const SECTIONS = [
-  ['/dashboard', 'overview', 'Overview'],
+  ['/dashboard', 'overview', 'Broker Dashboard'],
   ['/my-agencies', 'myAgencies', 'My Agencies'],
   ['/listings', 'listings', 'My Listings'],
   ['/enquiries', 'enquiries', 'Enquiries'],
