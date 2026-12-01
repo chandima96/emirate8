@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '@/components/ui/Icon';
+import { AiOrb3D, tiltHandlers } from '@/components/ai/AiScene';
 import { AiCreditsBadge, AiCreditsCard, readAiResponse, useAiCredits } from '@/components/ai/AiCredits';
 import { autofillUploads, isListingPdf, LISTING_ATTACHMENTS_MB, LISTING_PDF_MB, MIB } from '@/lib/listingBrochure';
 import { autofillProfileContext } from '@/lib/profileAutofill';
@@ -32,7 +33,9 @@ type Props = {
   id?: string;
   /** Start with the resource panel open (e.g. arriving via #autofill). */
   defaultOpen?: boolean;
+  /** Full-height assistant panel (listing editor): header, scrolling thread, composer pinned to the bottom. */
   sidebar?: boolean;
+  onClose?: () => void;
 };
 
 const COPY = {
@@ -140,7 +143,7 @@ export function AiChatMessage({ loading = false, children }: { loading?: boolean
   </div>;
 }
 
-export function AiAutofill({ context, current, onApply, onReview, onUndo, onManual, listingReview, chatReply, id = 'ai-autofill', defaultOpen = false, sidebar = false }: Props) {
+export function AiAutofill({ context, current, onApply, onReview, onUndo, onManual, listingReview, chatReply, id = 'ai-autofill', defaultOpen = false, sidebar = false, onClose }: Props) {
   const C = COPY[context];
   const totalLimitMB = context === 'listing' ? LISTING_ATTACHMENTS_MB : 22;
   const { out: noCredits } = useAiCredits();
@@ -164,6 +167,7 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
   const plusWrap = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
+  const threadRef = useRef<HTMLDivElement>(null);
   const request = useRef<AbortController | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
@@ -184,6 +188,11 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
     t.style.height = 'auto';
     t.style.height = Math.min(Math.max(t.scrollHeight, 76), 240) + 'px';
   }, [text, open]);
+  /* keep the newest message in view in the sidebar thread */
+  useEffect(() => {
+    const thread = threadRef.current;
+    if (sidebar && thread && (busy || result)) thread.scrollTop = thread.scrollHeight;
+  }, [sidebar, busy, steps, result]);
 
   const reduce = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const toggle = (on: boolean) => {
@@ -412,19 +421,6 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
     </li>
   );
 
-  function trackOrb(event: React.PointerEvent<HTMLDivElement>) {
-    if (event.pointerType === 'touch' || reduce()) return;
-    const header = event.currentTarget;
-    const bounds = header.getBoundingClientRect();
-    header.style.setProperty('--orb-x', String(2 * (event.clientX - bounds.left) / bounds.width - 1));
-    header.style.setProperty('--orb-y', String(2 * (event.clientY - bounds.top) / bounds.height - 1));
-  }
-
-  function resetOrb(event: React.PointerEvent<HTMLDivElement>) {
-    event.currentTarget.style.removeProperty('--orb-x');
-    event.currentTarget.style.removeProperty('--orb-y');
-  }
-
   const bannerVisual = (
     <div className="ai-banner__visual" aria-hidden="true">
       <div className="ai-doc">
@@ -460,17 +456,15 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
   if (result && 'message' in result) chatMessage = result.message;
 
   return (
-    <div className={'e8p e8p--ai' + (sidebar ? ' aif-sidebar aif-glass' : '') + (open ? ' is-open' : '') + (busy ? ' is-busy' : '')} data-ai-autofill={context}>
+    <div className={'e8p e8p--ai' + (sidebar ? ' aif-sidebar' : '') + (open ? ' is-open' : '') + (busy ? ' is-busy' : '')} data-ai-autofill={context} {...(sidebar ? tiltHandlers : {})}>
       {sidebar ? (
-        <div
-          className="aif-sidebar__hero ai-banner--listing"
-          onPointerMove={trackOrb}
-          onPointerLeave={resetOrb}
-          onPointerCancel={resetOrb}
-        >
-          {bannerVisual}
-          <h2 id={id + '-sidebar-title'} className="aif-sidebar__title">AI autofill</h2>
-        </div>
+        <header className="aif-sidebar__bar">
+          <AiOrb3D size={38} busy={busy} />
+          <h2 id={id + '-sidebar-title'} className="aif-sidebar__title">AI assistant</h2>
+          {onClose && <button type="button" className="aif-x" aria-label="Close AI assistant" title="Close" onClick={onClose}>
+            <Icon name="x-lg" />
+          </button>}
+        </header>
       ) : <section className="ai-banner ai-banner--listing aif-banner" aria-labelledby={id + '-bt'}>
         <div className="ai-banner__aura" aria-hidden="true" />
         <AiCreditsCard />
@@ -506,21 +500,52 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
       </section>}
 
       <div className={'aif-panel' + (entering ? ' is-entering' : '')} id={id + '-panel'} hidden={!open} onAnimationEnd={() => setEntering(false)}>
-        <div className="aif-panel__head">
+        <div className="aif-panel__head" ref={threadRef}>
           {!sidebar && <span className="aif-orb" aria-hidden="true" />}
           <div className={listingChat ? 'aif-chat' : undefined}>
             {!sidebar && <h3 id={id + '-pt'} tabIndex={-1}>
               {C.panel}
             </h3>}
+            {listingChat && (busy || (!steps && !showReview && !chatReply)) && <div className="aif-hero"><AiOrb3D size={148} busy={busy} /></div>}
             {listingChat && <div role="status" aria-live="polite" aria-atomic="true">
               {(steps || showReview) && <AiChatMessage key={busy ? activeStep : 'reply'} loading={busy}>{chatMessage}</AiChatMessage>}
             </div>}
             {listingChat && busy && <button type="button" className="linkish aif-chat__cancel" onClick={cancel}>Cancel</button>}
             {showReview && listingReview && onUndo && <div className="aif-chat__actions">
+              {onReview && (listingReview.review > 0 || listingReview.filled > 0) && <button type="button" className="btn btn-sm aif-chat__review" onClick={onReview}>
+                {listingReview.review > 0 ? 'Review suggestions' : 'Review filled fields'}
+              </button>}
               <button type="button" className="btn btn-ghost btn-sm" onClick={undo}><Icon name="arrow-counterclockwise" /> Undo AI changes</button>
             </div>}
             {listingChat && <div role="status" aria-atomic="true" className="aif-chat__reply">{chatReply}</div>}
-            {(!listingChat || (!steps && !showReview && !chatReply)) && <p>{listingChat ? 'Paste property details, add a listing link, or upload a brochure.' : C.support}</p>}
+            {!listingChat && <p>{C.support}</p>}
+            {listingChat && !steps && !showReview && !chatReply && <div className="aif-start">
+              <h3>What do you have on this property?</h3>
+              <p>I’ll fill the empty fields and ask before changing anything you’ve entered.</p>
+              <ul>
+                <li>
+                  <button type="button" onClick={() => pick('file')}>
+                    <span className="aif-start__ic"><Icon name="file-earmark-arrow-up" /></span>
+                    <span>Upload documents<small>Brochure, floor plan, title deed or photos</small></span>
+                    <Icon name="chevron-right" className="aif-start__go" />
+                  </button>
+                </li>
+                <li>
+                  <button type="button" onClick={() => pick('url')}>
+                    <span className="aif-start__ic"><Icon name="link-45deg" /></span>
+                    <span>Import from a link<small>Listing page or shared document</small></span>
+                    <Icon name="chevron-right" className="aif-start__go" />
+                  </button>
+                </li>
+                <li>
+                  <button type="button" onClick={() => ta.current?.focus()}>
+                    <span className="aif-start__ic"><Icon name="card-text" /></span>
+                    <span>Paste the details<small>Any notes, message or listing text</small></span>
+                    <Icon name="chevron-right" className="aif-start__go" />
+                  </button>
+                </li>
+              </ul>
+            </div>}
           </div>
           {!sidebar && <button type="button" className="aif-x" aria-label={'Close ' + C.panel} onClick={() => toggle(false)}>
             <Icon name="x-lg" />
@@ -607,6 +632,7 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
                     submitLink();
                   }
                   if (e.key === 'Escape') {
+                    e.preventDefault(); // closes only the link field, not the drawer around it
                     setUrlOpen(false);
                     setUrl('');
                     setErr('');
@@ -634,7 +660,7 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
             ref={ta}
             id={id + '-t'}
             rows={3}
-            placeholder={sidebar ? 'e.g. Two-bedroom apartment in Dubai Marina?' : C.ph}
+            placeholder={sidebar ? 'Paste property details or a listing link…' : C.ph}
             value={text}
             disabled={busy}
             onChange={(e) => setText(e.target.value)}
@@ -674,13 +700,13 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
                 </button>
               </div>
             </div>}
-            <button type="button" className="aif-pill" disabled={busy} onClick={() => pick('url')}>
+            <button type="button" className="aif-pill" disabled={busy} title={sidebar ? 'Add link' : undefined} onClick={() => pick('url')}>
               <Icon name="link-45deg" />
-              Add link
+              <span className={sidebar ? 'sr-only' : undefined}>Add link</span>
             </button>
-            <button type="button" className="aif-pill" disabled={busy} onClick={() => pick('file')}>
-              <Icon name="file-earmark-arrow-up" />
-              {sidebar ? 'Upload file' : C.upload}
+            <button type="button" className="aif-pill" disabled={busy} title={sidebar ? 'Upload documents' : undefined} onClick={() => pick('file')}>
+              <Icon name={sidebar ? 'paperclip' : 'file-earmark-arrow-up'} />
+              <span className={sidebar ? 'sr-only' : undefined}>{sidebar ? 'Upload documents' : C.upload}</span>
             </button>
             <button type="submit" className="aif-go" disabled={!canGo}>
               <Icon name="stars" />
