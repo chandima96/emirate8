@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { evidenceFeedback, evidenceProblems, linkAllowed, projectBrochureLabels, urlsIn, type AgentInput } from '../src/lib/listingAgent';
 import { cleanListingSuggestions, listingAiOutputSchema, rowsToSuggestions } from '../src/lib/listingAutofill';
-import { appendListingFiles, brochureText, isListingPdf, printedBrochureAreas } from '../src/lib/listingBrochure';
+import { autofillUploads, brochureText, isListingPdf, printedBrochureAreas } from '../src/lib/listingBrochure';
 import { alignBrochureCommunity, applyBrochureCover, brochureCoverIdentity } from '../src/lib/listingAutofillServer';
 
 const page: AgentInput = {
@@ -115,12 +115,57 @@ test('small brochures keep their original visual pages and get text under the sa
   const file = new File([new Uint8Array(await original.save())], 'project.PDF', { type: 'application/octet-stream' });
   assert.ok(isListingPdf(file));
   assert.equal(isListingPdf(new File(['photo'], 'image.pdf', { type: 'image/png' })), false);
-  const form = new FormData();
-  await appendListingFiles(form, [titleDeed, file], new AbortController().signal);
-  assert.deepEqual(form.getAll('files'), [titleDeed, file]);
+  const [upload] = await autofillUploads([titleDeed, file], new FormData(), new AbortController().signal);
+  const form = await new Response(upload).formData();
+  const attached = form.getAll('files') as File[];
+  assert.deepEqual(attached.map((f) => f.name), [titleDeed.name, file.name]);
+  assert.deepEqual(await attached[1].arrayBuffer(), await file.arrayBuffer());
   assert.match(String(form.get('pdfText:1')), /Azizi Raffi in Al Furjan/);
   assert.equal(form.has('pdfText:0'), false);
-  await assert.rejects(appendListingFiles(new FormData(), [file], AbortSignal.abort()), { name: 'AbortError' });
+  await assert.rejects(autofillUploads([file], new FormData(), AbortSignal.abort()), { name: 'AbortError' });
+});
+
+test('autofill groups by serialized size and includes shared context without resubmitting other sources', async () => {
+  const files = ['front.jpg', 'back.jpg'].map((name) => new File([new Uint8Array(2_180_000)], name, { type: 'image/jpeg' }));
+  const fields = new FormData();
+  fields.set('text', '案'.repeat(60_000));
+  fields.set('website', 'https://example.com');
+  fields.set('profile', '{"displayName":"Test"}');
+  const uploads = await autofillUploads(files, fields, new AbortController().signal);
+  assert.equal(uploads.length, 2);
+  const forms = await Promise.all(uploads.map(async (form) => {
+    assert.ok((await new Response(form).blob()).size <= 4_500_000);
+    return new Response(form).formData();
+  }));
+  assert.deepEqual(forms.map((form) => (form.get('files') as File).name), files.map((file) => file.name));
+  assert.equal(forms[0].get('website'), fields.get('website'));
+  assert.equal(forms[1].has('website'), false);
+  assert.equal(forms[1].has('text'), false);
+  assert.equal(forms[1].get('includesWebsites'), 'true');
+  assert.equal(forms[1].get('profile'), fields.get('profile'));
+});
+
+test('an unreadable oversized PDF never falls back to uploading the original', async () => {
+  const file = new File([new Uint8Array(5_000_000)], 'unreadable.pdf', { type: 'application/pdf' });
+  await assert.rejects(autofillUploads([file], new FormData(), new AbortController().signal), /Could not prepare unreadable\.pdf/);
+});
+
+test('small PDFs that exceed the combined page limit keep their source text in separate requests', async () => {
+  const { PDFDocument } = await import('pdf-lib');
+  const files = [];
+  for (const pages of [84, 39]) {
+    const pdf = await PDFDocument.create();
+    for (let i = 0; i < pages; i++) pdf.addPage();
+    pdf.getPage(pages - 1).drawText(`Last page of brochure ${pages}`);
+    files.push(new File([new Uint8Array(await pdf.save())], `${pages}.pdf`, { type: 'application/pdf' }));
+  }
+  const forms = await autofillUploads(files, new FormData(), new AbortController().signal);
+  assert.equal(forms.length, 2);
+  forms.forEach((form, i) => {
+    assert.equal(form.getAll('files').length, 1);
+    assert.equal((form.get('files') as File).name, files[i].name);
+    assert.ok(String(form.get('pdfText:0')).includes(`Last page of brochure ${i ? 39 : 84}`));
+  });
 });
 
 test('floor-plan ranges use comparable printed totals and retain later pages in a long brochure', () => {

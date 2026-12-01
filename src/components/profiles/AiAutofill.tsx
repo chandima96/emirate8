@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { AiCreditsBadge, AiCreditsCard, readAiResponse, useAiCredits } from '@/components/ai/AiCredits';
-import { appendListingFiles, isListingPdf, LISTING_ATTACHMENTS_MB, LISTING_PDF_MB, MIB } from '@/lib/listingBrochure';
+import { autofillUploads, isListingPdf, LISTING_ATTACHMENTS_MB, LISTING_PDF_MB, MIB } from '@/lib/listingBrochure';
+import { autofillProfileContext } from '@/lib/profileAutofill';
 import './profiles.css';
 
 /* "Fill Profile with AI" / "Create Listing with AI" — React port of UI_Changes/emirate8-page-updates/js/ai-autofill.js.
@@ -285,34 +286,50 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
     st[0] = files.length || body ? ['run', 'Reading ' + docsDetail] : ['skip', 'No documents attached'];
     if (st[0][0] === 'skip') st[1] = links.length ? ['run', ''] : ['skip', 'No links added'];
     paint();
-    /* the server does everything in one request; the steps advance as it works and settle on the real result */
+    /* Advance the extraction steps once the browser has finished preparing the documents. */
     const later = (ms: number, fn: () => void) => timers.current.push(setTimeout(fn, reduce() ? 0 : ms));
-    later(1400, () => {
-      if (st[0][0] === 'run') st[0] = ['ok', docsDetail + ' sent for reading'];
-      st[1] = links.length ? ['run', 'Opening ' + links.length + (links.length === 1 ? ' link' : ' links')] : ['skip', 'No links added'];
-      paint();
-    });
-    later(3200, () => {
-      if (st[1][0] === 'run') st[1] = ['ok', links.length + (links.length === 1 ? ' link' : ' links') + ' requested'];
-      st[2] = ['run', 'This can take up to a minute for long documents'];
-      paint();
-    });
+    const startAnalysisSteps = () => {
+      later(1400, () => {
+        if (st[0][0] === 'run') st[0] = ['ok', docsDetail + ' prepared for reading'];
+        st[1] = links.length ? ['run', 'Opening ' + links.length + (links.length === 1 ? ' link' : ' links')] : ['skip', 'No links added'];
+        paint();
+      });
+      later(3200, () => {
+        if (st[1][0] === 'run') st[1] = ['ok', links.length + (links.length === 1 ? ' link' : ' links') + ' requested'];
+        st[2] = ['run', 'Reading the details in your sources'];
+        paint();
+      });
+    };
 
     const controller = new AbortController();
     request.current = controller;
     try {
       const form = new FormData();
       const attachments = files.map((r) => r.file as File);
-      if (context === 'listing') await appendListingFiles(form, attachments, controller.signal);
-      else for (const file of attachments) form.append('files', file);
       for (const r of links) form.append('website', r.url as string);
       if (body) form.set('text', body.slice(0, MAX_TEXT));
-      if (context !== 'listing') form.set('profile', JSON.stringify(current || {}));
-      const response = await fetch(context === 'listing' ? '/api/listing-autofill' : '/api/profile-autofill', { method: 'POST', body: form, credentials: 'same-origin', signal: controller.signal });
-      const out = await readAiResponse(response);
-      if (controller.signal.aborted) return;
-      if (!response.ok) throw new Error(out.error || (response.status === 413 ? 'The upload is too large for this server. Try fewer files or split the brochure into smaller PDFs.' : 'Could not analyze those resources.'));
-      const sources = (Array.isArray(out.sources) ? out.sources : []).filter((s: any) => s && typeof s.label === 'string' && s.suggestions && typeof s.suggestions === 'object');
+      if (context !== 'listing') form.set('profile', JSON.stringify(autofillProfileContext(current, context === 'developer-profile')));
+      const uploads = await autofillUploads(attachments, form, controller.signal);
+      const sources: { label: string; suggestions: Record<string, unknown> }[] = [];
+      const foundImages: AiFoundPhotos['links'] = [];
+      let notes = 0;
+      startAnalysisSteps();
+      for (const [index, upload] of uploads.entries()) {
+        if (uploads.length > 1) setStatus(`Analyzing document group ${index + 1} of ${uploads.length}…`);
+        const response = await fetch(context === 'listing' ? '/api/listing-autofill' : '/api/profile-autofill', { method: 'POST', body: upload, credentials: 'same-origin', signal: controller.signal });
+        const out = await readAiResponse(response);
+        controller.signal.throwIfAborted();
+        if (response.status === 422 && uploads.length > 1) { notes++; continue; }
+        if (!response.ok) throw new Error(out.error || (response.status === 413 ? 'The server rejected the prepared upload because of its size.' : 'Could not analyze those resources.'));
+        for (const source of Array.isArray(out.sources) ? out.sources : []) {
+          if (!source || typeof source.label !== 'string' || !source.suggestions || typeof source.suggestions !== 'object') continue;
+          let label = source.label;
+          for (let n = 2; sources.some((s) => s.label === label); n++) label = `${source.label} (${n})`;
+          sources.push({ label, suggestions: source.suggestions });
+        }
+        if (Array.isArray(out.images)) foundImages.push(...out.images.filter((i: any) => i && typeof i.url === 'string' && /^https?:\/\//.test(i.url)).map((i: any) => ({ url: i.url, source: String(i.source || ''), other: i.other === true })));
+        notes += out.warnings?.length || 0;
+      }
       const candidates = collectCandidates(sources);
       const chosen: Record<string, any> = {};
       for (const [k, v] of Object.entries(candidates)) chosen[k] = v[0].value;
@@ -328,7 +345,7 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
       setRes((rs) => rs.map((r) => (r.state === 'processing' ? { ...r, state: r.kind === 'link' ? 'used' : 'read' } : r)));
       const photos: AiFoundPhotos = {
         files: files.filter((r) => r.type === 'Image' && r.file).map((r) => r.file as File),
-        links: (Array.isArray(out.images) ? out.images : []).filter((i: any) => i && typeof i.url === 'string' && /^https?:\/\//.test(i.url)).map((i: any) => ({ url: i.url, source: String(i.source || ''), other: i.other === true })),
+        links: foundImages,
       };
       const sum = await onApply(chosen, Object.keys(chosen), candidates, photos);
       if (controller.signal.aborted) return;
@@ -336,7 +353,7 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
       st[3] = [review || sum.errors ? 'warn' : 'ok', sum.filled + ' filled · ' + review + ' need your input' + (sum.errors ? ' · ' + sum.errors + ' error' + (sum.errors === 1 ? '' : 's') : '') + (sum.kept ? ' · ' + sum.kept + ' of your entries kept' : '')];
       paint();
       setStatus('Processing finished.');
-      setResult({ ok: true, sum: { ...sum, missing: review }, notes: (out.warnings || []).length });
+      setResult({ ok: true, sum: { ...sum, missing: review }, notes });
     } catch (e) {
       if (controller.signal.aborted) return;
       timers.current.forEach(clearTimeout);

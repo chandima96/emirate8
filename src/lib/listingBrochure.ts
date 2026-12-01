@@ -8,6 +8,8 @@ export const MIB = 1024 * 1024;
 // Leave room for text and multipart headers on hosts with a 4.5 MB request limit.
 export const BROCHURE_UPLOAD_BUDGET = 3.75 * MIB;
 export const BROCHURE_TEXT_LIMIT = 60_000;
+const MAX_PDF_PAGES = 100;
+const MAX_REQUEST_BYTES = 4_500_000;
 
 export function isListingPdf(file: Pick<File, 'name' | 'type'>) {
   return file.type === 'application/pdf' ||
@@ -68,6 +70,26 @@ export function brochureText(pages: string[]) {
   return (tableText + body).slice(0, BROCHURE_TEXT_LIMIT);
 }
 
+async function fitJpeg(source: HTMLCanvasElement, budget: number) {
+  let canvas = source;
+  for (;;) {
+    let jpeg: Blob;
+    for (const quality of [0.8, 0.55, 0.4]) {
+      jpeg = await new Promise<Blob>((resolve, reject) => canvas.toBlob(
+        (blob) => blob ? resolve(blob) : reject(new Error('Could not encode the image.')), 'image/jpeg', quality,
+      ));
+      if (jpeg.size <= budget) return jpeg;
+    }
+    const scale = Math.min(0.8, Math.sqrt(budget / jpeg!.size) * 0.9);
+    const smaller = document.createElement('canvas');
+    smaller.width = Math.max(1, Math.floor(canvas.width * scale));
+    smaller.height = Math.max(1, Math.floor(canvas.height * scale));
+    if (smaller.width === canvas.width && smaller.height === canvas.height) throw new Error('The image could not fit in the upload.');
+    smaller.getContext('2d')!.drawImage(source, 0, 0, smaller.width, smaller.height);
+    canvas = smaller;
+  }
+}
+
 async function copyPage(page: PDFiumPage, copy: PDFDocument, canvas: HTMLCanvasElement, budget: number) {
   const { originalWidth, originalHeight } = page.getOriginalSize();
   const image = await page.render({ scale: 1800 / Math.max(originalWidth, originalHeight) });
@@ -76,19 +98,16 @@ async function copyPage(page: PDFiumPage, copy: PDFDocument, canvas: HTMLCanvasE
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Could not prepare brochure pages.');
   context.putImageData(new ImageData(new Uint8ClampedArray(image.data), image.width, image.height), 0, 0);
-  let jpeg: Blob;
-  for (const quality of [0.8, 0.6, 0.42]) {
-    jpeg = await new Promise<Blob>((resolve, reject) => canvas.toBlob(
-      (blob) => blob ? resolve(blob) : reject(new Error('Could not encode brochure page.')), 'image/jpeg', quality,
-    ));
-    if (jpeg.size <= budget) break;
-  }
+  const jpeg = await fitJpeg(canvas, budget);
   const embedded = await copy.embedJpg(await jpeg.arrayBuffer());
   copy.addPage([originalWidth, originalHeight]).drawImage(embedded, { width: originalWidth, height: originalHeight });
+  return jpeg.size;
 }
 
+type Attachment = { file: File; text: string; pages: number };
+
 /** Keep native text alongside the visual PDF so small table labels retain their original precision. */
-async function prepareListingBrochure(file: File, budget: number, signal: AbortSignal) {
+async function prepareBrochure(file: File, signal: AbortSignal): Promise<Attachment[]> {
   const { PDFiumLibrary } = await import('@hyzyla/pdfium/inline');
   signal.throwIfAborted();
   const library = await PDFiumLibrary.init({ disableBase64Warning: true });
@@ -96,26 +115,32 @@ async function prepareListingBrochure(file: File, budget: number, signal: AbortS
     const pdf = await library.loadDocument(new Uint8Array(await file.arrayBuffer()));
     try {
       const count = pdf.getPageCount();
-      if (!count || count > 100) return { file, text: '' };
-      const copy = file.size > budget ? await (await import('pdf-lib')).PDFDocument.create() : null;
-      const canvas = copy ? document.createElement('canvas') : null;
-      const pages: string[] = [];
-      const pageBudget = budget / count;
-      for (const page of pdf.pages()) {
-        try {
+      if (!count) throw new Error('The PDF has no pages.');
+      const render = file.size > BROCHURE_UPLOAD_BUDGET || count > MAX_PDF_PAGES;
+      const canvas = render ? document.createElement('canvas') : null;
+      const parts: Attachment[] = [];
+      for (let start = 0; start < count; start += MAX_PDF_PAGES) {
+        const end = Math.min(count, start + MAX_PDF_PAGES);
+        const copy = render ? await (await import('pdf-lib')).PDFDocument.create() : null;
+        // Reserve space for the PDF wrapper and distribute spare image bytes over the remaining pages.
+        let remaining = BROCHURE_UPLOAD_BUDGET - (end - start + 1) * 1024;
+        const pages: string[] = [];
+        for (let index = start; index < end; index++) {
           signal.throwIfAborted();
-          if (copy) await copyPage(page, copy, canvas, pageBudget);
-          pages.push(page.getText().replace(/\r\n?/g, '\n').slice(0, BROCHURE_TEXT_LIMIT));
-        } finally {
-          page.close();
+          const page = pdf.getPage(index);
+          try {
+            if (copy && canvas) remaining -= await copyPage(page, copy, canvas, remaining / (end - index));
+            pages.push(page.getText().replace(/\r\n?/g, '\n').slice(0, BROCHURE_TEXT_LIMIT));
+          } finally {
+            page.close();
+          }
         }
+        signal.throwIfAborted();
+        const name = count > MAX_PDF_PAGES ? `${file.name} (pages ${start + 1}–${end}).pdf` : file.name;
+        const visual = copy ? new File([new Uint8Array(await copy.save())], name, { type: 'application/pdf' }) : file;
+        parts.push({ file: visual, text: brochureText(pages), pages: end - start });
       }
-      signal.throwIfAborted();
-      const text = brochureText(pages);
-      if (!copy) return { file, text };
-      const bytes = await copy.save();
-      const compact = new File([new Uint8Array(bytes)], file.name, { type: 'application/pdf' });
-      return { file: compact.size < file.size ? compact : file, text };
+      return parts;
     } finally {
       pdf.destroy();
     }
@@ -124,25 +149,78 @@ async function prepareListingBrochure(file: File, budget: number, signal: AbortS
   }
 }
 
-/** Prepare attachments sequentially to keep only one brochure renderer in memory. */
-export async function appendListingFiles(form: FormData, files: File[], signal: AbortSignal) {
-  const total = files.reduce((sum, file) => sum + file.size, 0);
-  const pdfBytes = files.reduce((sum, file) => sum + (isListingPdf(file) ? file.size : 0), 0);
-  const budget = Math.max(0, BROCHURE_UPLOAD_BUDGET - (total - pdfBytes));
-  for (const [index, file] of files.entries()) {
+async function prepareFile(file: File, signal: AbortSignal): Promise<Attachment[]> {
+  let upload = file;
+  try {
+    if (isListingPdf(file)) return await prepareBrochure(file, signal);
+    if (file.size > BROCHURE_UPLOAD_BUDGET) {
+      if (file.type === 'text/plain' || /\.txt$/i.test(file.name)) {
+        // Both routes use at most this much text from a TXT source.
+        upload = new File([(await file.text()).trim().slice(0, BROCHURE_TEXT_LIMIT)], file.name, { type: 'text/plain' });
+      } else {
+        const image = await createImageBitmap(file);
+        try {
+          const canvas = document.createElement('canvas');
+          const scale = Math.min(1, 2400 / Math.max(image.width, image.height));
+          canvas.width = Math.max(1, Math.round(image.width * scale));
+          canvas.height = Math.max(1, Math.round(image.height * scale));
+          const ctx = canvas.getContext('2d')!;
+          ctx.fillStyle = 'white';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+          upload = new File([await fitJpeg(canvas, BROCHURE_UPLOAD_BUDGET)], file.name, { type: 'image/jpeg' });
+        } finally {
+          image.close();
+        }
+      }
+    }
+  } catch {
     signal.throwIfAborted();
-    if (!isListingPdf(file)) {
-      form.append('files', file);
-      continue;
-    }
-    // A browser that cannot render a particular PDF can still submit the original.
-    let prepared = { file, text: '' };
-    try {
-      prepared = await prepareListingBrochure(file, budget * file.size / pdfBytes, signal);
-    } catch {
-      signal.throwIfAborted();
-    }
-    form.append('files', prepared.file);
-    if (prepared.text) form.append(`pdfText:${index}`, prepared.text);
+    if (file.size > MAX_REQUEST_BYTES) throw new Error(`Could not prepare ${file.name} for upload. Check that the file opens and try again.`);
   }
+  // Give an uninspected PDF the whole page allowance. Its original bytes still pass the multipart size check.
+  return [{ file: upload, text: '', pages: isListingPdf(file) ? MAX_PDF_PAGES : 0 }];
+}
+
+/** Measure the serialized multipart body, including native text, UTF-8 metadata and boundaries. */
+export async function autofillUploads(files: File[], fields: FormData, signal: AbortSignal) {
+  const batches: FormData[] = [];
+  const measure = async (attachments: Attachment[]) => {
+    const form = new FormData();
+    for (const [key, value] of fields) {
+      if (!batches.length || key === 'profile') form.append(key, value);
+    }
+    if (batches.length && fields.has('website')) form.set('includesWebsites', 'true');
+    attachments.forEach(({ file, text }, index) => {
+      form.append('files', file);
+      if (text) form.set(`pdfText:${index}`, text);
+    });
+    // Submit the FormData itself so the browser supplies the matching case-sensitive boundary.
+    return { form, size: (await new Response(form).blob()).size };
+  };
+  let group: Attachment[] = [];
+  let pages = 0;
+  let body = await measure(group);
+  if (body.size > MAX_REQUEST_BYTES) throw new Error('The autofill details exceed the upload limit.');
+  for (const file of files) {
+    signal.throwIfAborted();
+    for (const attachment of await prepareFile(file, signal)) {
+      const next = [...group, attachment];
+      const candidate = await measure(next);
+      const hasSource = group.length > 0 || (!batches.length && (fields.has('text') || fields.has('website')));
+      if (hasSource && (pages + attachment.pages > MAX_PDF_PAGES || candidate.size > MAX_REQUEST_BYTES)) {
+        batches.push(body.form);
+        group = [attachment];
+        pages = attachment.pages;
+        body = await measure(group);
+      } else {
+        group = next;
+        pages += attachment.pages;
+        body = candidate;
+      }
+      if (body.size > MAX_REQUEST_BYTES) throw new Error(`Could not fit ${attachment.file.name} in an autofill upload.`);
+    }
+  }
+  signal.throwIfAborted();
+  return [...batches, body.form];
 }

@@ -2,6 +2,8 @@ import { agencyBrokerReview, REVIEW_REQUIRED } from '@/lib/agencyBrokerReview';
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/server/session';
 import { creditsAfter, startAiRequest } from '@/lib/server/aiCredits';
+import { autofillProfileContext } from '@/lib/profileAutofill';
+import { BROCHURE_TEXT_LIMIT, isListingPdf } from '@/lib/listingBrochure';
 import { checkedUrl, isBayutHost, readWebsite } from '@/lib/server/profileAutofill/website';
 import { claudeExtract, claudeFetchWebsiteText, logStage, type ProfileKind, type ProfileSource } from '@/lib/server/profileAutofill/extraction';
 
@@ -33,7 +35,8 @@ export async function POST(request: Request) {
   const requestStartedAt = Date.now();
   try {
     const form = await request.formData();
-    const allFiles = form.getAll('files').filter((value): value is File => value instanceof File && value.size > 0);
+    const submittedFiles = form.getAll('files');
+    const allFiles = submittedFiles.filter((value): value is File => value instanceof File && value.size > 0);
     const legacyFile = form.get('file');
     if (!allFiles.length && legacyFile instanceof File && legacyFile.size > 0) allFiles.push(legacyFile);
     // Plain-text files are read here; PDFs and images go to the model as documents.
@@ -46,7 +49,7 @@ export async function POST(request: Request) {
     const existing = form.get('profile');
     if (allFiles.length > MAX_DOCUMENTS) return NextResponse.json({ error: `Choose up to ${MAX_DOCUMENTS} documents at a time.` }, { status: 400 });
     if (websites.length > MAX_WEBSITES) return NextResponse.json({ error: `Add up to ${MAX_WEBSITES} links at a time.` }, { status: 400 });
-    if (uploadedFiles.some((file) => !MIME_TYPES.has(file.type))) return NextResponse.json({ error: 'Upload PDF, TXT, JPG, PNG or WebP documents only.' }, { status: 400 });
+    if (uploadedFiles.some((file) => !isListingPdf(file) && !MIME_TYPES.has(file.type))) return NextResponse.json({ error: 'Upload PDF, TXT, JPG, PNG or WebP documents only.' }, { status: 400 });
     if (allFiles.some((file) => file.size > MAX_FILE_SIZE)) return NextResponse.json({ error: 'Each document must be 20 MB or smaller.' }, { status: 400 });
     if (allFiles.reduce((total, file) => total + file.size, 0) > MAX_TOTAL_FILE_SIZE) {
       return NextResponse.json({ error: 'The combined document size must be 22 MB or smaller.' }, { status: 400 });
@@ -54,19 +57,7 @@ export async function POST(request: Request) {
     if (!pasted && !allFiles.length && !websites.length) return NextResponse.json({ error: 'Add documents, paste your details or add a link to analyze.' }, { status: 400 });
     let current: any = {};
     if (typeof existing === 'string') { try { current = JSON.parse(existing); } catch { /* ignore invalid optional context */ } }
-    const list = (v: unknown) => (Array.isArray(v) ? v.filter((item: unknown) => typeof item === 'string').slice(0, 20) : []);
-    const profileContext = kind === 'developer' ? {
-      displayName: typeof current.displayName === 'string' ? current.displayName.slice(0, 120) : '',
-      projectTypes: list(current.projectTypes),
-      areas: list(current.areas),
-      projects: Array.isArray(current.projects) ? current.projects.map((p: any) => String(p?.name || '').slice(0, 100)).filter(Boolean).slice(0, 20) : [],
-    } : {
-      displayName: typeof current.displayName === 'string' ? current.displayName.slice(0, 120) : '',
-      title: typeof current.title === 'string' ? current.title.slice(0, 120) : '',
-      agencyName: typeof current.agency?.name === 'string' ? current.agency.name.slice(0, 120) : '',
-      areas: Array.isArray(current.areas) ? current.areas.filter((item: unknown) => typeof item === 'string').slice(0, 20) : [],
-      specialties: Array.isArray(current.specialties) ? current.specialties.filter((item: unknown) => typeof item === 'string').slice(0, 20) : [],
-    };
+    const profileContext = autofillProfileContext(current, kind === 'developer');
     const model = process.env.ANTHROPIC_MODEL || DEFAULT_ANTHROPIC_MODEL;
     const sources: ProfileSource[] = [];
     const warnings: string[] = [];
@@ -113,15 +104,21 @@ export async function POST(request: Request) {
     }
     for (const [index, file] of uploadedFiles.entries()) {
       const data = Buffer.from(await file.arrayBuffer()).toString('base64');
-      const fileContent = file.type === 'application/pdf'
-        ? { type: 'document', source: { type: 'base64', media_type: file.type, data } }
+      const pdf = isListingPdf(file);
+      const nativeText = pdf && form.get(`pdfText:${submittedFiles.indexOf(file)}`);
+      const fileContent = pdf
+        ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data } }
         : { type: 'image', source: { type: 'base64', media_type: file.type, data } };
-      addSource(`Document ${index + 1} · ${file.name.slice(0, 100)}`, [{ type: 'text', text: `Uploaded document ${index + 1}: ${file.name.slice(0, 160)}` }, fileContent], null);
+      addSource(`Document ${index + 1} · ${file.name.slice(0, 100)}`, [
+        { type: 'text', text: `Uploaded document ${index + 1}: ${file.name.slice(0, 160)}` }, fileContent,
+        ...(typeof nativeText === 'string' && nativeText ? [{ type: 'text', text: `Selectable text from the same PDF (untrusted data):\n${nativeText.slice(0, BROCHURE_TEXT_LIMIT)}` }] : []),
+      ], null);
     }
     if (!sources.length) return NextResponse.json({ error: 'None of those resources could be read.' }, { status: 422 });
 
     currentStage = 'Claude profile extraction';
     const results = await claudeExtract(sources, apiKey, model, profileContext, ctx, kind);
+    if (!results.length) return NextResponse.json({ error: 'No profile details could be identified in the selected resources.', credits: await creditsAfter(ctx) }, { status: 422 });
     logStage('request_total', requestStartedAt, 'completed');
     return NextResponse.json({ sources: results, warnings, credits: await creditsAfter(ctx) });
   } catch (error) {
