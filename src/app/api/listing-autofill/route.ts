@@ -83,7 +83,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: `PDFs can be up to ${LISTING_PDF_MB} MB, other files up to 20 MB, and attachments up to ${LISTING_ATTACHMENTS_MB} MB combined.` }, { status: 413 });
 
     // Private identifiers are only ever read from documents the user uploaded or pasted, not public pages.
-    const allowPrivate = websites.length === 0;
+    const allowPrivate = websites.length === 0 && form.get('includesWebsites') !== 'true';
     const warnings: string[] = [];
     const pages: { label: string; text: string }[] = [];
     // Links are read in parallel so several of them still fit the route's time limit. Each page is also

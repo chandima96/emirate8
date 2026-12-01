@@ -199,79 +199,32 @@ function FormCard({ fields = 4 }) {
 
 /* ---------- Dashboards ---------- */
 
-/** Broker /dashboard: status cards, KPIs, listings table + activity, opportunity cards. */
-export function BrokerDashboardSkeleton() {
+function DashboardSkeleton({ label }: { label: string }) {
   return (
-    <Frame label="Loading your dashboard…" className="mx-auto max-w-[1240px]">
-      <PageHeader actions={2} />
-      <div className="mt-6 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className={`card flex items-start gap-3.5 p-4 ${i === 2 ? 'md:col-span-2 xl:col-span-1' : ''}`}>
-            <Bone className="h-9 w-9 shrink-0 rounded-full" />
-            <div className="min-w-0 flex-1 space-y-2">
-              <Bone className="h-4 w-40" />
-              <Bone className="h-3 w-full" />
-            </div>
-            <Bone className="h-7 w-12 rounded-lg" />
-          </div>
-        ))}
-      </div>
-      <KpiTiles count={4} className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4" />
-      <div className="mt-6 grid gap-6 xl:grid-cols-3">
-        <div className="xl:col-span-2">
-          <TableCard rows={5} />
-        </div>
-        <div className="card">
-          <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
-            <Bone className="h-4 w-28" />
-            <Bone className="h-5 w-20 rounded-full" />
-          </div>
-          <div className="divide-y divide-line">
-            {Array.from({ length: 5 }, (_, i) => (
-              <div key={i} className="flex gap-3 px-4 py-3">
-                <Bone className="h-7 w-7 shrink-0 rounded-full" />
-                <div className="flex-1 space-y-2">
-                  <Bone className="h-3 w-full" />
-                  <Bone className="h-3 w-16" />
-                </div>
-              </div>
-            ))}
-          </div>
+    <Frame label={label} className="mx-auto max-w-[1240px]">
+      <div className="space-y-3 rounded-lg bg-ink px-6 py-7 sm:px-8 sm:py-8">
+        <Bone className="h-4 w-36 bg-white/15" />
+        <Bone className="h-12 w-72 max-w-full bg-white/20" />
+        <div className="flex gap-2 pt-2">
+          <Bone className="h-10 w-28 bg-white/20" />
+          <Bone className="h-10 w-28 bg-white/15" />
         </div>
       </div>
-      <div className="mt-6">
-        <SectionTitle />
-        <div className="mt-3 flex gap-2">
-          <Bone className="h-8 w-24 rounded-lg" />
-          <Bone className="h-8 w-28 rounded-lg" />
-        </div>
-        <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {[0, 1, 2].map((i) => <PropertyCardBone key={i} />)}
-        </div>
+      <KpiTiles count={4} className="mt-6 grid grid-cols-2 gap-3 xl:grid-cols-4" />
+      <div className="mt-6 grid items-start gap-5 xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
+        <TableCard rows={5} />
+        <TableCard rows={4} thumb={false} />
       </div>
     </Frame>
   );
 }
 
-/** /agency-dashboard: heading + team button, three KPIs, recent property cards. */
+export function BrokerDashboardSkeleton() {
+  return <DashboardSkeleton label="Loading broker dashboard…" />;
+}
+
 export function AgencyDashboardSkeleton() {
-  return (
-    <Frame label="Loading agency dashboard…" className="mx-auto max-w-[1240px] space-y-8">
-      <div className="space-y-2">
-        <Bone className="h-3 w-28" />
-        <Bone className="h-8 w-72 max-w-full" />
-        <Bone className="mt-4 h-10 w-44 rounded-lg" />
-        <Bone className="h-4 w-80 max-w-full" />
-      </div>
-      <KpiTiles count={3} className="grid gap-3 sm:grid-cols-3" />
-      <div>
-        <SectionTitle link={false} />
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {[0, 1, 2].map((i) => <PropertyCardBone key={i} />)}
-        </div>
-      </div>
-    </Frame>
-  );
+  return <DashboardSkeleton label="Loading agency dashboard…" />;
 }
 
 /** /agency-team: KPIs, invite form, broker search, roster. */

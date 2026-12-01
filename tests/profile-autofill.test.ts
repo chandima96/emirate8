@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PROFILE_AI_FIELDS, PROFILE_FREE_TEXT_KEYS, PROFILE_LIST_KEYS, profileAiOutputSchema, rowsToProfile } from '../src/lib/profileAutofill';
+import { autofillProfileContext, PROFILE_AI_FIELDS, PROFILE_FREE_TEXT_KEYS, PROFILE_LIST_KEYS, profileAiOutputSchema, rowsToProfile } from '../src/lib/profileAutofill';
 import { dropUnsupported } from '../src/lib/aiEvidence';
+
+test('profile autofill retains the same context from a full editor record or a compact upload', () => {
+  const profile = { displayName: 'Company', agency: { name: 'Agency' }, projects: [{ name: 'Tower' }], photo: 'embedded image' };
+  for (const developer of [true, false]) {
+    const context = autofillProfileContext(profile, developer);
+    assert.deepEqual(autofillProfileContext(context, developer), context);
+    assert.deepEqual(context, developer
+      ? { displayName: 'Company', areas: [], projectTypes: [], projects: ['Tower'] }
+      : { displayName: 'Company', areas: [], title: '', specialties: [], agencyName: 'Agency' });
+  }
+});
 
 test('every profile field carries its own hint, and list keys are real fields', () => {
   const keys = PROFILE_AI_FIELDS.map((field) => field.key);

@@ -167,7 +167,6 @@ export async function claudeExtract(
     const suggestions = spec.clean(raw);
     if (Object.keys(suggestions).length) results.push({ label: input.label, suggestions });
   }
-  if (!results.length) throw new Error('No profile details could be identified in the selected resources.');
   logStage(stage, startedAt, 'completed');
   return results;
 }

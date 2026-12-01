@@ -8,6 +8,19 @@ export const ACHIEVEMENT_KINDS = ['Professional award', 'Certificate', 'Notable 
 
 export type ProfileAiField = { key: string; label: string; returns: string; hint: string; options?: string[] };
 
+/** Only these current values are used to avoid duplicate suggestions. Profiles can also contain large photos. */
+export function autofillProfileContext(current: Record<string, any> | null, developer: boolean) {
+  const short = (value: unknown) => typeof value === 'string' ? value.slice(0, 120) : '';
+  const list = (value: unknown) => Array.isArray(value) ? value.filter((s) => typeof s === 'string').slice(0, 20).map(short) : [];
+  const common = { displayName: short(current?.displayName), areas: list(current?.areas) };
+  return developer ? {
+    ...common, projectTypes: list(current?.projectTypes),
+    projects: Array.isArray(current?.projects) ? current.projects.map((p: any) => short(typeof p === 'string' ? p : p?.name).slice(0, 100)).filter(Boolean).slice(0, 20) : [],
+  } : {
+    ...common, title: short(current?.title), agencyName: short(current?.agency?.name ?? current?.agencyName), specialties: list(current?.specialties),
+  };
+}
+
 const LINK = 'one row per link, value {"platform","url"}';
 
 export const PROFILE_AI_FIELDS: ProfileAiField[] = [
