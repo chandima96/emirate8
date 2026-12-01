@@ -38,6 +38,8 @@ import { finishListingAutofill, hasPublished } from '@/lib/listingPublication';
 import { LISTING_AI_PRIVATE_FIELDS } from '@/lib/listingAutofill';
 import { readAiResponse } from '@/components/ai/AiCredits';
 import { BrokerPicker } from './BrokerPicker';
+import { ListingAiSidebar, useListingAiSidebar } from './ListingAiSidebar';
+import { AiTowers3D, tiltHandlers } from '@/components/ai/AiScene';
 
 /** Account listing defaults (Account › Listing defaults) copied into a new draft. */
 function withPresets(l, owner) {
@@ -68,6 +70,12 @@ function withPresets(l, owner) {
  */
 const actsForAgency = (u) => u?.type === 'agency' && u?.agency?.agencyRole !== 'agency_broker';
 
+/** First of the seven editing steps that fails validation, or 0 when all are complete. */
+function firstIncompleteStep(l, owner) {
+  for (let n = 1; n < STEPS; n++) if (validateEditorStep(n, l, owner).length) return n;
+  return 0;
+}
+
 function initialState(id, q) {
   const existing = id ? getListing(id) : null;
   const owner = currentUser();
@@ -97,7 +105,9 @@ function initialState(id, q) {
     L.editor.d.purpose = purpose;
   }
   const stepCount = actsForAgency(owner) ? STEPS + 1 : STEPS;
-  const step = Math.min(stepCount, Math.max(1, +q.get('step') || 1));
+  let step = Math.min(stepCount, Math.max(1, +q.get('step') || 1));
+  // Publish opens only once every other step is complete; a link straight to it lands on the first that isn't.
+  if (step === stepCount) step = firstIncompleteStep(L, owner) || step;
   let note = null;
   if (existing) {
     note =
@@ -137,6 +147,16 @@ function fixFeatured(l) {
   return l;
 }
 
+/** Count in a step header after an AI run; a zero is shown in grey. */
+function StepTag({ icon, count = 0, label, tone }: { icon: string; count?: number; label: string; tone: string }) {
+  return (
+    <span className={cx('inline-flex h-[22px] items-center gap-1 rounded-full px-2 text-[11px] font-semibold', count ? tone : 'bg-mist text-muted')}>
+      <Icon name={icon} />
+      {count} {label}
+    </span>
+  );
+}
+
 /** Listing editor with an agency-only team assignment step before review. */
 export function ListingEditor({ id = undefined }) {
   useStoreVersion();
@@ -154,6 +174,8 @@ export function ListingEditor({ id = undefined }) {
   const savingRef = useRef(false);
   const editRevision = useRef(0);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const aiSidebar = useListingAiSidebar();
+  const [manual, setManual] = useState(false);
   const Lref = useRef(L);
   const dirtyRef = useRef(false);
   const stepRef = useRef(step);
@@ -247,7 +269,10 @@ export function ListingEditor({ id = undefined }) {
   const aiSuggestions: Record<string, AiSuggestion> = aiState.suggestions || {};
   // Which wizard step each AI-fillable answer lives on.
   const stepFor: Record<string, number> = { purpose: 1, category: 1, ptype: 1, devStatus: 1, stage: 1, txn: 1, emirate: 2, communityId: 2, subcommunity: 2, mapLocation: 2, buildingName: 2, developer: 2, street: 2, bedrooms: 3, bathrooms: 3, parking: 3, unitArea: 3, builtUpArea: 3, plotArea: 3, floorBand: 3, amenities: 3, furnishing: 3, condition: 3, occupancy: 3, completionYear: 3, handoverQ: 3, handoverY: 3, tenure: 3, askingPrice: 4, possession: 4, unitPrice: 4, annualRent: 4, serviceCharge: 4, serviceBasis: 4, title: 5, description: 5, locHighlights: 5 };
-  const stepOf = (key: string) => stepFor[key] || (S.STEP_OF[key.replace(/(Max|Multi)$/, '')] ?? 0) + 1;
+  const stepOf = (key: string) => {
+    const n = stepFor[key] || (S.STEP_OF[key.replace(/(Max|Multi)$/, '')] ?? 0) + 1;
+    return n === STEPS ? reviewStep : n;
+  };
   const patchAi = (field: 'changes' | 'amen' | 'plan' | 'suggestions', next: any) => {
     const patch = (current) => {
       const value = typeof next === 'function' ? next(current[field] || (field === 'plan' ? null : {})) : next;
@@ -885,13 +910,19 @@ export function ListingEditor({ id = undefined }) {
   // After an AI run every field shows a state: AI-filled / Edited / AI suggestion from the AI itself,
   // "Not from AI" when it has a value the AI didn't supply, and missing (yellow optional, red required) when blank.
   const aiRan = Object.keys(aiChanges).length > 0 || Object.keys(aiAmenChanges).length > 0 || Object.keys(aiSuggestions).length > 0 || !!aiPlanChange;
-  let aiMissingRequired = 0;
+  // Per-step counts for the step headers; they match the field badges inside each step.
+  const aiFilledByStep: Record<number, number> = {};
+  const aiReviewByStep: Record<number, number> = {};
+  const requiredGapsByStep: Record<number, number> = {};
+  const optionalGapsByStep: Record<number, number> = {};
+  const bump = (counts: Record<number, number>, n: number) => (counts[n] = (counts[n] || 0) + 1);
+  const gap = (n: number, required: boolean) => bump(required ? requiredGapsByStep : optionalGapsByStep, n);
   if (aiRan) {
     const d = L.editor.d, c = S.ctxOf(d);
     const mark = (id: string, blank: boolean, required: boolean) => {
       if (aiStates[id]) return;
       aiStates[id] = blank ? 'missing' : 'kept';
-      if (blank && required) aiMissingRequired++;
+      if (blank) gap(stepOf(id.replace(/^designer-/, '')), required);
     };
     for (const key of S.activeFieldKeys(c, d)) {
       const f = S.FIELDS[key];
@@ -913,18 +944,20 @@ export function ListingEditor({ id = undefined }) {
     if (c.offInit) {
       const rows = L.editor.milestones || [];
       aiStates['designer-milestones'] = !rows.length ? 'missing' : aiPlanChange ? (JSON.stringify(rows) === JSON.stringify(aiPlanChange.applied) ? 'filled' : 'edited') : 'kept';
-      if (!rows.length) aiMissingRequired++;
+      if (!rows.length) gap(stepOf('milestones'), true);
     }
     const amenFilled = Object.entries(aiAmenChanges).some(([id, change]) => JSON.stringify(L.editor.amen?.[id]) === JSON.stringify(change.applied));
     aiStates['designer-amen'] = amenFilled ? 'filled' : Object.values(L.editor.amen || {}).some((a: any) => a.selected !== false) ? 'kept' : 'missing';
-    if (!(L.photos || []).length) aiMissingRequired++;
+    if (aiStates['designer-amen'] === 'missing' && S.activeSections(2, c, d).some((s: any) => s.kind === 'amen')) gap(stepOf('amen'), false);
+    if (!(L.photos || []).length) gap(stepOf('photos'), true);
+    if (!(L.highlights || []).length) gap(stepOf('highlights'), false);
+    if (!(L.media?.videos || []).length) gap(stepOf('videos'), false);
+    if (!(L.media?.floorplans || []).length) gap(stepOf('plans'), false);
+    if (S.util.isBlank(L.media?.video)) gap(stepOf('videos'), false);
   }
-  // Per-step counts for the steps bar: answers still as AI filled them, and AI suggestions awaiting review.
-  const aiFilledByStep: Record<number, number> = {};
-  const aiReviewByStep: Record<number, number> = {};
-  const bump = (counts: Record<number, number>, n: number) => (counts[n] = (counts[n] || 0) + 1);
+  const aiMissingRequired = Object.values(requiredGapsByStep).reduce((sum, n) => sum + n, 0);
   for (const [key, change] of Object.entries(aiChanges)) {
-    if (/(Max|Multi)$/.test(key) || key === 'lat' || key === 'lng') continue;
+    if (/(Max|Multi)$/.test(key)) continue;
     if (JSON.stringify(L.editor.d[key]) === JSON.stringify(change.applied)) bump(aiFilledByStep, stepOf(key));
   }
   for (const [id, change] of Object.entries(aiAmenChanges))
@@ -936,6 +969,15 @@ export function ListingEditor({ id = undefined }) {
     bump(aiReviewByStep, stepOf(id === 'designer-community' ? 'communityId' : id.replace(/^designer-/, '')));
   const aiReview = { ran: aiRan, states: aiStates, suggestions: aiSuggestions, use: (id: string) => applyAiSuggestion(id), keep: (id: string) => setAiSuggestions((current) => { const copy = { ...current }; delete copy[id]; return copy; }), select: (id: string, value: any) => setAiSuggestions((current) => ({ ...current, [id]: { ...current[id], value } })) };
 
+  /** Opens the first step with something to review; on small screens the AI drawer gets out of the way. */
+  const reviewAi = () => {
+    const firstStep = (counts: Record<number, number>) => Object.keys(counts).map(Number).sort((a, b) => a - b)[0];
+    if (aiSidebar.drawer) aiSidebar.setOpen(false);
+    setErrors({});
+    // Property details and prices have no questions to show until Classification is complete.
+    go(stepErrors(1).length ? 1 : firstStep(aiReviewByStep) || firstStep(aiFilledByStep) || 1, true);
+  };
+
   const status = STATUS[L.status] || STATUS.draft;
   const crumb = saved ? saved.title || 'Untitled listing' : 'New listing';
   const currentAgencyId = String(user.agency?.agencyId || user.agencyId || '');
@@ -945,6 +987,17 @@ export function ListingEditor({ id = undefined }) {
   // A step counts as complete when it passes validation (team assignment is optional: done once passed).
   const done = stepNames.map((_, i) => (isAgency && i + 1 === 8 ? i + 1 < step : stepErrors(i + 1).length === 0));
   const doneCount = done.filter(Boolean).length;
+  // Every step opens freely except Publish, which waits for all the others (team assignment is optional).
+  const incomplete = done.flatMap((ok, i) => (ok || i + 1 === reviewStep || (isAgency && i + 1 === 8) ? [] : [i + 1]));
+  const publishLocked = incomplete.length > 0;
+  const stepList =
+    incomplete.length < 2 ? 'step ' + incomplete.join('') : 'steps ' + incomplete.slice(0, -1).join(', ') + ' and ' + incomplete[incomplete.length - 1];
+  /** Takes the user to the first step Publish is waiting for, with its errors shown. */
+  const showIncomplete = () => {
+    toast(`Complete ${stepList} before publishing.`, { icon: 'lock' });
+    go(incomplete[0], false);
+    check(incomplete[0]);
+  };
 
   const sections = stepNames.map((_, i) => {
     const uiStep = i + 1;
@@ -979,7 +1032,9 @@ export function ListingEditor({ id = undefined }) {
 
   return (
     <AiReviewContext.Provider value={aiReview}>
-    <div className="listing-editor mx-auto max-w-[1320px] px-4 pb-16 sm:px-6 lg:px-12">
+    {/* Room for the docked AI panel (372px) or its rail (56px), less the workspace's own 32px padding. */}
+    <div className={cx('transition-[padding] duration-200 ease-out', aiSidebar.open ? 'xl:pr-[340px]' : 'xl:pr-6')}>
+    <div className="listing-editor mx-auto max-w-[1080px] px-4 pb-16 sm:px-6 lg:px-12 xl:px-6" inert={aiSidebar.drawer}>
       <nav className="mb-3 text-xs text-muted" aria-label="Breadcrumb">
         <Link href="/listings" className="hover:text-ink">
           My Listings
@@ -1013,41 +1068,45 @@ export function ListingEditor({ id = undefined }) {
         </div>
       </div>
 
-      <div className="mt-6 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_clamp(320px,32%,400px)]">
-        <aside aria-label="AI autofill" className="min-w-0 space-y-4 lg:sticky lg:top-24 lg:col-start-2 lg:row-start-1">
-          <AiAutofill
-            key={publishedOnce ? 'published' : 'draft'}
-            id="listing-ai"
-            context="listing"
-            current={L.editor.d}
-            onApply={applyAiSuggestions}
-            onUndo={undoAiChanges}
-            sidebar
-            listingReview={aiRan ? { filled: aiFilled, edited: aiEdited, missing: aiMissingRequired, review: Object.keys(aiSuggestions).length } : undefined}
-            chatReply={seoBusy ? (
-              <AiChatMessage loading>Writing your SEO title, meta description and FAQ…</AiChatMessage>
-            ) : seoError ? (
-              <AiChatMessage>
-                {seoError}{' '}
-                <button type="button" className="underline" onClick={() => void runSeo()}>Try again</button>
-              </AiChatMessage>
-            ) : seoReply ? (
-              <AiChatMessage>
-                {L.seo?.title && <>SEO title <strong className="block">{L.seo.title}</strong></>}
-                {seoReply}
-              </AiChatMessage>
-            ) : null}
-          />
-        </aside>
+      {/* A new listing's starting choice; it goes away once the user picks the form, AI has run or the draft is saved. */}
+      {!saved && !aiRan && !manual && (
+        <section className="aip" aria-labelledby="listing-start-title" {...tiltHandlers}>
+          <div className="aip__in">
+            <div className="aip__text">
+              <h2 id="listing-start-title" className="aip__title">Fill this listing with AI</h2>
+              <p>Add a brochure, a listing link or your notes. AI fills the matching fields and you review them before publishing.</p>
+              <div className="aip__actions">
+                <button type="button" className="aip__btn aip__btn--ai" onClick={() => aiSidebar.show(true)}>
+                  <Icon name="stars" /> Autofill with AI
+                </button>
+                <button
+                  type="button"
+                  className="aip__btn"
+                  onClick={() => {
+                    setManual(true);
+                    // Out of the way for this listing only; the remembered panel state is unchanged.
+                    aiSidebar.setOpen(false, false);
+                    go(1, true);
+                  }}
+                >
+                  Continue manually <Icon name="arrow-right" />
+                </button>
+              </div>
+            </div>
+            <div className="aip__art"><AiTowers3D /></div>
+          </div>
+        </section>
+      )}
 
         <form
           ref={formRef}
-          className="min-w-0 space-y-3 lg:col-start-1 lg:row-start-1"
+          className="mt-6 min-w-0 space-y-3"
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
             if (step < totalSteps && check(step)) {
-              go(step + 1, true);
+              if (step + 1 === reviewStep && publishLocked) showIncomplete();
+              else go(step + 1, true);
               saveInBackground();
             }
           }}
@@ -1085,13 +1144,11 @@ export function ListingEditor({ id = undefined }) {
                     className="flex w-full scroll-mt-24 items-center gap-3 rounded-md px-4 py-4 text-left transition-colors hover:bg-mist focus-visible:outline-2 sm:px-5"
                     onClick={() => {
                       if (k === step) return setCollapsed(!collapsed);
-                      if (k > step && !check(step)) {
-                        setCollapsed(false);
-                        return;
-                      }
+                      if (k === reviewStep && publishLocked) return showIncomplete();
                       setErrors({});
                       go(k, true);
-                      if (k > step) saveInBackground();
+                      // A draft can be saved half-finished; a listing already submitted only once this step is valid.
+                      if (dirtyRef.current && (L.status === 'draft' || !stepErrors(step).length)) saveInBackground();
                     }}
                   >
                     <span className={cx('grid size-8 shrink-0 place-items-center rounded-full text-sm font-semibold', expanded ? 'bg-ink text-white' : 'bg-mist text-ink')}>
@@ -1099,32 +1156,18 @@ export function ListingEditor({ id = undefined }) {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-semibold text-ink">{stepLabel[k] || stepNames[i]}</span>
-                      <span className="block text-xs font-normal text-muted">{stepHints[i]}</span>
-                    </span>
-                    {(aiFilledByStep[k] > 0 || aiReviewByStep[k] > 0) && (
-                      <span className="ml-auto inline-flex items-center gap-1 pl-2 lg:mt-0.5">
-                        {aiFilledByStep[k] > 0 && (
-                          <span
-                            className="inline-flex h-5 items-center gap-0.5 rounded-full bg-[#ecebff] px-1.5 text-[10px] font-semibold text-[#4338a8]"
-                            title={`${aiFilledByStep[k]} field${aiFilledByStep[k] === 1 ? '' : 's'} filled by AI`}
-                          >
-                            <Icon name="stars" aria-hidden="true" />
-                            {aiFilledByStep[k]}
-                            <span className="sr-only"> filled by AI</span>
-                          </span>
-                        )}
-                        {aiReviewByStep[k] > 0 && (
-                          <span
-                            className="inline-flex h-5 items-center gap-0.5 rounded-full bg-warn-soft px-1.5 text-[10px] font-semibold text-warn"
-                            title={`${aiReviewByStep[k]} AI suggestion${aiReviewByStep[k] === 1 ? '' : 's'} to review`}
-                          >
-                            <Icon name="exclamation-circle" aria-hidden="true" />
-                            {aiReviewByStep[k]}
-                            <span className="sr-only"> to review</span>
-                          </span>
-                        )}
+                      <span className="block text-xs font-normal text-muted">
+                        {k === reviewStep && publishLocked ? <><Icon name="lock" className="mr-1" />Complete {stepList} to unlock</> : stepHints[i]}
                       </span>
-                    )}
+                      {aiRan && !(isAgency && k === 8) && (
+                        <span className="mt-2 flex flex-wrap gap-1.5">
+                          <StepTag icon="exclamation-circle" count={requiredGapsByStep[k]} label="required, not filled by AI" tone="bg-[#fde8e6] text-[#b4372c]" />
+                          <StepTag icon="stars" count={aiFilledByStep[k]} label="filled by AI" tone="bg-[#ecebff] text-[#4338a8]" />
+                          <StepTag icon="dash-circle" count={optionalGapsByStep[k]} label="optional, not filled by AI" tone="bg-[#fdf3d7] text-[#8a6212]" />
+                          {aiReviewByStep[k] > 0 && <StepTag icon="chat-square-text" count={aiReviewByStep[k]} label="to review" tone="bg-[#e0f0ff] text-[#175a9c]" />}
+                        </span>
+                      )}
+                    </span>
                     <span aria-hidden="true" className={cx('motion-safe:transition-transform', expanded && 'rotate-180')}><Icon name="chevron-down" /></span>
                   </button>
                 </h2>
@@ -1206,7 +1249,6 @@ export function ListingEditor({ id = undefined }) {
             );
           })}
         </form>
-      </div>
 
       <PreviewModal
         open={previewOpen}
@@ -1219,6 +1261,34 @@ export function ListingEditor({ id = undefined }) {
         publishing={publishing}
       />
     </div>
+    </div>
+    <ListingAiSidebar sidebar={aiSidebar} reviewCount={Object.keys(aiSuggestions).length}>
+      <AiAutofill
+        key={publishedOnce ? 'published' : 'draft'}
+        id="listing-ai"
+        context="listing"
+        current={L.editor.d}
+        onApply={applyAiSuggestions}
+        onUndo={undoAiChanges}
+        onReview={reviewAi}
+        onClose={aiSidebar.close}
+        sidebar
+        listingReview={aiRan ? { filled: aiFilled, edited: aiEdited, missing: aiMissingRequired, review: Object.keys(aiSuggestions).length } : undefined}
+        chatReply={seoBusy ? (
+          <AiChatMessage loading>Writing your SEO title, meta description and FAQ…</AiChatMessage>
+        ) : seoError ? (
+          <AiChatMessage>
+            {seoError}{' '}
+            <button type="button" className="underline" onClick={() => void runSeo()}>Try again</button>
+          </AiChatMessage>
+        ) : seoReply ? (
+          <AiChatMessage>
+            {L.seo?.title && <>SEO title <strong className="block">{L.seo.title}</strong></>}
+            {seoReply}
+          </AiChatMessage>
+        ) : null}
+      />
+    </ListingAiSidebar>
     </AiReviewContext.Provider>
   );
 }
