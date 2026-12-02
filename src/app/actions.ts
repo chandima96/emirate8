@@ -5,10 +5,15 @@ import { authenticate } from '@/lib/server/auth';
 import { updateSession, deleteAccount } from '@/lib/server/session';
 import { startProfessionalCheckout, completeProfessionalCheckout } from '@/lib/server/professionalCheckout';
 import { sendEmailCode, confirmEmailCode } from '@/lib/server/emailVerification';
+import {
+  startRegistration,
+  resendRegistrationCode,
+  completeRegistration,
+  pendingCookie,
+} from '@/lib/server/pendingRegistration';
 import { createEnquiry, updateEnquiryStatus } from '@/lib/server/enquiries';
 import { joinWaitlist } from '@/lib/server/waitlist';
 import { actionResult, isRecord, result, type MutationResult } from '@/lib/server/result';
-import { PRO_SIGNUP_COOKIE } from '@/lib/server/proSignup';
 import { cookieOptions } from '@/lib/server/http';
 
 async function run(operation: () => Promise<MutationResult>, fallback: string) {
@@ -23,9 +28,11 @@ async function run(operation: () => Promise<MutationResult>, fallback: string) {
 }
 
 export async function authenticateAction(body: unknown) {
+  // Website accounts are created only after the email code is confirmed (completeRegistrationAction).
+  if (isRecord(body) && body.action === 'register') {
+    return actionResult(result({ error: 'Confirm your email to create your account.' }, { status: 400 }));
+  }
   const outcome = await run(async () => authenticate(body, await headers()), 'Could not complete authentication. Please try again.');
-  // The confirmed sign-up email has been used: forget it.
-  if (outcome.ok && isRecord(body) && body.action === 'register') (await cookies()).delete(PRO_SIGNUP_COOKIE);
   return outcome;
 }
 
@@ -39,6 +46,22 @@ export async function sendEmailCodeAction() {
 
 export async function confirmEmailCodeAction(code: string) {
   return run(async () => confirmEmailCode(code, await headers()), 'Could not confirm your email. Please try again.');
+}
+
+/** Email sign-up, step 1: check the details and email a code. The account is not created yet. */
+export async function startRegistrationAction(body: unknown) {
+  return run(async () => startRegistration(body, await headers()), 'Could not start your sign-up. Please try again.');
+}
+
+export async function resendRegistrationCodeAction() {
+  return run(async () => resendRegistrationCode(await headers()), 'Could not send a new code. Please try again.');
+}
+
+/** Email sign-up, step 2: the code matches, so create the account and sign it in. */
+export async function completeRegistrationAction(code: string) {
+  const outcome = await run(async () => completeRegistration(code, await headers()), 'Could not create your account. Please try again.');
+  if (outcome.ok) (await cookies()).set(cookieOptions(pendingCookie('')));
+  return outcome;
 }
 
 export async function startProfessionalCheckoutAction(body: unknown) {

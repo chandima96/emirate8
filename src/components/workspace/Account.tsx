@@ -22,8 +22,11 @@ import {
   saveUser,
   session,
   signOut,
+  submitCredentials,
   verifyDemoCredentials,
 } from '@/lib/store';
+import { uploadRegistrationEvidence } from '@/lib/mediaClient';
+import { UploadField, type PickedFile } from '@/components/auth/UploadField';
 import { RX, digits, initialsOf, normaliseMobile, passwordScore } from '@/lib/utils';
 import { SectionNav, ToggleRow, credText, useHashTabs } from './shared';
 
@@ -43,7 +46,7 @@ function CredentialValue({ value }) {
   if (typeof value === 'object' && value.url) {
     return (
       <a href={value.url} target="_blank" rel="noreferrer" className="link">
-        {value.filename || 'Open uploaded document'}
+        {value.name || value.filename || 'Open uploaded document'}
       </a>
     );
   }
@@ -189,9 +192,224 @@ function Personal({ user }) {
 }
 
 /* ---------- Credentials ---------- */
+/** True once the documents the verification team needs have been submitted (developers need none). */
+export function credentialsSubmitted(user) {
+  const c = user?.credentials || {};
+  if (user?.type === 'developer') return true;
+  if (user?.type === 'agency') return !!(c.agencyName && c.orn && c.tradeLicence && c.licenceFile);
+  return !!(c.brn && c.expiry && c.cardFile);
+}
+
+const asPicked = (f): PickedFile =>
+  f && typeof f === 'object' && f.url
+    ? { name: f.name || f.filename || 'Uploaded document', size: f.size, type: f.type || f.mimetype || '', url: f.url, id: f.id }
+    : null;
+
+/** RERA card details (brokers) or agency licence details (agencies), with the supporting document. */
+function CredentialsForm({ user, onDone, onCancel }) {
+  const { toast } = useFeedback();
+  const agency = user.type === 'agency';
+  const c = user.credentials || {};
+  const [f, setF] = useState({
+    brn: c.brn || '',
+    expiry: c.expiry || '',
+    agencyName: c.agencyName || user.agency?.name || '',
+    orn: c.orn || '',
+    tradeLicence: c.tradeLicence || '',
+    agents: c.agents || '',
+  });
+  const [doc, setDoc] = useState<PickedFile>(() => asPicked(agency ? c.licenceFile : c.cardFile));
+  const [err, setErr] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState('');
+  const docId = agency ? 'cr-licence' : 'cr-card';
+  const set = (k) => (e) => {
+    setF({ ...f, [k]: e.target.value });
+    if (err[k]) setErr({ ...err, [k]: '' });
+  };
+  const val = (k) => String(f[k] || '').trim();
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    const er: Record<string, string> = {};
+    if (agency) {
+      if (val('agencyName').length < 2) er.agencyName = 'Enter the registered agency name.';
+      if (!/^\d{3,8}$/.test(val('orn'))) er.orn = 'Enter a valid ORN (numbers only).';
+      if (!/^[A-Za-z0-9-]{4,15}$/.test(val('tradeLicence'))) er.tradeLicence = 'Enter the trade licence number.';
+      if (val('agents') && (+val('agents') < 1 || +val('agents') > 5000)) er.agents = 'Enter a number between 1 and 5,000.';
+      if (!doc) er[docId] = 'Upload a copy of your trade licence.';
+    } else {
+      if (!/^\d{3,8}$/.test(val('brn'))) er.brn = 'Enter your BRN (numbers only).';
+      if (!val('expiry')) er.expiry = 'Enter the expiry date shown on your card.';
+      else if (new Date(val('expiry')) <= new Date()) er.expiry = 'This card has expired — renew it before submitting.';
+      if (!doc) er[docId] = 'Upload a copy of your RERA card.';
+    }
+    setErr(er);
+    setFormError('');
+    const first = Object.keys(er)[0];
+    if (first) {
+      focus(first === docId ? docId : 'cr-' + first);
+      return;
+    }
+    setBusy(true);
+    try {
+      let file = doc;
+      if (doc?.file) {
+        const up = await uploadRegistrationEvidence(doc.file, doc.name);
+        file = { id: up.id, url: up.url, name: up.filename || doc.name, type: up.mimetype || doc.type, size: doc.size };
+      }
+      const stored = file
+        ? { id: file.id ?? null, url: file.url, name: file.name, type: file.type || '', size: file.size || 0 }
+        : null;
+      const next = agency
+        ? {
+            ...c,
+            agencyName: val('agencyName'),
+            orn: val('orn'),
+            tradeLicence: val('tradeLicence'),
+            agents: val('agents'),
+            licenceFile: stored,
+          }
+        : { ...c, brn: val('brn'), expiry: val('expiry'), cardFile: stored };
+      await submitCredentials(next);
+      log('Submitted professional credentials for review', 'upload');
+      toast('Credentials submitted. Our team will review them shortly.');
+      onDone();
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'Could not submit your credentials.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const upload = (
+    <UploadField
+      id={docId}
+      labelId={docId + '-label'}
+      label={agency ? 'Trade licence document' : 'RERA card document'}
+      title={agency ? 'Upload your trade licence' : 'Upload your RERA card'}
+      file={doc}
+      error={err[docId]}
+      onError={(msg) => setErr((e) => ({ ...e, [docId]: msg }))}
+      onFile={(file) => {
+        setDoc(file);
+        setErr((e) => ({ ...e, [docId]: '' }));
+      }}
+    />
+  );
+
+  return (
+    <form className="mt-6" noValidate onSubmit={submit}>
+      {agency ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id="cr-agencyName" label="Agency name" error={err.agencyName} className="sm:col-span-2">
+            <input
+              id="cr-agencyName"
+              className="input"
+              autoComplete="organization"
+              placeholder="Registered company name"
+              value={f.agencyName}
+              onChange={set('agencyName')}
+              {...invalidProps('cr-agencyName', err.agencyName)}
+            />
+          </Field>
+          <Field id="cr-orn" label="ORN" error={err.orn}>
+            <input
+              id="cr-orn"
+              className="input"
+              inputMode="numeric"
+              placeholder="Office Registration Number"
+              value={f.orn}
+              onChange={set('orn')}
+              {...invalidProps('cr-orn', err.orn)}
+            />
+          </Field>
+          <Field id="cr-tradeLicence" label="Trade licence number" error={err.tradeLicence}>
+            <input
+              id="cr-tradeLicence"
+              className="input"
+              placeholder="e.g. 1234567"
+              value={f.tradeLicence}
+              onChange={set('tradeLicence')}
+              {...invalidProps('cr-tradeLicence', err.tradeLicence)}
+            />
+          </Field>
+          {upload}
+          <Field id="cr-agents" label="Number of agents" optional="optional" error={err.agents}>
+            <input
+              id="cr-agents"
+              type="number"
+              min="1"
+              max="5000"
+              className="input"
+              placeholder="e.g. 8"
+              value={f.agents}
+              onChange={set('agents')}
+              {...invalidProps('cr-agents', err.agents)}
+            />
+          </Field>
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id="cr-brn" label="RERA BRN" hint="The number printed on your RERA broker card." error={err.brn}>
+            <input
+              id="cr-brn"
+              className="input"
+              inputMode="numeric"
+              placeholder="Broker Registration Number"
+              value={f.brn}
+              onChange={set('brn')}
+              {...invalidProps('cr-brn', err.brn)}
+            />
+          </Field>
+          <Field id="cr-expiry" label="RERA card expiry date" error={err.expiry}>
+            <input
+              id="cr-expiry"
+              type="date"
+              className="input"
+              value={f.expiry}
+              onChange={set('expiry')}
+              {...invalidProps('cr-expiry', err.expiry)}
+            />
+          </Field>
+          {upload}
+        </div>
+      )}
+      <p className="mt-5 flex items-start gap-2 rounded-lg bg-mist px-3.5 py-3 text-xs leading-[1.55] text-muted">
+        <Icon name="lock" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink" />
+        Your documents are stored securely and are only seen by the Emirate08 verification team.
+      </p>
+      {formError && (
+        <p
+          className="mt-4 rounded-lg border border-danger/20 bg-danger-soft px-3.5 py-2.5 text-[13px] leading-5 text-danger"
+          role="alert"
+        >
+          {formError}
+        </p>
+      )}
+      <div className="mt-6 flex items-center justify-end gap-3 border-t border-line pt-5">
+        {onCancel && (
+          <button type="button" className="btn btn-ghost" onClick={onCancel} disabled={busy}>
+            Cancel
+          </button>
+        )}
+        <button type="submit" className="btn btn-dark" disabled={busy} aria-busy={busy}>
+          <Icon name="upload" />
+          {busy ? 'Submitting…' : 'Submit for review'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function Credentials({ user }) {
   const { toast, confirm } = useFeedback();
   const [verifying, setVerifying] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const submitted = credentialsSubmitted(user);
+  const developer = user.type === 'developer';
+  const showForm = !developer && (editing || !submitted);
   const verifyDemo = async () => {
     setVerifying(true);
     try {
@@ -204,10 +422,25 @@ function Credentials({ user }) {
       setVerifying(false);
     }
   };
+  const startEdit = async () => {
+    if (user.credentialStatus === 'verified') {
+      const ok = await confirm({
+        title: 'Restart credential review?',
+        body: 'Your credentials go back to “pending review”. While pending, newly published listings wait until your credentials are verified again.',
+        ok: 'Update credentials',
+      });
+      if (!ok) return;
+    }
+    setEditing(true);
+  };
   const c = user.credentials || {};
-  const cs = credText(user);
-  const rows =
-    user.type === 'agency'
+  const cs = submitted ? credText(user) : ['Not submitted', 'badge-warn'];
+  const rows = developer
+    ? [
+        ['Account type', 'Property developer'],
+        ['Company name', user.developer?.displayName || c.developerName || user.name],
+      ]
+    : user.type === 'agency'
       ? [
           ['Account type', 'Real estate agency'],
           ['Agency name', c.agencyName],
@@ -219,7 +452,7 @@ function Credentials({ user }) {
       : [
           ['Account type', 'Licensed broker'],
           ['RERA BRN', c.brn],
-          ['RERA card expiry', fmtDate(c.expiry)],
+          ['RERA card expiry', c.expiry ? fmtDate(c.expiry) : ''],
           ['RERA card document', c.cardFile],
         ];
   const st = user.credentialStatus;
@@ -227,34 +460,25 @@ function Credentials({ user }) {
   const rejectedFields = Object.entries(credentialReview.checks || {})
     .filter(([, passed]) => passed !== true)
     .map(([key]) => ({ fullName: 'Full Name', brn: 'RERA BRN', expiry: 'RERA Expire Date' }[key] || key));
-  const steps = [
-    ['Submitted', 'Documents received'],
-    ['Under review', 'Checked against RERA records'],
-    ['Verified', 'Publishing unlocked'],
+  /*
+   * Read-only progress tracker (not choices): each step is 'done', 'current', 'blocked' (needs
+   * correction) or 'todo'. Nothing is marked done until the documents have actually been submitted.
+   */
+  const rejected = submitted && st === 'rejected';
+  const verified = submitted && st === 'verified';
+  const steps: Array<{ title: string; desc: string; state: 'done' | 'current' | 'blocked' | 'todo' }> = [
+    {
+      title: submitted ? 'Documents submitted' : 'Submit documents',
+      desc: submitted ? 'We have your details' : user.type === 'agency' ? 'Licence details and trade licence' : 'RERA BRN and RERA card',
+      state: submitted ? 'done' : 'current',
+    },
+    {
+      title: rejected ? 'Needs correction' : 'Under review',
+      desc: rejected ? 'Update and resubmit below' : 'Checked against RERA records',
+      state: verified ? 'done' : rejected ? 'blocked' : submitted ? 'current' : 'todo',
+    },
+    { title: 'Verified', desc: 'Publishing unlocked', state: verified ? 'done' : 'todo' },
   ];
-  const onFile = async (e) => {
-    const file = e.target.files[0];
-    e.target.value = '';
-    if (!file) return;
-    if (!/\.(pdf|jpe?g|png)$/i.test(file.name) || file.size > 10 * 1048576) {
-      toast('Upload a PDF, JPG or PNG under 10 MB.', { icon: 'exclamation-circle' });
-      return;
-    }
-    const ok = await confirm({
-      title: 'Restart credential review?',
-      body: 'Your credentials go back to “pending review”. While pending, newly published listings wait until your credentials are verified again.',
-      ok: 'Submit document',
-    });
-    if (!ok) return;
-    const u = currentUser();
-    u.credentials = u.credentials || {};
-    if (u.type === 'agency') u.credentials.licenceFile = file.name;
-    else u.credentials.cardFile = file.name;
-    u.credentialStatus = 'pending';
-    saveUser(u);
-    log('Submitted an updated credential document', 'upload');
-    toast('Document received (file name only). Review restarted.');
-  };
   return (
     <section className="card p-5 sm:p-7">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -266,68 +490,136 @@ function Credentials({ user }) {
         </div>
         <span className={'badge ' + cs[1]}>{cs[0]}</span>
       </div>
-      <ol className="mt-6 grid gap-3 sm:grid-cols-3">
-        {steps.map(([t, d], i) => {
-          const done = i === 0 || st === 'verified';
-          const current = i === 1 && st !== 'verified';
-          return (
-            <li
-              key={t}
-              className={'rounded-lg border p-3 ' + (current ? 'border-warn/40 bg-warn-soft' : 'border-line')}
+      {!submitted && (
+        <div
+          className="mt-5 flex items-start gap-2.5 rounded-lg border border-warn/40 bg-warn-soft px-4 py-3 text-[13px] leading-[1.55] text-ink"
+          role="status"
+        >
+          <Icon name="exclamation-circle" className="mt-0.5 h-4 w-4 shrink-0 text-warn" />
+          <p>
+            <span className="font-semibold">Add your credentials to get verified.</span>{' '}
+            {user.type === 'agency'
+              ? 'Enter your agency licence details and upload your trade licence.'
+              : 'Enter your RERA BRN and upload your RERA card.'}{' '}
+            Listings you publish stay pending until your credentials are verified.
+          </p>
+        </div>
+      )}
+      <ol className="mt-6 grid gap-4 sm:grid-cols-3 sm:gap-0" aria-label="Verification progress">
+        {steps.map((s, i) => (
+          <li
+            key={s.title}
+            className="relative flex gap-3 sm:flex-col sm:items-center sm:gap-2 sm:px-2 sm:text-center"
+            aria-current={s.state === 'current' || s.state === 'blocked' ? 'step' : undefined}
+          >
+            {/* Connector from this step's circle to the next one's (desktop; circles are centred). */}
+            {i < steps.length - 1 && (
+              <span
+                aria-hidden="true"
+                className={
+                  'absolute top-[13px] right-[calc(-50%+22px)] left-[calc(50%+22px)] hidden h-0.5 rounded sm:block ' +
+                  (s.state === 'done' ? 'bg-ok' : 'bg-line')
+                }
+              />
+            )}
+            <span
+              aria-hidden="true"
+              className={
+                'relative z-[1] flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ' +
+                (s.state === 'done'
+                  ? 'bg-ok text-white'
+                  : s.state === 'blocked'
+                    ? 'bg-danger text-white'
+                    : s.state === 'current'
+                      ? 'bg-ink text-white'
+                      : 'border border-line bg-white text-muted')
+              }
             >
-              <div className="flex items-center gap-2">
-                <Icon
-                  name={done ? 'check-circle-fill' : current ? 'clock' : 'circle'}
-                  className={'h-4 w-4 ' + (done ? 'text-ok' : current ? 'text-warn' : 'text-muted')}
-                />
-                <span className="text-[13px] font-semibold text-ink">{t}</span>
-              </div>
-              <p className="mt-1 text-2xs text-muted">{d}</p>
-            </li>
-          );
-        })}
+              {s.state === 'done' ? (
+                <Icon name="check-lg" className="h-3.5 w-3.5" />
+              ) : s.state === 'blocked' ? (
+                <Icon name="exclamation-lg" className="h-3.5 w-3.5" />
+              ) : (
+                i + 1
+              )}
+            </span>
+            <span className="min-w-0">
+              <span
+                className={
+                  'block text-[13px] font-semibold ' +
+                  (s.state === 'todo' ? 'text-muted' : s.state === 'blocked' ? 'text-danger' : 'text-ink')
+                }
+              >
+                {s.title}
+                <span className="sr-only">
+                  {' — '}
+                  {{ done: 'completed', current: 'current step', blocked: 'needs action', todo: 'not started' }[s.state]}
+                </span>
+              </span>
+              <span className="mt-0.5 block text-2xs text-muted">{s.desc}</span>
+            </span>
+          </li>
+        ))}
       </ol>
-      {st === 'rejected' && credentialReview.reason && (
+      {submitted && st === 'rejected' && credentialReview.reason && (
         <div className="mt-5 rounded-lg border border-danger/20 bg-danger/5 px-4 py-3 text-sm text-danger">
           <p className="font-semibold">Verification needs correction</p>
           <p className="mt-1">{credentialReview.reason}</p>
-          {rejectedFields.length > 0 && (
-            <p className="mt-2 text-xs">Fields to review: {rejectedFields.join(', ')}</p>
-          )}
+          {rejectedFields.length > 0 && <p className="mt-2 text-xs">Fields to review: {rejectedFields.join(', ')}</p>}
         </div>
       )}
-      <dl className="mt-6 divide-y divide-line rounded-lg border border-line">
-        {rows.map(([k, v]) => (
-          <div key={k} className="flex flex-wrap justify-between gap-2 px-4 py-3 text-[13px]">
-            <dt className="text-muted">{k}</dt>
-            <dd className="font-semibold text-ink">
-              <CredentialValue value={v} />
-            </dd>
+      {showForm ? (
+        <CredentialsForm
+          key={user.type}
+          user={user}
+          onDone={() => setEditing(false)}
+          onCancel={submitted ? () => setEditing(false) : undefined}
+        />
+      ) : (
+        <>
+          <dl className="mt-6 divide-y divide-line rounded-lg border border-line">
+            {rows.map(([k, v]) => (
+              <div key={k} className="flex flex-wrap justify-between gap-2 px-4 py-3 text-[13px]">
+                <dt className="text-muted">{k}</dt>
+                <dd className="font-semibold text-ink">
+                  <CredentialValue value={v} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <div className="mt-5 flex items-start gap-2.5 rounded-lg bg-mist px-4 py-3 text-xs leading-[1.6] text-muted">
+            <Icon name="info-circle" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink" />
+            <p>
+              {developer
+                ? 'Your company name and logo are managed in your company profile. '
+                : 'Updating your credentials restarts the review. '}
+              Use demo verification to try publishing with verified credentials. This simulates a review without
+              checking RERA records.
+            </p>
           </div>
-        ))}
-      </dl>
-      <div className="mt-5 flex items-start gap-2.5 rounded-lg bg-mist px-4 py-3 text-xs leading-[1.6] text-muted">
-        <Icon name="info-circle" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink" />
-        <p>
-          Use demo verification to try publishing with verified credentials. This simulates a review without checking
-          RERA records. Submitting a new document restarts the review.
-        </p>
-      </div>
-      <div className="mt-5 flex flex-wrap gap-2">
-        <button type="button" className="btn btn-dark" onClick={verifyDemo} disabled={verifying || st === 'verified'}>
-          <Icon name="shield-check" />
-          {st === 'verified'
-            ? 'Professional credentials verified'
-            : verifying
-              ? 'Verifying…'
-              : 'Verify credentials (demo)'}
-        </button>
-        <label className="btn btn-outline cursor-pointer" htmlFor="p-newdoc">
-          <Icon name="upload" />
-          Submit updated document
-        </label>
-        <input id="p-newdoc" type="file" className="sr-only" accept=".pdf,.jpg,.jpeg,.png" onChange={onFile} />
-      </div>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <button type="button" className="btn btn-dark" onClick={verifyDemo} disabled={verifying || st === 'verified'}>
+              <Icon name="shield-check" />
+              {st === 'verified'
+                ? 'Professional credentials verified'
+                : verifying
+                  ? 'Verifying…'
+                  : 'Verify credentials (demo)'}
+            </button>
+            {developer ? (
+              <Link className="btn btn-outline" href="/profile">
+                <Icon name="building" />
+                Edit company profile
+              </Link>
+            ) : (
+              <button type="button" className="btn btn-outline" onClick={startEdit}>
+                <Icon name="pencil" />
+                Update credentials
+              </button>
+            )}
+          </div>
+        </>
+      )}
     </section>
   );
 }
@@ -1009,7 +1301,7 @@ export function Account() {
   useStoreVersion();
   const [tab, go] = useHashTabs(TABS);
   const user = currentUser();
-  const cs = credText(user);
+  const cs = credentialsSubmitted(user) ? credText(user) : ['Not submitted', 'badge-warn'];
   return (
     <div className="mx-auto max-w-[1100px]">
       <div className="flex flex-wrap items-center gap-4">
@@ -1020,7 +1312,8 @@ export function Account() {
           <p className="text-xs font-semibold tracking-[.12em] text-muted uppercase">Account · private</p>
           <h1 className="h2 text-[24px] lg:text-[28px]">{user.name}</h1>
           <p className="mt-0.5 text-[13px] text-muted">
-            {user.type === 'agency' ? 'Agency account' : 'Licensed broker'} · Member since {fmtDate(user.createdAt)}
+            {user.type === 'agency' ? 'Agency account' : user.type === 'developer' ? 'Developer account' : 'Licensed broker'}{' '}
+            · Member since {fmtDate(user.createdAt)}
           </p>
         </div>
         <span className={'badge ' + cs[1]}>{'Credentials ' + cs[0].toLowerCase()}</span>

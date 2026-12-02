@@ -58,6 +58,98 @@ export function confirmationCodeEmail({ name, code }: { name: string; code: stri
   };
 }
 
+/** Payment receipt for a membership payment (first payment and monthly renewals). */
+export function paymentReceiptEmail({
+  name,
+  email,
+  planName,
+  accountLabel,
+  amount,
+  currency,
+  reference,
+  paidAt,
+  invoiceNumber,
+  invoiceUrl,
+  invoicePdf,
+  renewal = false,
+}: {
+  name: string;
+  email: string;
+  planName: string;
+  accountLabel: string;
+  amount: number;
+  currency: string;
+  reference: string;
+  paidAt: Date;
+  invoiceNumber?: string | null;
+  invoiceUrl?: string | null;
+  invoicePdf?: string | null;
+  renewal?: boolean;
+}) {
+  const first = escapeHtml((name || '').trim().split(/\s+/)[0] || 'there');
+  const cur = (currency || 'AED').toUpperCase();
+  const total = `${cur} ${amount.toLocaleString('en-AE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const date = paidAt.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Dubai' });
+  const description = `${planName} membership — ${accountLabel}${renewal ? ' (monthly renewal)' : ''}`;
+  const receiptNo = invoiceNumber || reference;
+  const rows: Array<[string, string]> = [
+    ['Receipt number', receiptNo],
+    ['Date paid', date],
+    ['Billed to', `${name} · ${email}`],
+    ['Description', description],
+    ['Billing period', 'Monthly'],
+  ];
+  const cell = (first: boolean) => `padding:11px 16px;${first ? '' : `border-top:1px solid ${LINE};`}`;
+  const accountUrl = `${siteUrl()}/account#plan`;
+  return {
+    subject: `Your Emirate08 receipt — ${total}`,
+    text: [
+      `Hi ${first},`,
+      '',
+      `Thank you for your payment. Here is your receipt.`,
+      '',
+      ...rows.map(([k, v]) => `${k}: ${v}`),
+      `Amount paid: ${total}`,
+      '',
+      invoiceUrl ? `View invoice: ${invoiceUrl}` : '',
+      invoicePdf ? `Download PDF: ${invoicePdf}` : '',
+      `Manage your membership: ${accountUrl}`,
+      '',
+      'Payments are processed securely by Stripe.',
+    ]
+      .filter((line, i, all) => line || all[i - 1])
+      .join('\n'),
+    html: layout({
+      preheader: `Receipt ${receiptNo} · ${total} paid on ${date}`,
+      body: `
+        <p style="margin:0 0 6px;font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:${MUTED};">Payment receipt</p>
+        <h1 style="margin:0 0 8px;font-family:Georgia,'Times New Roman',serif;font-size:30px;font-weight:600;">${escapeHtml(total)}</h1>
+        <p style="margin:0 0 22px;font-size:15px;line-height:1.6;color:${MUTED};">Hi ${first}, thank you for your payment. Keep this email for your records.</p>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;border:1px solid ${LINE};border-radius:10px;font-size:14px;">
+          ${rows
+            .map(
+              ([k, v], i) =>
+                `<tr><td style="${cell(i === 0)}color:${MUTED};white-space:nowrap;">${escapeHtml(k)}</td><td align="right" style="${cell(i === 0)}font-weight:600;">${escapeHtml(v)}</td></tr>`,
+            )
+            .join('')}
+          <tr><td style="padding:13px 16px;border-top:1px solid ${LINE};background:${PAPER};font-weight:600;">Amount paid</td><td align="right" style="padding:13px 16px;border-top:1px solid ${LINE};background:${PAPER};font-weight:700;">${escapeHtml(total)}</td></tr>
+        </table>
+        ${
+          invoiceUrl || invoicePdf
+            ? `<p style="margin:0 0 22px;font-size:14px;line-height:1.6;">${[
+                invoiceUrl ? `<a href="${escapeHtml(invoiceUrl)}" style="color:${INK};font-weight:600;">View invoice</a>` : '',
+                invoicePdf ? `<a href="${escapeHtml(invoicePdf)}" style="color:${INK};font-weight:600;">Download PDF</a>` : '',
+              ]
+                .filter(Boolean)
+                .join(' &nbsp;·&nbsp; ')}</p>`
+            : ''
+        }
+        <a href="${accountUrl}" style="display:inline-block;background:${INK};color:#FFFFFF;text-decoration:none;font-size:15px;font-weight:600;padding:13px 22px;border-radius:8px;">Manage membership &rarr;</a>
+        <p style="margin:22px 0 0;font-size:12px;line-height:1.6;color:${MUTED};">Payments are processed securely by Stripe. Questions about this charge? Reply to this email or visit <a href="${siteUrl()}/help" style="color:${MUTED};">our help centre</a>.</p>`,
+    }),
+  };
+}
+
 export function professionalWelcomeEmail({
   name,
   accountLabel,

@@ -8,6 +8,9 @@ import {
   completeProfessionalCheckoutAction,
   sendEmailCodeAction,
   confirmEmailCodeAction,
+  startRegistrationAction,
+  resendRegistrationCodeAction,
+  completeRegistrationAction,
 } from '@/app/actions';
 /*
  * Emirate08 client data layer. Supabase Postgres, accessed through authenticated
@@ -356,6 +359,15 @@ export async function verifyDemoCredentials() {
   write('session', { userId: activeUser.id });
   return activeUser;
 }
+/** Account → Credentials: saves the professional credentials and (re)starts their review. */
+export async function submitCredentials(credentials, extra = {}) {
+  if (!activeUser) throw new Error('Sign in to submit your credentials.');
+  const result = await updateAccountAction({ ...extra, credentials, credentialStatus: 'pending' });
+  if (!result.ok) throw new Error(result.error || 'Could not submit your credentials. Please try again.');
+  activeUser = { ...activeUser, ...result.user };
+  write('session', { userId: activeUser.id });
+  return activeUser;
+}
 export async function deleteUser(id, password) {
   if (!activeUser || activeUser.id !== id) return false;
   const result = await deleteAccountAction(password);
@@ -435,10 +447,53 @@ export function checkRegistrationEmail(email) {
     }));
 }
 
-/** Everyone registers as a buyer; professionals upgrade afterwards through Stripe Checkout (`startProfessionalCheckout`). */
-export function register(payload) {
-  const profile = {
-    legalName: payload.name,
+/**
+ * Email sign-up, step 1: checks the details and emails a six-digit code. The account is only created
+ * (and signed in) by `completeRegistration` once the code is confirmed.
+ */
+export function startRegistration(payload) {
+  return startRegistrationAction({
+    name: payload.name,
+    email: payload.email,
+    password: payload.password,
+    profile: newAccountProfile(payload.name),
+  })
+    .then((result) =>
+      result.ok
+        ? { ok: true, email: result.email }
+        : { ok: false, field: result.field || (result.status === 409 ? 'email' : 'form'), message: result.error },
+    )
+    .catch((error) => ({ ok: false, field: 'form', message: error?.message || 'Could not reach the server.' }));
+}
+
+export async function resendRegistrationCode() {
+  try {
+    const result = await resendRegistrationCodeAction();
+    return result.ok
+      ? { ok: true, email: result.email }
+      : { ok: false, expired: !!result.expired, message: result.error || 'Could not send a new code.' };
+  } catch (error) {
+    return { ok: false, message: error?.message || 'Could not reach the server.' };
+  }
+}
+
+/** Email sign-up, step 2: confirms the code; the account is created and signed in. */
+export async function completeRegistration(code) {
+  try {
+    const result = await completeRegistrationAction(code);
+    if (!result.ok)
+      return { ok: false, expired: !!result.expired, message: result.error || 'Could not confirm your email.' };
+    await activateUser(result.user);
+    write('session', { userId: result.user.id });
+    return { ok: true, user: currentUser() };
+  } catch (error) {
+    return { ok: false, message: error?.message || 'Could not reach the server.' };
+  }
+}
+
+function newAccountProfile(name) {
+  return {
+    legalName: name,
     credentials: {},
     trial: false,
     notifications: { enquiries: true, network: true, selection: true, billing: true, product: false },
@@ -453,32 +508,6 @@ export function register(payload) {
     },
     prefs: { language: 'English', currency: 'AED', contact: 'email' },
   };
-
-  return authenticateAction({
-    action: 'register',
-    name: payload.name,
-    email: payload.email,
-    password: payload.password,
-    accountType: 'buyer',
-    plan: 'starter',
-    profile,
-  })
-    .then(async (result) => {
-      if (!result.ok)
-        return {
-          ok: false,
-          field: result.field || (result.status === 409 ? 'email' : 'form'),
-          message: result.error,
-        };
-      await activateUser(result.user);
-      return { ok: true, user: currentUser() };
-    })
-    .catch((error) => ({
-      ok: false,
-      user: undefined,
-      field: 'form',
-      message: error.message || 'Could not reach the server.',
-    }));
 }
 
 /** Sets up the professional portfolio once an account has been upgraded. */

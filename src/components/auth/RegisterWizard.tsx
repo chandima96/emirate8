@@ -17,10 +17,11 @@ import {
   loadSessionUser,
   sendEmailCode,
   confirmEmailCode,
+  resendRegistrationCode,
+  completeRegistration,
   plans,
 } from '@/lib/store';
-import { uploadRegistrationEvidence } from '@/lib/mediaClient';
-import { cx, fmtBytes } from '@/lib/utils';
+import { cx } from '@/lib/utils';
 import { FieldError, errProps, SignedInNote, safeNext } from './authShared';
 import { QuickBuyerForm } from './QuickBuyerForm';
 import { MembershipShowcase } from './MembershipShowcase';
@@ -28,26 +29,27 @@ import { StripePayment } from './StripePayment';
 
 /*
  * Registration, modelled on how marketplaces such as Zillow handle professionals:
- *   1. Everyone creates one account (name, email, password — or Google).
- *   2. Everyone confirms their email with a six-digit code (Google sign-ups are already confirmed).
+ *   1. Everyone enters their details (name, email, password — or Google).
+ *   2. Everyone confirms their email with a six-digit code; only then is the account created and signed in
+ *      (Google sign-ups are already confirmed).
  *   3. Brokers, agencies and developers then upgrade that account at /register/professional:
- *      account type → credentials → membership → Stripe Checkout.
+ *      account type → membership → Stripe Checkout → Account → Credentials (documents for review).
  * A `?type=` on /register (from the "For professionals" pages) carries people straight on to step 3.
  */
 const PRO = ['broker', 'agency', 'developer'];
 const ACCOUNT_STEPS = ['Your account', 'Confirm email'];
-const PRO_STEPS = ['Account type', 'Credentials', 'Membership'];
+/* Credentials (RERA card, trade licence…) are added after payment, under Account → Credentials. */
+const PRO_STEPS = ['Account type', 'Membership'];
 const DRAFT_KEY = 'e08:pro-draft';
-const PERSIST = ['r-brn', 'r-expiry', 'r-agency', 'r-orn', 'r-tl', 'r-agents'];
 const TYPES: Array<{ id: string; title: string; icon: string; desc: string }> = [
   { id: 'broker', title: 'Licensed Broker', icon: 'person-check', desc: 'For individual real estate professionals.' },
   { id: 'agency', title: 'Real Estate Agency', icon: 'building', desc: 'For companies managing agents and property portfolios.' },
   { id: 'developer', title: 'Property Developer', icon: 'buildings', desc: 'For developers publishing projects and inventory.' },
 ];
-/* Account-type step: buyers are listed too and simply continue to the site. */
+/* Account-type step: the professional types first, then buyers (who simply continue to the site). */
 const CHOICES = [
-  { id: 'buyer', title: 'Buyer or Tenant', icon: 'house-heart', desc: 'Search, save homes and contact brokers directly.' },
   ...TYPES,
+  { id: 'buyer', title: 'Buyer or Tenant', icon: 'house-heart', desc: 'Search, save homes and contact brokers directly.' },
 ];
 /* Left-hand artwork for each account type (crossfades as the choice changes). */
 const ART = [
@@ -59,7 +61,6 @@ const ART = [
 ];
 const ArtContext = createContext<(id: string | null) => void>(() => {});
 const TYPE_LABEL = { broker: 'broker', agency: 'agency', developer: 'developer' };
-const MAX = 10 * 1024 * 1024;
 
 const proType = (t) => (PRO.includes(t) ? t : null);
 
@@ -156,7 +157,7 @@ export function RegisterWizard({ mode = 'signup' }: { mode?: 'signup' | 'profess
               </h1>
               <p className="mt-4 text-[14px] leading-[1.65] text-[#C9D2CF]">
                 {professional
-                  ? 'Create your account, confirm your email, then add your professional credentials.'
+                  ? 'Create your account, confirm your email, then choose your membership.'
                   : 'One account to save homes, contact brokers and follow developer launches.'}
               </p>
               <ul className="mt-7 space-y-3 border-t border-white/15 pt-6 text-[13px] text-white">
@@ -268,10 +269,11 @@ function Progress({ names, current }: { names: string[]; current: number }) {
 function SignupFlow({ qType, qPlan, next, stay }) {
   const router = useRouter();
   const [startUser] = useState(() => currentUser());
-  // A signed-in buyer who has not confirmed their email picks up at the code step.
-  const [stage, setStage] = useState<'details' | 'verify'>(() =>
-    startUser && startUser.type === 'buyer' && !emailVerified(startUser) ? 'verify' : 'details',
-  );
+  // An older signed-in buyer account that never confirmed its email picks up at the code step.
+  const legacyUnverified = !!startUser && startUser.type === 'buyer' && !emailVerified(startUser);
+  const [stage, setStage] = useState<'details' | 'verify'>(() => (legacyUnverified ? 'verify' : 'details'));
+  // New sign-ups: the code has been emailed here; the account is created once it is confirmed.
+  const [pendingEmail, setPendingEmail] = useState('');
   const proHref = professionalHref(qType, qPlan);
   const names = qType ? [...ACCOUNT_STEPS, ...PRO_STEPS] : ACCOUNT_STEPS;
 
@@ -290,36 +292,43 @@ function SignupFlow({ qType, qPlan, next, stay }) {
     <section>
       {!stay && stage === 'details' && <SignedInNote className="mt-4" />}
       <Progress names={names} current={stage === 'verify' ? 2 : 1} />
-      {stage === 'details' ? (
-        <div key="details" className="auth-step mt-8 lg:mt-10">
-          <QuickBuyerForm
-            heading={
-              qType ? (
-                <>
-                  Start With Your <em className="f font-normal">Account.</em>
-                </>
-              ) : undefined
-            }
-            intro={
-              qType
-                ? `Create your Emirate08 account first. After confirming your email you'll add your ${TYPE_LABEL[qType]} credentials and choose a membership.`
-                : undefined
-            }
-            submitLabel={qType ? 'Create account & continue' : 'Create account'}
-            googleNext={qType ? proHref : next || undefined}
-            onSuccess={() => setStage('verify')}
-          />
-          {!qType && (
-            <p className="mt-6 rounded-lg border border-line bg-white px-4 py-3 text-[13px] leading-[1.6] text-muted">
-              <i className="bi bi-briefcase mr-1.5 text-ink" aria-hidden="true" />
-              Broker, agency or developer? Create your account here first — after confirming your email you can
-              choose your account type and add your professional credentials.
-            </p>
-          )}
-        </div>
-      ) : (
+      {/* Kept mounted while confirming the code, so "Back" returns to the details as entered. */}
+      <div key="details" className="auth-step mt-8 lg:mt-10" hidden={stage !== 'details'}>
+        <QuickBuyerForm
+          heading={
+            qType ? (
+              <>
+                Start With Your <em className="f font-normal">Account.</em>
+              </>
+            ) : undefined
+          }
+          intro={
+            qType
+              ? `Create your Emirate08 account first. After confirming your email you'll choose your ${TYPE_LABEL[qType]} membership, then add your credentials from your account.`
+              : undefined
+          }
+          submitLabel={qType ? 'Create account & continue' : 'Create account'}
+          googleNext={qType ? proHref : next || undefined}
+          onSuccess={(email) => {
+            setPendingEmail(email);
+            setStage('verify');
+          }}
+        />
+        {!qType && (
+          <p className="mt-6 rounded-lg border border-line bg-white px-4 py-3 text-[13px] leading-[1.6] text-muted">
+            <i className="bi bi-briefcase mr-1.5 text-ink" aria-hidden="true" />
+            Broker, agency or developer? Create your account here first — after confirming your email you can
+            choose your account type and membership.
+          </p>
+        )}
+      </div>
+      {stage === 'verify' && (
         <div key="verify" className="auth-step mt-8 lg:mt-10">
-          <EmailConfirm onConfirmed={confirmed} />
+          {legacyUnverified ? (
+            <EmailConfirm onConfirmed={confirmed} />
+          ) : (
+            <EmailConfirm signup email={pendingEmail} onConfirmed={confirmed} onBack={() => setStage('details')} />
+          )}
         </div>
       )}
     </section>
@@ -330,14 +339,28 @@ function SignupFlow({ qType, qPlan, next, stay }) {
 /* Email confirmation — the same step for every account type               */
 /* ======================================================================= */
 
-function EmailConfirm({ onConfirmed }) {
+/**
+ * The six-digit code step. `signup`: a new email sign-up whose code was already sent — confirming it creates
+ * the account and signs it in. Otherwise: confirms the email of the signed-in account.
+ */
+function EmailConfirm({
+  onConfirmed,
+  signup = false,
+  email: signupEmail = '',
+  onBack,
+}: {
+  onConfirmed: () => void;
+  signup?: boolean;
+  email?: string;
+  onBack?: () => void;
+}) {
   const { toast } = useFeedback();
-  const [email, setEmail] = useState(() => currentUser()?.email || '');
+  const [email, setEmail] = useState(() => (signup ? signupEmail : currentUser()?.email || ''));
   const [digits, setDigits] = useState(['', '', '', '', '', '']);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [sending, setSending] = useState(true);
-  const [secs, setSecs] = useState(0);
+  const [sending, setSending] = useState(!signup);
+  const [secs, setSecs] = useState(signup ? 30 : 0);
   const [done, setDone] = useState(false);
   const refs = useRef<Array<HTMLInputElement | null>>([]);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -346,13 +369,13 @@ function EmailConfirm({ onConfirmed }) {
   const send = async (manual = false) => {
     setSending(true);
     setError('');
-    const result = await sendEmailCode();
+    const result = signup ? await resendRegistrationCode() : await sendEmailCode();
     setSending(false);
     if (!result.ok) {
       setError(result.message);
       return;
     }
-    if (result.alreadyVerified) {
+    if ('alreadyVerified' in result && result.alreadyVerified) {
       setDone(true);
       return;
     }
@@ -366,6 +389,11 @@ function EmailConfirm({ onConfirmed }) {
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    // A new sign-up's code was sent with its details.
+    if (signup) {
+      setTimeout(() => refs.current[0]?.focus(), 60);
+      return;
+    }
     if (sentOnce.current) return;
     sentOnce.current = true;
     void send();
@@ -386,7 +414,7 @@ function EmailConfirm({ onConfirmed }) {
       return;
     }
     setBusy(true);
-    const result = await confirmEmailCode(entered);
+    const result = signup ? await completeRegistration(entered) : await confirmEmailCode(entered);
     setBusy(false);
     if (!result.ok) {
       setError(result.message);
@@ -498,16 +526,22 @@ function EmailConfirm({ onConfirmed }) {
           </button>
           .
         </p>
-        <div className="mt-8 flex border-t border-line pt-5">
+        <div className="mt-8 flex items-center justify-between gap-3 border-t border-line pt-5">
+          {onBack && (
+            <button type="button" className="auth-press btn btn-ghost" onClick={onBack} disabled={busy}>
+              <i className="bi bi-arrow-left" aria-hidden="true" />
+              Back
+            </button>
+          )}
           <button type="submit" className="auth-press btn btn-dark btn-lg ml-auto" disabled={sending || busy} aria-busy={busy}>
             {busy ? (
               <>
                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                Confirming
+                {signup ? 'Creating account' : 'Confirming'}
               </>
             ) : (
               <>
-                Confirm email
+                {signup ? 'Confirm & create account' : 'Confirm email'}
                 <i className="bi bi-arrow-right" aria-hidden="true" />
               </>
             )}
@@ -543,6 +577,8 @@ function UpgradeFlow({ qType, qPlan, qCheckout, qSession, next }) {
   }, [known]);
   // Paid through the embedded checkout (session id), or back from Stripe's hosted page.
   const [paidSession, setPaidSession] = useState<string | null>(null);
+  // Upgraded in this visit without payment (unpriced plan): show the success screen, not a redirect.
+  const [upgradedNow, setUpgradedNow] = useState(false);
   const returningFromStripe = qCheckout === 'success' || !!paidSession;
 
   // Not signed in: create the account first, then come back here.
@@ -551,7 +587,7 @@ function UpgradeFlow({ qType, qPlan, qCheckout, qSession, next }) {
   }, [known, user, qType, qPlan, router]);
 
   // Already a professional (and not just back from paying): nothing to set up, go home.
-  const alreadyPro = !!user && user.type !== 'buyer' && !returningFromStripe;
+  const alreadyPro = !!user && user.type !== 'buyer' && !returningFromStripe && !upgradedNow;
   useEffect(() => {
     if (alreadyPro) router.replace('/');
   }, [alreadyPro, router]);
@@ -559,7 +595,7 @@ function UpgradeFlow({ qType, qPlan, qCheckout, qSession, next }) {
   if (!user) return <div className="min-h-[480px]" />;
 
   if (user.type !== 'buyer') {
-    return returningFromStripe ? <ProSuccess paid /> : <div className="min-h-[480px]" />;
+    return returningFromStripe || upgradedNow ? <ProSuccess paid={returningFromStripe} /> : <div className="min-h-[480px]" />;
   }
 
   if (returningFromStripe) {
@@ -585,7 +621,10 @@ function UpgradeFlow({ qType, qPlan, qCheckout, qSession, next }) {
       qType={qType}
       qPlan={qPlan}
       cancelled={qCheckout === 'cancelled'}
-      onUpgraded={setUser}
+      onUpgraded={(u) => {
+        setUpgradedNow(true);
+        setUser(u);
+      }}
       onPaid={setPaidSession}
       next={next}
     />
@@ -695,15 +734,17 @@ function EmbeddedPayment({ names, clientSecret, onComplete, onBack }) {
 }
 
 const REDIRECT_MS = 4000;
+/** Where a new professional goes next: adding the credentials the verification team reviews. */
+const AFTER_UPGRADE = '/account#credentials';
 
-/** Upgrade done: animated confirmation, then on to the home page. */
+/** Upgrade done: animated confirmation, then on to Account → Credentials to add documents for review. */
 function ProSuccess({ paid = false }: { paid?: boolean }) {
   const router = useRouter();
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     ref.current?.focus();
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    const timer = setTimeout(() => router.replace('/'), REDIRECT_MS);
+    const timer = setTimeout(() => router.replace(AFTER_UPGRADE), REDIRECT_MS);
     return () => clearTimeout(timer);
   }, [router]);
   return (
@@ -730,16 +771,16 @@ function ProSuccess({ paid = false }: { paid?: boolean }) {
         )}
       </h2>
       <p className="auth-rise mt-2 max-w-[420px] text-[14px] leading-[1.65] text-muted" style={{ '--d': 7 } as React.CSSProperties}>
-        Your account is now a professional account. We&apos;ve emailed you a confirmation — your credentials will be
-        reviewed shortly.
+        Your account is now a professional account and we&apos;ve emailed you a confirmation. Next, add your
+        credentials so our team can verify your account.
       </p>
       <div className="auth-rise mt-8 w-full max-w-[260px]" style={{ '--d': 8 } as React.CSSProperties}>
         <div className="h-1 overflow-hidden rounded-full bg-line">
           <span className="pay-done-bar block h-full bg-ink" style={{ animationDuration: `${REDIRECT_MS}ms` }} />
         </div>
         <p className="mt-3 text-xs text-muted">
-          Taking you to the home page…{' '}
-          <Link href="/" replace className="link">
+          Taking you to your credentials…{' '}
+          <Link href={AFTER_UPGRADE} replace className="link">
             Go now
           </Link>
         </p>
@@ -750,12 +791,9 @@ function ProSuccess({ paid = false }: { paid?: boolean }) {
 
 /** Draft first, then ?type= and ?plan=. A type from the link skips the type step. */
 function initialState(qType, qPlan, pending) {
-  const st = { step: 1, type: null, plan: null, planTouched: false, v: {} };
+  const st = { step: 1, type: null, plan: null, planTouched: false };
   const draft = loadDraft();
   if (draft) {
-    Object.keys(draft.v || {}).forEach((id) => {
-      if (PERSIST.includes(id) && draft.v[id]) st.v[id] = draft.v[id];
-    });
     st.planTouched = !!draft.planTouched;
     if (proType(draft.type)) st.type = draft.type;
     if (draft.plan) st.plan = draft.plan;
@@ -774,15 +812,8 @@ function initialState(qType, qPlan, pending) {
     st.plan = `${st.type}-bronze`;
     st.planTouched = false;
   }
-  st.step = draft?.step >= 2 && st.type ? Math.min(draft.step, 3) : qType ? 2 : 1;
+  st.step = (draft?.step >= 2 || qType) && st.type ? 2 : 1;
   return st;
-}
-
-/** Documents uploaded before a cancelled checkout, so they need not be uploaded again. */
-function pendingFiles(pending, type) {
-  const creds = pending && pending.type === type ? pending.credentials || {} : {};
-  const pick = (f) => (f && f.url ? { name: f.name || 'Uploaded document', size: f.size, type: f.type, url: f.url, id: f.id } : null);
-  return { cardFile: pick(creds.cardFile), licenceFile: pick(creds.licenceFile), developerLogo: pick(creds.developerLogo) };
 }
 
 function ProfessionalWizard({ user, qType, qPlan, cancelled, onUpgraded, onPaid, next }) {
@@ -791,7 +822,7 @@ function ProfessionalWizard({ user, qType, qPlan, cancelled, onUpgraded, onPaid,
   const [checkout, setCheckout] = useState<{ clientSecret: string; sessionId: string } | null>(null);
   const pending = user.pendingUpgrade || null;
   const [init] = useState(() => initialState(qType, qPlan, pending));
-  const [step, setStep] = useState(cancelled && init.type ? 3 : init.step);
+  const [step, setStep] = useState(cancelled && init.type ? 2 : init.step);
   const [type, setTypeState] = useState(init.type);
   const planCards = Object.values(plans())
     .filter((item) => item.roleAudience === type)
@@ -808,8 +839,6 @@ function ProfessionalWizard({ user, qType, qPlan, cancelled, onUpgraded, onPaid,
     }));
   const [plan, setPlanState] = useState(init.plan);
   const [planTouched, setPlanTouched] = useState(init.planTouched);
-  const [v, setV] = useState(() => ({ ...init.v }));
-  const [files, setFiles] = useState(() => pendingFiles(pending, init.type));
   const [checks, setChecks] = useState({ 'r-terms': false, 'r-privacy': false });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [typeError, setTypeError] = useState(false);
@@ -832,17 +861,16 @@ function ProfessionalWizard({ user, qType, qPlan, cancelled, onUpgraded, onPaid,
   const selectedPlan = plans()[plan];
   const price = typeof selectedPlan?.price === 'number' && selectedPlan.price > 0 ? selectedPlan.price : null;
 
-  /* ---------- Draft persistence (no files) ---------- */
+  /* ---------- Draft persistence ---------- */
   useEffect(() => {
     if (doneRef.current) return;
-    const d = { step, type, plan, planTouched, v: {} };
-    PERSIST.forEach((id) => (d.v[id] = v[id] || ''));
+    const d = { step, type, plan, planTouched };
     try {
       sessionStorage.setItem(DRAFT_KEY, JSON.stringify(d));
     } catch {
       /* ignore */
     }
-  }, [step, type, plan, planTouched, v]);
+  }, [step, type, plan, planTouched]);
 
   useEffect(() => {
     const f = fieldsetRefs.current[step];
@@ -856,18 +884,7 @@ function ProfessionalWizard({ user, qType, qPlan, cancelled, onUpgraded, onPaid,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
 
-  const val = (id) => String(v[id] || '').trim();
   const clearErr = (id) => setErrors((e) => (e[id] ? { ...e, [id]: null } : e));
-  const bind = (id) => ({
-    id,
-    value: v[id] || '',
-    onChange: (e) => {
-      const value = e.target.value;
-      setV((s) => ({ ...s, [id]: value }));
-      clearErr(id);
-    },
-    ...errProps(id, errors[id]),
-  });
   const bindCheck = (id) => ({
     id,
     type: 'checkbox',
@@ -891,7 +908,6 @@ function ProfessionalWizard({ user, qType, qPlan, cancelled, onUpgraded, onPaid,
     if (t === 'buyer') return;
     setPlanState(`${t}-bronze`);
     setPlanTouched(false);
-    setFiles(pendingFiles(pending, t));
   };
   const setPlan = (p) => {
     setPlanState(p);
@@ -926,30 +942,10 @@ function ProfessionalWizard({ user, qType, qPlan, cancelled, onUpgraded, onPaid,
       setTypeError(false);
     }
     if (n === 2) {
-      if (type === 'agency') {
-        if (val('r-agency').length < 2) fail('r-agency', 'Enter the registered agency name.');
-        if (!/^\d{3,8}$/.test(val('r-orn'))) fail('r-orn', 'Enter a valid ORN (numbers only).');
-        if (!/^[A-Za-z0-9-]{4,15}$/.test(val('r-tl'))) fail('r-tl', 'Enter the trade licence number.');
-        if (!files.licenceFile) fail('r-tlfile', 'Upload a copy of your trade licence.');
-        if (val('r-agents') && (+val('r-agents') < 1 || +val('r-agents') > 5000))
-          fail('r-agents', 'Enter a number between 1 and 5,000.');
-      } else if (type === 'broker') {
-        if (!/^\d{3,8}$/.test(val('r-brn'))) fail('r-brn', 'Enter your BRN (numbers only).');
-        if (!files.cardFile) fail('r-card', 'Upload a copy of your RERA card.');
-        const exp = val('r-expiry');
-        if (!exp) fail('r-expiry', 'Enter the expiry date shown on your card.');
-        else if (new Date(exp) <= new Date()) fail('r-expiry', 'This card has expired — renew it before registering.');
-      }
-    }
-    if (n === 3) {
       if (!checks['r-terms']) fail('r-terms', 'Please accept the Terms of Service.');
       if (!checks['r-privacy']) fail('r-privacy', 'Please confirm the Privacy Policy and PDPL consent.');
     }
-    const stepFields = {
-      1: [],
-      2: ['r-brn', 'r-card', 'r-expiry', 'r-agency', 'r-orn', 'r-tl', 'r-tlfile', 'r-agents'],
-      3: ['r-terms', 'r-privacy'],
-    }[n];
+    const stepFields = { 1: [], 2: ['r-terms', 'r-privacy'] }[n];
     setErrors((current) => {
       const next = { ...current };
       stepFields.forEach((id) => delete next[id]);
@@ -965,48 +961,14 @@ function ProfessionalWizard({ user, qType, qPlan, cancelled, onUpgraded, onPaid,
     setStep(n);
   };
 
-  /* Upload the documents, save the details, then pay with Stripe (or finish straight away for unpriced plans). */
+  /* Save the membership choice, then pay with Stripe (or finish straight away for unpriced plans).
+     Credentials are added afterwards under Account → Credentials. */
   const submitUpgrade = async () => {
     if (busy) return;
-    // Credentials can be missing after returning from a cancelled checkout in a new session.
-    if (!validate(2)) {
-      go(2);
-      return;
-    }
     setBusy(true);
     setSubmitError('');
     setShowCancelled(false);
-    const creds =
-      type === 'agency'
-        ? {
-            agencyName: val('r-agency'),
-            orn: val('r-orn'),
-            tradeLicence: val('r-tl'),
-            licenceFile: files.licenceFile,
-            agents: val('r-agents'),
-          }
-        : type === 'developer'
-          ? { developerName: user.name, developerLogo: files.developerLogo }
-          : { brn: val('r-brn'), expiry: val('r-expiry'), cardFile: files.cardFile };
-    try {
-      for (const key of ['cardFile', 'licenceFile', 'developerLogo']) {
-        const file = creds[key];
-        if (file?.file) creds[key] = await uploadRegistrationEvidence(file.file, file.name);
-      }
-    } catch (error) {
-      setBusy(false);
-      go(2);
-      const field = type === 'agency' ? 'r-tlfile' : type === 'developer' ? 'r-developer-logo' : 'r-card';
-      setErrors((er) => ({ ...er, [field]: error instanceof Error ? error.message : 'Could not upload your document.' }));
-      return;
-    }
-    // Keep the uploaded copies so a cancelled checkout doesn't ask for them again.
-    setFiles((current) => ({
-      cardFile: creds.cardFile || current.cardFile,
-      licenceFile: creds.licenceFile || current.licenceFile,
-      developerLogo: creds.developerLogo || current.developerLogo,
-    }));
-
+    const creds = type === 'developer' ? { developerName: user.name } : {};
     const res = await startProfessionalCheckout({ type, plan: plan || `${type}-bronze`, credentials: creds });
     if (!res.ok) {
       setBusy(false);
@@ -1038,16 +1000,15 @@ function ProfessionalWizard({ user, qType, qPlan, cancelled, onUpgraded, onPaid,
       router.push(next || '/');
       return;
     }
-    if (step < 3) {
+    if (step === 1) {
       // Reaching the membership step grows the full-screen plan showcase out of the form.
-      if (step === 2) openShowcase(formRef.current);
-      go(step + 1);
+      openShowcase(formRef.current);
+      go(2);
       return;
     }
     void submitUpgrade();
   };
 
-  const credKind = type === 'agency' ? 'agency' : type === 'developer' ? 'developer' : 'broker';
   const names = PRO_STEPS;
 
   if (success) return <ProSuccess />;
@@ -1117,10 +1078,16 @@ function ProfessionalWizard({ user, qType, qPlan, cancelled, onUpgraded, onPaid,
           </p>
           <div className="mt-6 grid gap-3" role="radiogroup" aria-label="Account type" onKeyDown={radioKeys(CHOICES, setType)}>
             {CHOICES.map((t, i) => [
-              i === 1 && (
-                <div key="divider" className="flex items-center gap-3 pt-3 pb-1 text-2xs font-semibold tracking-[.12em] text-muted uppercase">
+              (i === 0 || t.id === 'buyer') && (
+                <div
+                  key={`divider-${t.id}`}
+                  className={cx(
+                    'flex items-center gap-3 pb-1 text-2xs font-semibold tracking-[.12em] text-muted uppercase',
+                    i > 0 && 'pt-3',
+                  )}
+                >
                   <span className="h-px flex-1 bg-line" />
-                  Professional accounts
+                  {t.id === 'buyer' ? 'Personal account' : 'Professional accounts'}
                   <span className="h-px flex-1 bg-line" />
                 </div>
               ),
@@ -1129,7 +1096,7 @@ function ProfessionalWizard({ user, qType, qPlan, cancelled, onUpgraded, onPaid,
                 type="button"
                 role="radio"
                 aria-checked={type === t.id}
-                tabIndex={type === t.id || (!type && t.id === 'buyer') ? 0 : -1}
+                tabIndex={type === t.id || (!type && i === 0) ? 0 : -1}
                 className="option-card auth-rise"
                 style={{ '--d': i + 1 } as React.CSSProperties}
                 data-type={t.id}
@@ -1154,136 +1121,12 @@ function ProfessionalWizard({ user, qType, qPlan, cancelled, onUpgraded, onPaid,
           )}
         </fieldset>
 
-        {/* STEP 2: credentials */}
+        {/* STEP 2: membership */}
         <fieldset
           ref={(el) => {
             fieldsetRefs.current[2] = el;
           }}
           hidden={step !== 2}
-          className="auth-step"
-        >
-          <legend className="sr-only">Professional credentials</legend>
-          <h2 className="h2 text-[26px] lg:text-[30px]" tabIndex={-1} data-step-heading>
-            Your Professional <em className="f font-normal">Details.</em>
-          </h2>
-          <p className="mt-2 text-[14px] text-muted">
-            Provide the information required to review your real estate credentials.
-          </p>
-          <div className="mt-6 grid gap-4 sm:grid-cols-2" hidden={credKind !== 'broker'}>
-            <TextField
-              id="r-brn"
-              label="RERA BRN"
-              hint="The number printed on your RERA broker card."
-              error={errors['r-brn']}
-            >
-              <input
-                name="brn"
-                className="input"
-                inputMode="numeric"
-                placeholder="Broker Registration Number"
-                {...bind('r-brn')}
-              />
-            </TextField>
-            <TextField id="r-expiry" label="RERA Card Expiry Date" error={errors['r-expiry']}>
-              <input name="expiry" type="date" className="input" {...bind('r-expiry')} />
-            </TextField>
-            <UploadField
-              id="r-card"
-              labelId="lbl-card"
-              label="RERA Card Upload"
-              title="Upload your RERA card"
-              file={files.cardFile}
-              error={errors['r-card']}
-              onError={(msg) => setErrors((e) => ({ ...e, 'r-card': msg }))}
-              onFile={(f) => {
-                setFiles((s) => ({ ...s, cardFile: f }));
-                clearErr('r-card');
-              }}
-            />
-          </div>
-          <div className="mt-6 rounded-lg border border-line bg-mist p-4" hidden={credKind !== 'developer'}>
-            <p className="text-sm font-semibold text-ink">Developer profile</p>
-            <p className="mt-1 text-xs leading-[1.55] text-muted">
-              Add your company logo so brokers can recognise your developer card. You can skip this and use the default
-              logo.
-            </p>
-            <div className="mt-4">
-              <UploadField
-                id="r-developer-logo"
-                labelId="lbl-developer-logo"
-                label="Developer logo"
-                title="Upload your company logo"
-                file={files.developerLogo}
-                error={errors['r-developer-logo']}
-                imageOnly
-                onError={(msg) => setErrors((e) => ({ ...e, 'r-developer-logo': msg }))}
-                onFile={(f) => {
-                  setFiles((s) => ({ ...s, developerLogo: f }));
-                  clearErr('r-developer-logo');
-                }}
-              />
-            </div>
-            <p className="mt-2 text-2xs text-muted">Optional · JPG or PNG · up to 10 MB</p>
-          </div>
-          <div className="mt-6 grid gap-4 sm:grid-cols-2" hidden={credKind !== 'agency'}>
-            <TextField id="r-agency" label="Agency Name" className="sm:col-span-2" error={errors['r-agency']}>
-              <input
-                name="agencyName"
-                className="input"
-                autoComplete="organization"
-                placeholder="Registered company name"
-                {...bind('r-agency')}
-              />
-            </TextField>
-            <TextField id="r-orn" label="ORN" error={errors['r-orn']}>
-              <input
-                name="orn"
-                className="input"
-                inputMode="numeric"
-                placeholder="Office Registration Number"
-                {...bind('r-orn')}
-              />
-            </TextField>
-            <TextField id="r-tl" label="Trade Licence Number" error={errors['r-tl']}>
-              <input name="tradeLicence" className="input" placeholder="e.g. 1234567" {...bind('r-tl')} />
-            </TextField>
-            <UploadField
-              id="r-tlfile"
-              labelId="lbl-tl"
-              label="Trade Licence Upload"
-              title="Upload your trade licence"
-              file={files.licenceFile}
-              error={errors['r-tlfile']}
-              onError={(msg) => setErrors((e) => ({ ...e, 'r-tlfile': msg }))}
-              onFile={(f) => {
-                setFiles((s) => ({ ...s, licenceFile: f }));
-                clearErr('r-tlfile');
-              }}
-            />
-            <TextField id="r-agents" label="Number of Agents" optional error={errors['r-agents']}>
-              <input
-                name="agents"
-                type="number"
-                min="1"
-                max="5000"
-                className="input"
-                placeholder="e.g. 8"
-                {...bind('r-agents')}
-              />
-            </TextField>
-          </div>
-          <p className="mt-5 flex items-start gap-2 rounded-lg bg-mist px-3.5 py-3 text-xs leading-[1.55] text-muted">
-            <i className="bi bi-lock mt-0.5 h-3.5 w-3.5 shrink-0 text-ink" aria-hidden="true" />
-            Your documents are stored securely and are only seen by the Emirate08 verification team.
-          </p>
-        </fieldset>
-
-        {/* STEP 3: membership */}
-        <fieldset
-          ref={(el) => {
-            fieldsetRefs.current[3] = el;
-          }}
-          hidden={step !== 3}
           className="auth-step"
         >
           <legend className="sr-only">Membership and consent</legend>
@@ -1388,9 +1231,9 @@ function ProfessionalWizard({ user, qType, qPlan, cancelled, onUpgraded, onPaid,
             {busy ? (
               <>
                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                {step === 3 && price ? 'Opening secure checkout' : 'Setting up'}
+                {step === 2 && price ? 'Opening secure checkout' : 'Setting up'}
               </>
-            ) : step === 3 ? (
+            ) : step === 2 ? (
               price ? (
                 <>
                   <i className="bi bi-lock" aria-hidden="true" />
@@ -1414,140 +1257,3 @@ function ProfessionalWizard({ user, qType, qPlan, cancelled, onUpgraded, onPaid,
     </section>
   );
 }
-
-function TextField({ id, label, optional = undefined, hint = undefined, error, className = undefined, children }) {
-  return (
-    <div className={cx('field', className, error && 'invalid')}>
-      <label className="label" htmlFor={id}>
-        {label}
-        {optional && <span className="opt"> (optional)</span>}
-      </label>
-      {children}
-      {hint && <p className="hint">{hint}</p>}
-      <FieldError id={id}>{error}</FieldError>
-    </div>
-  );
-}
-
-/** RERA card / trade licence upload: drag and drop or browse, preview, replace and remove. */
-function UploadField({ id, labelId, label, title, file, error, onError, onFile, imageOnly = false }) {
-  const inputRef = useRef(null);
-  const zoneRef = useRef(null);
-  const [drag, setDrag] = useState(false);
-  const [thumb, setThumb] = useState(null);
-
-  const accept = (f) => {
-    if (!f) return;
-    const ok = imageOnly
-      ? /\.(jpe?g|png)$/i.test(f.name) && /^(image\/jpeg|image\/png)$/.test(f.type)
-      : /\.(pdf|jpe?g|png)$/i.test(f.name) && /^(application\/pdf|image\/jpeg|image\/png)?$/.test(f.type);
-    if (!ok) return onError(imageOnly ? 'Upload a JPG or PNG image.' : 'Upload a PDF, JPG or PNG file.');
-    if (f.size > MAX) return onError('This file is larger than 10 MB.');
-    onFile({ name: f.name, size: f.size, type: f.type, file: f });
-    setThumb(null);
-    if (/^image\//.test(f.type)) {
-      const r = new FileReader();
-      r.onload = () => setThumb(r.result);
-      r.readAsDataURL(f);
-    }
-  };
-  const isImg = file && /^image\//.test(file.type);
-
-  return (
-    <div className={cx('field sm:col-span-2', error && 'invalid')}>
-      <span className="label" id={labelId}>
-        {label}
-      </span>
-      {!file && (
-        <label
-          ref={zoneRef}
-          className={cx('dropzone', drag && 'is-drag')}
-          htmlFor={id}
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              inputRef.current?.click();
-            }
-          }}
-          onDragEnter={(e) => {
-            e.preventDefault();
-            setDrag(true);
-          }}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDrag(true);
-          }}
-          onDragLeave={(e) => {
-            e.preventDefault();
-            setDrag(false);
-          }}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDrag(false);
-            accept(e.dataTransfer.files[0]);
-          }}
-        >
-          <i className="bi bi-upload h-5 w-5 text-ink" aria-hidden="true" />
-          <span className="text-[13px] font-semibold text-ink">{title}</span>
-          <span className="text-xs text-muted">PDF, JPG or PNG · up to 10 MB · drag and drop or browse</span>
-        </label>
-      )}
-      <input
-        ref={inputRef}
-        id={id}
-        type="file"
-        className="sr-only"
-        accept={
-          imageOnly
-            ? '.jpg,.jpeg,.png,image/jpeg,image/png'
-            : '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png'
-        }
-        aria-labelledby={labelId}
-        {...errProps(id, error)}
-        onChange={(e) => accept(e.target.files[0])}
-      />
-      {file && (
-        <div className="mt-2">
-          <div className="flex items-center gap-3 rounded-lg border border-line bg-white p-3">
-            {isImg ? (
-              thumb ? (
-                <img alt="" className="h-12 w-16 rounded object-cover" src={thumb} />
-              ) : (
-                <span className="h-12 w-16 rounded bg-mist" />
-              )
-            ) : (
-              <span className="flex h-12 w-12 items-center justify-center rounded bg-mist">
-                <i className="bi bi-file-earmark-text h-5 w-5 text-ink" aria-hidden="true" />
-              </span>
-            )}
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] font-semibold text-ink">{file.name}</p>
-              <p className="text-xs text-muted">
-                {isImg ? 'Image' : 'PDF document'} · {fmtBytes(file.size)} · <span className="text-ok">Ready</span>
-              </p>
-            </div>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => inputRef.current?.click()}>
-              Replace
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm h-8 w-8 px-0"
-              aria-label="Remove file"
-              onClick={() => {
-                onFile(null);
-                setThumb(null);
-                if (inputRef.current) inputRef.current.value = '';
-                setTimeout(() => zoneRef.current?.focus(), 0);
-              }}
-            >
-              <i className="bi bi-trash3" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-      )}
-      <FieldError id={id}>{error}</FieldError>
-    </div>
-  );
-}
-

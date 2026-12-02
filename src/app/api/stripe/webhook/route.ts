@@ -3,13 +3,15 @@ import configPromise from '@payload-config';
 import { getPayload } from 'payload';
 import type Stripe from 'stripe';
 import { getStripe } from '@/lib/server/stripe';
-import { fulfilCheckoutSession, syncSubscriptionStatus } from '@/lib/server/professionalCheckout';
+import { fulfilCheckoutSession, recordRenewalPayment, syncSubscriptionStatus } from '@/lib/server/professionalCheckout';
 
 export const runtime = 'nodejs';
 
 /**
  * Stripe webhook. Completes professional upgrades even if the buyer closes the tab after paying, and
  * keeps the membership status in step with the subscription. Needs STRIPE_WEBHOOK_SECRET.
+ * Events used: checkout.session.completed, checkout.session.async_payment_succeeded, invoice.paid,
+ * customer.subscription.updated, customer.subscription.deleted.
  */
 export async function POST(request: Request) {
   const stripe = getStripe();
@@ -33,6 +35,10 @@ export async function POST(request: Request) {
       if (!outcome.ok && !('pending' in outcome)) console.error('[stripe] Could not fulfil checkout:', outcome.error);
       break;
     }
+    case 'invoice.paid':
+      // Monthly renewals: record the payment and email the receipt.
+      await recordRenewalPayment(payload, event.data.object);
+      break;
     case 'customer.subscription.updated':
     case 'customer.subscription.deleted':
       await syncSubscriptionStatus(payload, event.data.object);

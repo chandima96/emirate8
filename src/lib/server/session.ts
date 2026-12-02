@@ -88,6 +88,29 @@ export async function updateSession(patch: unknown, requestHeaders: Headers) {
     } else if (original !== undefined) nextProfile[key] = original;
     else delete nextProfile[key];
   }
+  // Agency credentials are submitted after sign-up (Account → Credentials): keep the agency record's
+  // name and licence number in step with them.
+  const ownAgency = (profile as Record<string, any>).agency;
+  if (
+    existing.accountType === 'agency' &&
+    isRecord(patch.credentials) &&
+    isRecord(ownAgency) &&
+    ownAgency.agencyId &&
+    ownAgency.agencyRole === 'agency_admin'
+  ) {
+    const agencyName = typeof patch.credentials.agencyName === 'string' ? patch.credentials.agencyName.trim().slice(0, 200) : '';
+    const licence = typeof patch.credentials.tradeLicence === 'string' ? patch.credentials.tradeLicence.trim().slice(0, 60) : '';
+    const changes: Record<string, string> = {};
+    if (agencyName.length >= 2 && agencyName !== ownAgency.name) changes.name = agencyName;
+    if (licence) changes.licenseNumber = licence;
+    if (Object.keys(changes).length) {
+      await payload
+        .update({ collection: 'agencies', id: ownAgency.agencyId, overrideAccess: true, data: changes as any })
+        .catch((error) => console.error('[account] Could not update the agency record:', error));
+      if (changes.name) nextProfile.agency = { ...(nextProfile.agency as Record<string, unknown>), name: changes.name };
+    }
+  }
+
   // The invitation flow owns onboarding eligibility. Account edits cannot set or clear it.
   if ((profile as Record<string, unknown>).agencyBrokerOnboarding === true) nextProfile.agencyBrokerOnboarding = true;
   else delete nextProfile.agencyBrokerOnboarding;
@@ -126,7 +149,7 @@ const CREDENTIAL_KEYS = [
   'developerName', 'developerLogo',
 ];
 
-/** Checks the professional details sent from the registration wizard and keeps only known fields. */
+/** Reads the account type and plan sent from the registration wizard; keeps only known credential fields. */
 export function readProfessionalUpgrade(body: unknown, memberName: string): ProfessionalUpgrade | { error: string } {
   if (!isRecord(body) || !PRO_TYPES.includes(body.accountType)) return { error: 'Choose a professional account type.' };
   const type = body.accountType as ProType;
@@ -146,17 +169,8 @@ export function readProfessionalUpgrade(body: unknown, memberName: string): Prof
     }
   }
   const text = (key: string) => String(credentials[key] || '');
-  if (type === 'broker') {
-    if (!/^\d{3,8}$/.test(text('brn'))) return { error: 'Enter your BRN (numbers only).' };
-    if (!credentials.cardFile) return { error: 'Upload a copy of your RERA card.' };
-    if (!text('expiry') || !(new Date(text('expiry')) > new Date())) return { error: 'Your RERA card must not be expired.' };
-  }
-  if (type === 'agency') {
-    if (text('agencyName').length < 2) return { error: 'Enter the registered agency name.' };
-    if (!/^\d{3,8}$/.test(text('orn'))) return { error: 'Enter a valid ORN (numbers only).' };
-    if (!/^[A-Za-z0-9-]{4,15}$/.test(text('tradeLicence'))) return { error: 'Enter the trade licence number.' };
-    if (!credentials.licenceFile) return { error: 'Upload a copy of your trade licence.' };
-  }
+  // Credentials are optional here: they are added after payment under Account → Credentials and
+  // reviewed there before listings can be published.
   if (type === 'developer' && !text('developerName')) credentials.developerName = memberName;
   const plan = PLAN_CATALOG[body.plan]?.roleAudience === type ? String(body.plan) : `${type}-bronze`;
   return { type, plan, credentials };

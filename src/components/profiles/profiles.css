@@ -3814,3 +3814,30 @@
   &.e8p--builder .fgrid .rep-item .input, &.e8p--builder .fgrid .rep-item .select, &.e8p--builder .fgrid .rep-item .textarea, &.e8p--builder .fgrid .why-row :is(.input, .select, .textarea) { background-color: #fff; }
 }
 @keyframes e8-sec-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* "Load more" under the portfolio property grids (BrokerPublicProfile). */
+.e8p .pp-more { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 24px; text-align: center; }
+.e8p .pp-more__count { margin: 0; font-size: 13px; color: var(--muted, #5f6b67); }
+.e8p .pp-more__bar { width: 160px; height: 3px; border-radius: 3px; background: var(--line, #e3e7e5); overflow: hidden; }
+.e8p .pp-more__bar span { display: block; height: 100%; background: var(--ink, #142326); transition: width .3s ease; }
+.e8p .pp-more .pp-btn { gap: 8px; min-width: 180px; }
+
+/*
+ * The shared PropertyCard (.pcard, components/property/PropertyCard.tsx) inside the portfolio.
+ * The generated .e8p block above is unlayered, so its generic rules (button reset, h3/p/a, .bi, .avatar)
+ * beat the card's layered site styles — e.g. both heart icons showed and the save button lost its
+ * background. Roll every property of the card's elements back to the site's layered styles so the card
+ * looks exactly as on the rest of the site. Pseudo-elements are left alone (Bootstrap Icons glyphs).
+ */
+.e8p .pcard,
+.e8p .pcard * {
+  all: revert-layer;
+}
+/* …and inherit the same base text as public pages (body: font-sans text-ink, 16px / 1.5) instead of .e8p's. */
+.e8p .pcard {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+  letter-spacing: normal;
+  color: var(--color-ink);
+}

@@ -763,6 +763,14 @@
   .pcard:hover img.pimg {
     transform: scale(1.04);
   }
+  /* Broker avatars on a property card (up to three, side by side). */
+  .pcard-broker {
+    @apply inline-flex rounded-full transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink;
+  }
+  /* "More info" button, bottom right of every property card. */
+  .pcard-more {
+    @apply inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-line bg-white px-3 text-xs font-semibold whitespace-nowrap text-ink transition-colors hover:border-ink hover:bg-ink hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink;
+  }
   .fav {
     @apply absolute top-2.5 right-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-white/95 text-ink shadow-card transition-transform hover:scale-105;
   }
@@ -1860,5 +1868,39 @@ html.is-embed .mkt-shell {
   .wz-segs > span::after,
   .wz-next .bi {
     transition: none;
+  }
+}
+
+/* Navigation progress bar (components/layout/NavigationProgress.tsx): shown as soon as an internal link
+   is clicked, finished when the new route renders. */
+.nav-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 200;
+  height: 3px;
+  width: 0;
+  opacity: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--color-sage, #a9c0af), var(--color-ink, #142326));
+  box-shadow: 0 0 8px rgba(20, 35, 38, 0.25);
+}
+.nav-progress[data-state='loading'] {
+  opacity: 1;
+  width: 85%;
+  transition: width 8s cubic-bezier(0.08, 0.82, 0.17, 1), opacity 0.15s ease;
+}
+.nav-progress[data-state='done'] {
+  opacity: 0;
+  width: 100%;
+  transition: width 0.2s ease, opacity 0.3s ease 0.15s;
+}
+html[data-navigating] body {
+  cursor: progress;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-progress[data-state='loading'] {
+    width: 60%;
+    transition: opacity 0.15s ease;
   }
 }

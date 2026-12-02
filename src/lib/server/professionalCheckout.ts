@@ -6,7 +6,7 @@ import { PLAN_CATALOG, demoPlanPrice } from '@/config/plans';
 import { result, isRecord } from './result';
 import { getStripe } from './stripe';
 import { isEmailVerified } from './emailVerification';
-import { professionalWelcomeEmail } from './emailTemplates';
+import { paymentReceiptEmail, professionalWelcomeEmail } from './emailTemplates';
 import {
   applyProfessionalUpgrade,
   readProfessionalUpgrade,
@@ -60,6 +60,55 @@ async function sendWelcome(payload: Payload, member: Record<string, any>, upgrad
     });
   } catch (error) {
     console.error('[pro-checkout] Could not send welcome email:', error);
+  }
+}
+
+/** Stripe's invoice for a paid session or renewal (number and links for the receipt), if it can be read. */
+async function invoiceDetails(invoice: string | Stripe.Invoice | null | undefined) {
+  if (!invoice) return null;
+  if (typeof invoice !== 'string') return invoice;
+  const stripe = getStripe();
+  return stripe ? stripe.invoices.retrieve(invoice).catch(() => null) : null;
+}
+
+/** Emails the payment receipt to the account owner's sign-in email. Never fails the payment flow. */
+async function sendReceipt(
+  payload: Payload,
+  member: Record<string, any>,
+  details: {
+    plan: string;
+    type: string;
+    amount: number;
+    currency: string;
+    reference: string;
+    invoice?: Stripe.Invoice | null;
+    renewal?: boolean;
+  },
+) {
+  try {
+    const plan = await planDetails(payload, details.plan);
+    const paidAt = details.invoice?.status_transitions?.paid_at
+      ? new Date(details.invoice.status_transitions.paid_at * 1000)
+      : new Date();
+    await payload.sendEmail({
+      to: member.email,
+      ...paymentReceiptEmail({
+        name: member.name,
+        email: member.email,
+        planName: plan.name,
+        accountLabel: LABEL[details.type] || 'Professional',
+        amount: details.amount,
+        currency: details.currency,
+        reference: details.reference,
+        paidAt,
+        invoiceNumber: details.invoice?.number,
+        invoiceUrl: details.invoice?.hosted_invoice_url,
+        invoicePdf: details.invoice?.invoice_pdf,
+        renewal: details.renewal,
+      }),
+    });
+  } catch (error) {
+    console.error('[pro-checkout] Could not send payment receipt:', error);
   }
 }
 
@@ -188,7 +237,64 @@ export async function fulfilCheckoutSession(payload: Payload, session: Stripe.Ch
     },
   });
   await sendWelcome(payload, updated, upgrade, amount);
+  await sendReceipt(payload, updated, {
+    plan: upgrade.plan,
+    type: upgrade.type,
+    amount,
+    currency: session.currency || 'aed',
+    reference: session.id,
+    invoice: await invoiceDetails(session.invoice),
+  });
   return { ok: true as const, member: updated };
+}
+
+/**
+ * Monthly renewal paid (Stripe `invoice.paid`): records the payment and emails the receipt. The first
+ * invoice of a subscription is handled with its Checkout session above. The payment record, keyed by the
+ * invoice id, makes webhook retries send the receipt only once.
+ */
+export async function recordRenewalPayment(payload: Payload, invoice: Stripe.Invoice) {
+  if (invoice.billing_reason !== 'subscription_cycle' || !invoice.amount_paid) return;
+  const memberId = invoice.parent?.subscription_details?.metadata?.memberId;
+  if (!memberId) return;
+  const member = (await payload.findByID({ collection: 'members', id: memberId, overrideAccess: true }).catch(() => null)) as Record<
+    string,
+    any
+  > | null;
+  if (!member) return;
+  const planId = invoice.parent?.subscription_details?.metadata?.plan || member.plan;
+  const type = invoice.parent?.subscription_details?.metadata?.accountType || member.accountType;
+  const amount = invoice.amount_paid / 100;
+  try {
+    await payload.create({
+      collection: 'membership-payments',
+      overrideAccess: true,
+      data: {
+        reference: invoice.id,
+        member: member.id,
+        subscriberName: member.name,
+        subscriberEmail: member.email,
+        plan: planId,
+        planName: (await planDetails(payload, planId)).name,
+        amount,
+        currency: (invoice.currency || 'aed').toUpperCase(),
+        status: 'paid',
+        transactionDate: new Date().toISOString(),
+        recordedBy: 'stripe',
+      } as any,
+    });
+  } catch {
+    return; // Already recorded (webhook retry): the receipt has been sent.
+  }
+  await sendReceipt(payload, member, {
+    plan: planId,
+    type,
+    amount,
+    currency: invoice.currency || 'aed',
+    reference: invoice.id,
+    invoice,
+    renewal: true,
+  });
 }
 
 /** Called on the Stripe return URL: confirms the session belongs to the signed-in member and applies it. */

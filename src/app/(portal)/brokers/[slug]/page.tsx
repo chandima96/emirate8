@@ -9,6 +9,7 @@ import { SITE_URL as SITE } from '@/lib/siteUrl';
 import { seoForBroker } from '@/lib/server/seoContent';
 import { SeoFaq } from '@/components/portal/SeoFaq';
 import { brokerIdsOf } from '@/lib/propertyBrokers';
+import { brokerProfilesOf } from '@/lib/brokerRelation';
 
 const loading = <BrokerPortfolioSkeleton />;
 
@@ -146,7 +147,16 @@ async function load(slug: string) {
     .filter((property: any) => {
       return brokerIdsOf(property).includes(String(broker.id));
     })
-    .map((property: any) => ({ ...listingFromProperty(property), broker: publicBroker, brokerId: publicBroker.id }));
+    .map((property: any) => ({
+      ...listingFromProperty(property),
+      broker: publicBroker,
+      brokerId: publicBroker.id,
+      // Every broker on the listing (up to five; the card shows three), this broker first.
+      brokerProfiles: [
+        publicBroker,
+        ...brokerProfilesOf(property).filter((p: any) => String(p.id) !== String(broker.id)),
+      ],
+    }));
   return { publicBroker, initialListings };
 }
 
