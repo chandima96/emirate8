@@ -26,7 +26,7 @@ function MapLayers({ area }) {
   return (
     <>
       <rect x="-2000" y="-2000" width="5000" height="5000" fill="url(#sea-l)" />
-      <path d={M.d} fill="#FFFFFF" stroke="#080653" strokeWidth="1.1" strokeLinejoin="round" />
+      <path d={M.d} fill="#FFFFFF" stroke="#04022e" strokeWidth="1.1" strokeLinejoin="round" />
       {Object.keys(COMMUNITIES)
         .filter((k) => k !== area)
         .map((k) => {
@@ -39,15 +39,15 @@ function MapLayers({ area }) {
         })}
       {pin && (
         <g transform={`translate(${pin[0].toFixed(1)} ${pin[1].toFixed(1)})`}>
-          <circle r="34" fill="#080653" fillOpacity=".08" stroke="#080653" strokeOpacity=".3" strokeDasharray="3 3" />
-          <circle r="9" fill="#080653" stroke="#fff" strokeWidth="3" />
+          <circle r="34" fill="#04022e" fillOpacity=".08" stroke="#04022e" strokeOpacity=".3" strokeDasharray="3 3" />
+          <circle r="9" fill="#04022e" stroke="#fff" strokeWidth="3" />
           <text
             y="-44"
             textAnchor="middle"
             fontFamily="Instrument Sans, sans-serif"
             fontSize="15"
             fontWeight="600"
-            fill="#080653"
+            fill="#04022e"
             paintOrder="stroke"
             stroke="#F7F8FB"
             strokeWidth="4"

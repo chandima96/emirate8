@@ -145,7 +145,7 @@ export function LocationWidget({ ed, kind }) {
         fills the building’s pin automatically.
       </p>
       {d.lat && d.lng && <p className="text-xs text-sage-ink"><Icon name="geo-alt" className="mr-1" />Map pin added</p>}
-      {d.mapLocation && <a className="inline-flex items-center gap-1 text-xs font-medium text-[#080653] underline underline-offset-2" href={isGoogleMapLink(d.mapLocation) ? d.mapLocation : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.mapLocation)}`} target="_blank" rel="noreferrer"><Icon name="box-arrow-up-right" />Open location in Google Maps</a>}
+      {d.mapLocation && <a className="inline-flex items-center gap-1 text-xs font-medium text-[#04022e] underline underline-offset-2" href={isGoogleMapLink(d.mapLocation) ? d.mapLocation : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.mapLocation)}`} target="_blank" rel="noreferrer"><Icon name="box-arrow-up-right" />Open location in Google Maps</a>}
     </div>;
   return null;
 }
@@ -227,7 +227,7 @@ export function AmenitiesWidget({ ed }) {
                       {amen[id]?.inherited && !amen[id]?.reviewed && (
                         <span className="rounded bg-sage-soft px-1.5 py-0.5 text-[10px] font-semibold text-sage-ink">From building</span>
                       )}
-                      {aiReview?.states?.['amenity-' + id] === 'filled' && <span className="rounded bg-[#f7eefa] px-1.5 py-0.5 text-[10px] font-semibold text-[#080653]">AI-filled</span>}
+                      {aiReview?.states?.['amenity-' + id] === 'filled' && <span className="rounded bg-[#f7eefa] px-1.5 py-0.5 text-[10px] font-semibold text-[#04022e]">AI-filled</span>}
                     </label>
                     {amen[id]?.selected && (
                       <div className="mt-1 flex flex-wrap gap-2 pl-6">

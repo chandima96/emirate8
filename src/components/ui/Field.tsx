@@ -8,8 +8,8 @@ export type AiState = 'filled' | 'edited' | 'missing' | 'suggestion' | 'kept';
 export function AiBadge({ state, optional }: { state?: AiState; optional?: ReactNode }) {
   if (!state) return null;
   const tone = {
-    filled: 'bg-[#f7eefa] text-[#080653]',
-    suggestion: 'bg-[#f7eefa] text-[#080653]',
+    filled: 'bg-[#f7eefa] text-[#04022e]',
+    suggestion: 'bg-[#f7eefa] text-[#04022e]',
     edited: 'bg-mist text-ink',
     kept: 'bg-mist text-muted',
     missing: optional ? 'bg-[#fff6dd] text-[#805400]' : 'bg-[#fff1f0] text-[#b42318]',

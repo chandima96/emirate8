@@ -31,12 +31,12 @@
     radial-gradient(circle at 28% 78%, rgba(227, 190, 233, 0.8), transparent 42%),
     radial-gradient(circle at 76% 72%, rgba(65, 201, 174, 0.95), transparent 44%),
     radial-gradient(circle at 26% 28%, rgba(199, 125, 212, 0.95), transparent 52%),
-    radial-gradient(circle at 54% 40%, #6399f8 0%, #6399f8 45%, #232068 78%, #232068 100%);
+    radial-gradient(circle at 54% 40%, #6399f8 0%, #6399f8 45%, #1a1850 78%, #1a1850 100%);
   box-shadow:
-    inset calc(var(--s) * -0.06) calc(var(--s) * -0.08) calc(var(--s) * 0.18) rgba(8, 6, 83, 0.6),
+    inset calc(var(--s) * -0.06) calc(var(--s) * -0.08) calc(var(--s) * 0.18) rgba(4, 2, 46, 0.6),
     inset calc(var(--s) * 0.04) calc(var(--s) * 0.05) calc(var(--s) * 0.12) rgba(255, 255, 255, 0.35),
     inset 0 0 0 1px rgba(255, 255, 255, 0.3),
-    0 calc(var(--s) * 0.12) calc(var(--s) * 0.2) calc(var(--s) * -0.1) rgba(8, 6, 83, 0.7);
+    0 calc(var(--s) * 0.12) calc(var(--s) * 0.2) calc(var(--s) * -0.1) rgba(4, 2, 46, 0.7);
 }
 /* Each ring is a tilted plane through the orb's centre, so half of it passes behind. */
 .ai3-ring {
@@ -46,17 +46,17 @@
 }
 .ai3-ring--a {
   inset: 2%;
-  border-color: #41c9ae #080653 #080653 rgba(8, 6, 83, 0.15);
+  border-color: #41c9ae #04022e #04022e rgba(4, 2, 46, 0.15);
   transform: rotateZ(-18deg) rotateX(74deg);
 }
 .ai3-ring--b {
   inset: 6%;
-  border-color: rgba(8, 6, 83, 0.12) #d6a0e0 #d49bde rgba(65, 201, 174, 0.7);
+  border-color: rgba(4, 2, 46, 0.12) #d6a0e0 #d49bde rgba(65, 201, 174, 0.7);
   transform: rotateZ(52deg) rotateX(70deg);
 }
 .ai3-ring--c {
   inset: 9%;
-  border-color: rgba(151, 226, 211, 0.95) rgba(8, 6, 83, 0.1) rgba(227, 190, 233, 0.9) rgba(212, 155, 222, 0.5);
+  border-color: rgba(151, 226, 211, 0.95) rgba(4, 2, 46, 0.1) rgba(227, 190, 233, 0.9) rgba(212, 155, 222, 0.5);
   transform: rotateZ(-74deg) rotateX(76deg);
 }
 .ai3-orb.is-mini .ai3-ring--c {
@@ -105,7 +105,7 @@
   margin: -148px;
   background: none;
   border: 2px solid;
-  border-color: rgba(65, 201, 174, 0.75) rgba(8, 6, 83, 0.08) rgba(8, 6, 83, 0.75) rgba(8, 6, 83, 0.08);
+  border-color: rgba(65, 201, 174, 0.75) rgba(4, 2, 46, 0.08) rgba(4, 2, 46, 0.75) rgba(4, 2, 46, 0.08);
 }
 .ai3-box {
   position: absolute;
@@ -173,7 +173,7 @@
   border-radius: 5px;
   border: 1px solid #fff;
   background: linear-gradient(160deg, rgba(255, 255, 255, 0.98), rgba(239, 244, 255, 0.9));
-  box-shadow: 0 10px 22px -10px rgba(8, 6, 83, 0.45);
+  box-shadow: 0 10px 22px -10px rgba(4, 2, 46, 0.45);
 }
 .ai3-page i {
   display: block;
@@ -280,7 +280,7 @@
   border: 1px solid #e9cbee;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.85);
-  color: #232068;
+  color: #1a1850;
   font-size: 14.5px;
   font-weight: 600;
   white-space: nowrap;
@@ -293,7 +293,7 @@
 .aip__btn--ai {
   border: 0;
   background: linear-gradient(115deg, #6399f8, #c77dd4);
-  color: #080653;
+  color: #04022e;
   box-shadow: inset 0 1px rgba(255, 255, 255, 0.3), 0 12px 24px -12px rgba(199, 125, 212, 0.85);
 }
 .aip__btn--ai:hover {

@@ -52,7 +52,7 @@ export default function HomePage() {
     <div>
       <QueryToasts />
       {/* HERO */}
-      <section className="relative isolate overflow-hidden bg-navy-hover" aria-labelledby="hero-title">
+      <section className="relative isolate overflow-hidden bg-black" aria-labelledby="hero-title">
         <img
           src={IMG + 'hero-dubai.webp'}
           alt=""
@@ -61,7 +61,7 @@ export default function HomePage() {
           height="1328"
           fetchPriority="high"
         />
-        <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_60%_55%_at_50%_48%,rgb(8_6_83/.55),rgb(8_6_83/.18)_70%,transparent)]" />
+        <div className="absolute inset-0 -z-10 bg-gradient-to-b from-black/50 via-black/35 to-black/50" />
         <div className="wrap flex min-h-[460px] flex-col items-center justify-center py-16 text-center sm:min-h-[540px]">
           <h1
             id="hero-title"

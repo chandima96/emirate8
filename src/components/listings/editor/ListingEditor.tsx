@@ -1162,9 +1162,9 @@ export function ListingEditor({ id = undefined }) {
                       {aiRan && !(isAgency && k === 8) && (
                         <span className="mt-2 flex flex-wrap gap-1.5">
                           <StepTag icon="exclamation-circle" count={requiredGapsByStep[k]} label="required, not filled by AI" tone="bg-[#fff1f0] text-[#b42318]" />
-                          <StepTag icon="stars" count={aiFilledByStep[k]} label="filled by AI" tone="bg-[#f7eefa] text-[#080653]" />
+                          <StepTag icon="stars" count={aiFilledByStep[k]} label="filled by AI" tone="bg-[#f7eefa] text-[#04022e]" />
                           <StepTag icon="dash-circle" count={optionalGapsByStep[k]} label="optional, not filled by AI" tone="bg-[#fff6dd] text-[#805400]" />
-                          {aiReviewByStep[k] > 0 && <StepTag icon="chat-square-text" count={aiReviewByStep[k]} label="to review" tone="bg-[#eff4ff] text-[#080653]" />}
+                          {aiReviewByStep[k] > 0 && <StepTag icon="chat-square-text" count={aiReviewByStep[k]} label="to review" tone="bg-[#eff4ff] text-[#04022e]" />}
                         </span>
                       )}
                     </span>

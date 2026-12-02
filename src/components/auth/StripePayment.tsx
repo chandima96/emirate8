@@ -16,9 +16,9 @@ const APPEARANCE: Appearance = {
   theme: 'stripe',
   labels: 'above',
   variables: {
-    colorPrimary: '#080653',
+    colorPrimary: '#04022e',
     colorBackground: '#ffffff',
-    colorText: '#080653',
+    colorText: '#04022e',
     colorTextSecondary: '#5c607b',
     colorTextPlaceholder: '#5c607b',
     colorDanger: '#b42318',
@@ -35,7 +35,7 @@ const APPEARANCE: Appearance = {
     focusOutline: 'none',
   },
   rules: {
-    '.Label': { fontSize: '12px', fontWeight: '600', color: '#080653', marginBottom: '6px' },
+    '.Label': { fontSize: '12px', fontWeight: '600', color: '#04022e', marginBottom: '6px' },
     '.Input': {
       border: '1px solid #dfe2eb',
       boxShadow: 'none',
@@ -43,14 +43,14 @@ const APPEARANCE: Appearance = {
       transition: 'border-color .2s, box-shadow .2s',
     },
     '.Input:hover': { borderColor: '#a4a8bb' },
-    '.Input:focus': { borderColor: '#080653', boxShadow: '0 0 0 3px rgba(65, 201, 174, 0.35)' },
+    '.Input:focus': { borderColor: '#04022e', boxShadow: '0 0 0 3px rgba(65, 201, 174, 0.35)' },
     '.Input--invalid': { borderColor: '#b42318', boxShadow: 'none' },
     '.Error': { fontSize: '12px', marginTop: '6px' },
     '.Tab': { border: '1px solid #dfe2eb', boxShadow: 'none', padding: '12px' },
     '.Tab:hover': { borderColor: '#a4a8bb' },
     '.Tab--selected, .Tab--selected:hover, .Tab--selected:focus': {
-      borderColor: '#080653',
-      boxShadow: 'inset 0 0 0 1px #080653',
+      borderColor: '#04022e',
+      boxShadow: 'inset 0 0 0 1px #04022e',
     },
     '.TabLabel': { fontWeight: '600' },
     '.Block': { border: '1px solid #dfe2eb', boxShadow: 'none' },

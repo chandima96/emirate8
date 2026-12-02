@@ -1,11 +1,11 @@
 /* AI-credit ring + corner card. Colours follow the AI theme in profiles.css (--ai-gradient: sky -> indigo -> violet). */
 .aic {
   --aic-sky: #41c9ae;
-  --aic-indigo: #080653;
-  --aic-violet: #080653;
-  --aic-ink: #232068;
+  --aic-indigo: #04022e;
+  --aic-violet: #04022e;
+  --aic-ink: #1a1850;
   --aic-muted: #5c607b;
-  --aic-track: rgba(8, 6, 83, 0.14);
+  --aic-track: rgba(4, 2, 46, 0.14);
   --aic-warn: #805400;
   --aic-danger: #b42318;
   --aic-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
@@ -101,7 +101,7 @@
   border: 1px solid rgba(255, 255, 255, 0.9);
   background: linear-gradient(150deg, rgba(255, 255, 255, 0.92), rgba(239, 244, 255, 0.78));
   box-shadow:
-    0 1px 2px rgba(8, 6, 83, 0.06),
+    0 1px 2px rgba(4, 2, 46, 0.06),
     0 18px 36px -20px rgba(99, 153, 248, 0.45),
     inset 0 0 0 1px rgba(150, 186, 250, 0.35);
   backdrop-filter: blur(10px);

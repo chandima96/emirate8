@@ -483,7 +483,7 @@ export function StepPermit({ ed }) {
             <input
               id="f-auth"
               type="checkbox"
-              className="mt-0.5 h-4 w-4 accent-[#080653]"
+              className="mt-0.5 h-4 w-4 accent-[#04022e]"
               checked={!!L.authorised}
               onChange={(e) => set('authorised', e.target.checked)}
               {...invalidProps('f-auth', errors.authorised)}

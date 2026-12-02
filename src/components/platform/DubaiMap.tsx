@@ -35,11 +35,11 @@ export function DubaiMap({ active, onSelect }) {
       </defs>
       <rect width={w} height={H} fill="url(#sea-lines)" />
       <use href="#dubai-land" fill="#FFFFFF" data-map-land />
-      <path d={d} fill="none" stroke="#080653" strokeWidth="1.1" strokeLinejoin="round" data-map-outline />
+      <path d={d} fill="none" stroke="#04022e" strokeWidth="1.1" strokeLinejoin="round" data-map-outline />
       <text x="120" y="420" fill="#5C607B" fontSize="13" letterSpacing="4" fontFamily="Instrument Sans, sans-serif">
         ARABIAN GULF
       </text>
-      <g transform={`translate(${w - 70} 40)`} fill="#080653" fontFamily="Instrument Sans, sans-serif">
+      <g transform={`translate(${w - 70} 40)`} fill="#04022e" fontFamily="Instrument Sans, sans-serif">
         <path d="M0 -18 L7 6 L0 1 L-7 6 Z" />
         <text y="26" textAnchor="middle" fontSize="12" fontWeight="600">
           N
@@ -51,7 +51,7 @@ export function DubaiMap({ active, onSelect }) {
         fontSize="11"
         fill="#5C607B"
       >
-        <rect width={bar.toFixed(1)} height="3" fill="#080653" />
+        <rect width={bar.toFixed(1)} height="3" fill="#04022e" />
         <text y="18">0</text>
         <text x={bar.toFixed(1)} y="18" textAnchor="end">
           5 km

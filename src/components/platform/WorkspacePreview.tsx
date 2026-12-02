@@ -155,7 +155,7 @@ export function WorkspacePreview() {
                       </span>
                     </div>
                     <div className="mt-3 flex gap-1 text-2xs font-semibold">
-                      <span className="rounded-sm bg-mint px-2 py-1 text-navy">All</span>
+                      <span className="rounded-sm bg-navy px-2 py-1 text-white">All</span>
                       <span className="rounded-sm px-2 py-1 text-muted">Active</span>
                       <span className="rounded-sm px-2 py-1 text-muted">Drafts</span>
                       <span className="rounded-sm px-2 py-1 text-muted">Completed</span>

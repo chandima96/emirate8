@@ -77,7 +77,7 @@ export function AiPhotoSuggestions({ photos, setPhotos, onAdd, slots }: Props) {
       {list.map((photo) => {
         const on = isPicked(photo) && !failed[photo.id];
         return (
-          <li key={photo.id} className={cx('relative overflow-hidden rounded-md border bg-white', on ? 'border-[#080653] ring-2 ring-[#080653]/30' : 'border-line')}>
+          <li key={photo.id} className={cx('relative overflow-hidden rounded-md border bg-white', on ? 'border-[#04022e] ring-2 ring-[#04022e]/30' : 'border-line')}>
             <label className="block cursor-pointer">
               <input
                 type="checkbox"
@@ -112,7 +112,7 @@ export function AiPhotoSuggestions({ photos, setPhotos, onAdd, slots }: Props) {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 id="ai-photos-title" className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink">
-            <Icon name="stars" className="text-[#080653]" />
+            <Icon name="stars" className="text-[#04022e]" />
             {own.length || photos.length} photo{(own.length || photos.length) === 1 ? '' : 's'} found by AI
           </h3>
           <p className="mt-0.5 text-xs text-muted">

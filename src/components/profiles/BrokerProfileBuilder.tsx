@@ -1957,7 +1957,7 @@ export function BrokerProfileBuilder() {
                   <div>
                     <b>Fields were filled from your resources. Please review them before publishing.</b>
                     <div className="ai-notice__meta">
-                      <span><Icon name="stars" className="text-[#080653]" />{n.filled || 0} AI-Filled</span>
+                      <span><Icon name="stars" className="text-[#04022e]" />{n.filled || 0} AI-Filled</span>
                       <span><Icon name="pencil" />{n.edited || 0} edited</span>
                       <span><Icon name="exclamation-triangle-fill" className="text-[#805400]" />{(n.missing || 0) + (n.verify || 0)} need your input</span>
                       <span><Icon name="x-octagon-fill" className="text-[#b42318]" />{n.error || 0} error</span>

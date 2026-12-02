@@ -531,7 +531,7 @@ function Credentials({ user }) {
                   : s.state === 'blocked'
                     ? 'bg-danger text-white'
                     : s.state === 'current'
-                      ? 'bg-violet-pressed text-navy'
+                      ? 'bg-navy text-white'
                       : 'border border-line bg-white text-muted')
               }
             >
