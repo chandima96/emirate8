@@ -44,8 +44,8 @@ export function AiField(allProps: ComponentProps<typeof Field> & { value?: unkno
   const activeValue = suggestion?.value;
   return <Field {...props} aiState={state}>
     {props.children}
-    {suggestion && <div className="mt-2 rounded-md border border-[#e9ccee] bg-[#f7eefa] p-3 text-xs text-[#04022e]">
-      <p><Icon name="stars" className="mr-1 text-[#04022e]" />AI suggestion: <span className="font-semibold">{valueText(activeValue)}</span></p>
+    {suggestion && <div className="mt-2 rounded-md border border-[#c6c5f5] bg-[#f5f6ff] p-3 text-xs text-[#344078]">
+      <p><Icon name="stars" className="mr-1 text-[#5142c6]" />AI suggestion: <span className="font-semibold">{valueText(activeValue)}</span></p>
       {suggestion.options && suggestion.options.length > 1 && <select className="select mt-2" aria-label="Choose an AI suggestion" value={suggestion.options.findIndex((option) => JSON.stringify(option.value) === JSON.stringify(activeValue))} onChange={(event) => review.select(id, suggestion.options![Number(event.target.value)].value)}>{suggestion.options.map((option, index) => <option key={index} value={index}>{valueText(option.value)} — {option.sources.join(', ')}</option>)}</select>}
       {suggestion.sources?.length ? <p className="mt-1 text-muted">From {suggestion.sources.join(', ')}</p> : null}
       <div className="mt-2 flex gap-2"><button type="button" className="btn btn-dark btn-sm" onClick={() => review.use(id)}>Use suggestion</button><button type="button" className="btn btn-ghost btn-sm" onClick={() => review.keep(id)}>Keep mine</button></div>

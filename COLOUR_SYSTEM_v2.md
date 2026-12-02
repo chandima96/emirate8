@@ -33,6 +33,8 @@ White is the dominant surface, navy for text and primary actions, mint the main 
 
 Token names are illustrative; if the project already has tokens (e.g. shadcn `--primary`), map to those instead of creating a parallel theme (§3.3).
 
+> **Emirate08 implementation:** colours are defined once, in the `@theme` block of `src/app/globals.css`, as `--color-*` tokens. Tailwind v4 generates the utilities (`bg-navy`, `text-ink`, …) and also exposes each token as a CSS variable on `:root`, so plain CSS uses `var(--color-navy)` etc. The raw `--brand-*` / `--surface-*` / `--text-*` names below are **not** defined in the project. Navy was later darkened to `#04022E` (hover `#1A1850`, pressed `#02011C`).
+
 ```css
 :root {
   /* Brand */

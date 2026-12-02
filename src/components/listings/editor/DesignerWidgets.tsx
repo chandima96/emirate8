@@ -227,7 +227,7 @@ export function AmenitiesWidget({ ed }) {
                       {amen[id]?.inherited && !amen[id]?.reviewed && (
                         <span className="rounded bg-sage-soft px-1.5 py-0.5 text-[10px] font-semibold text-sage-ink">From building</span>
                       )}
-                      {aiReview?.states?.['amenity-' + id] === 'filled' && <span className="rounded bg-[#f7eefa] px-1.5 py-0.5 text-[10px] font-semibold text-[#04022e]">AI-filled</span>}
+                      {aiReview?.states?.['amenity-' + id] === 'filled' && <span className="rounded bg-[#ecebff] px-1.5 py-0.5 text-[10px] font-semibold text-[#4338a8]">AI-filled</span>}
                     </label>
                     {amen[id]?.selected && (
                       <div className="mt-1 flex flex-wrap gap-2 pl-6">

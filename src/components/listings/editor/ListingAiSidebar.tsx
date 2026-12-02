@@ -62,7 +62,7 @@ export function useListingAiSidebar() {
         field?.focus({ preventScroll: true });
         if (!highlight || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
         field?.closest('form')?.animate(
-          [{ boxShadow: '0 0 0 0 rgba(199, 125, 212, .55)' }, { boxShadow: '0 0 0 12px rgba(199, 125, 212, 0)' }],
+          [{ boxShadow: '0 0 0 0 rgba(109, 92, 246, .55)' }, { boxShadow: '0 0 0 12px rgba(109, 92, 246, 0)' }],
           { duration: 800, iterations: 2, easing: 'ease-out' },
         );
       }, 60);
@@ -114,7 +114,7 @@ export function ListingAiSidebar({ sidebar, reviewCount, children }: Props) {
         aria-label="AI assistant"
         inert={!open}
         className={cx(
-          'fixed inset-y-0 right-0 z-[60] w-[min(400px,100vw)] border-l border-[#eed9f2] bg-white xl:top-16 xl:z-30 xl:w-[372px]',
+          'fixed inset-y-0 right-0 z-[60] w-[min(400px,100vw)] border-l border-[#d6daf5] bg-white xl:top-16 xl:z-30 xl:w-[372px]',
           'duration-200 ease-out',
           // Visible at once on opening (so it can take focus); hidden only after sliding out.
           open ? 'visible translate-x-0 transition-[translate]' : 'invisible translate-x-full transition-[translate,visibility]',
@@ -126,11 +126,11 @@ export function ListingAiSidebar({ sidebar, reviewCount, children }: Props) {
 
       {!open && (
         <>
-          <div className="fixed top-16 right-0 bottom-0 z-30 hidden w-14 justify-center border-l border-[#eed9f2] bg-gradient-to-b from-[#f7eefa] to-white pt-3 xl:flex">
+          <div className="fixed top-16 right-0 bottom-0 z-30 hidden w-14 justify-center border-l border-[#d6daf5] bg-gradient-to-b from-[#f3f2ff] to-white pt-3 xl:flex">
             <button
               data-ai-launcher
               type="button"
-              className="relative grid size-10 place-items-center self-start rounded-lg hover:bg-[#f7eefa]"
+              className="relative grid size-10 place-items-center self-start rounded-lg hover:bg-[#e6e6ff]"
               aria-label={label}
               aria-expanded={false}
               aria-controls="listing-ai-sidebar"
@@ -145,7 +145,7 @@ export function ListingAiSidebar({ sidebar, reviewCount, children }: Props) {
           <button
             data-ai-launcher
             type="button"
-            className="fixed right-0 bottom-28 z-30 grid h-12 w-9 place-items-center rounded-l-lg bg-gradient-to-br from-[#6399f8] to-[#c77dd4] text-[17px] text-ink shadow-pop xl:hidden"
+            className="fixed right-0 bottom-28 z-30 grid h-12 w-9 place-items-center rounded-l-lg bg-gradient-to-br from-[#2563eb] to-[#6d28d9] text-[17px] text-white shadow-pop xl:hidden"
             aria-label={label}
             aria-expanded={false}
             aria-controls="listing-ai-sidebar"
