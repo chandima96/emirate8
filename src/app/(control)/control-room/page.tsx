@@ -3,6 +3,14 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { MembershipManagement } from './membership-management/MembershipManagement';
+import {
+  AccountTypeDonutChart,
+  ActivityAreaChart,
+  EnquiryPipelineChart,
+  PropertyStatusChart,
+  VerificationDonutChart,
+  type DashboardAnalytics,
+} from './overview/OverviewCharts';
 import { Wordmark } from '@/components/layout/Wordmark';
 import { Icon } from '@/components/ui/Icon';
 import { ControlRoomOverviewBones, ControlRoomSkeleton } from '@/components/workspace/PageSkeletons';
@@ -130,6 +138,7 @@ export default function ControlRoomPage() {
   const router = useRouter();
   const [user, setUser] = useState<any>(null);
   const [stats, setStats] = useState<Stats | null>(null);
+  const [analytics, setAnalytics] = useState<DashboardAnalytics | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [staff, setStaff] = useState<Staff[]>([]);
   const [properties, setProperties] = useState<Property[]>([]);
@@ -146,6 +155,7 @@ export default function ControlRoomPage() {
     try {
       const dashboard = await control('dashboard');
       if (dashboard.stats) setStats(dashboard.stats);
+      if (dashboard.analytics) setAnalytics(dashboard.analytics);
       setMembers(dashboard.members || []);
       setStaff(dashboard.staff || []);
       setProperties(dashboard.properties || []);
@@ -213,8 +223,6 @@ export default function ControlRoomPage() {
 
   if (!user) return <ControlRoomSkeleton />;
 
-  const verified = stats ? Math.max(0, stats.members - stats.pendingMembers) : 0;
-  const verificationRate = stats?.members ? Math.round((verified / stats.members) * 100) : 0;
   const tab = (key: typeof section, label: string, icon: string) => (
     <button
       onClick={() => {
@@ -305,60 +313,51 @@ export default function ControlRoomPage() {
                 </article>
               ))}
             </section>
-            <section className="mt-6 grid gap-6 lg:grid-cols-[1.15fr_.85fr]">
-              <article className="rounded-xl border border-line bg-white p-6">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <p className="eyebrow">Verification queue</p>
-                    <h2 className="mt-2 font-display text-xl font-semibold">Member credentials</h2>
-                  </div>
-                  <span className="badge badge-warn">{stats?.pendingMembers ?? 0} awaiting review</span>
-                </div>
-                <div className="mt-8 flex items-center gap-8">
-                  <div
-                    className="relative h-36 w-36 shrink-0 rounded-full"
-                    style={{ background: `conic-gradient(#41c9ae ${verificationRate}%, #dfe2eb 0)` }}
-                  >
-                    <div className="absolute inset-3 flex items-center justify-center rounded-full bg-white">
-                      <span className="font-display text-3xl font-semibold">{verificationRate}%</span>
+            {analytics && (
+              <>
+                <section className="mt-6">
+                  <ActivityAreaChart activity={analytics.activity} />
+                </section>
+                <section className="mt-6 grid gap-6 lg:grid-cols-2 xl:grid-cols-3">
+                  <VerificationDonutChart
+                    data={analytics.credentialStatuses}
+                    onReview={() => setSection('verification')}
+                  />
+                  <AccountTypeDonutChart data={analytics.accountTypes} />
+                  <article className="rounded-xl border border-line bg-ink-deep p-6 text-white lg:col-span-2 xl:col-span-1">
+                    <p className="eyebrow text-sage">Operations</p>
+                    <h2 className="mt-2 font-display text-xl text-white/40 font-semibold">Everything stays in Control Room.</h2>
+                    <div className="mt-6 space-y-3">
+                      <button
+                        onClick={() => setSection('properties')}
+                        className="flex w-full items-center justify-between rounded-lg border border-white/10 px-4 py-3 text-left text-sm hover:bg-white/5"
+                      >
+                        <span>Manage properties</span>
+                        <Icon name="arrow-right" className="text-sage" />
+                      </button>
+                      <button
+                        onClick={() => setSection('membership')}
+                        className="flex w-full items-center justify-between rounded-lg border border-white/10 px-4 py-3 text-left text-sm hover:bg-white/5"
+                      >
+                        <span>Membership management</span>
+                        <Icon name="arrow-right" className="text-sage" />
+                      </button>
+                      <button
+                        onClick={() => setSection('accounts')}
+                        className="flex w-full items-center justify-between rounded-lg border border-white/10 px-4 py-3 text-left text-sm hover:bg-white/5"
+                      >
+                        <span>Manage accounts</span>
+                        <Icon name="arrow-right" className="text-sage" />
+                      </button>
                     </div>
-                  </div>
-                  <div className="space-y-3 text-sm">
-                    <p>
-                      <span className="mr-2 inline-block h-2 w-2 rounded-full bg-sage" />
-                      {verified} verified or cleared
-                    </p>
-                    <p>
-                      <span className="bg-amber-400 mr-2 inline-block h-2 w-2 rounded-full" />
-                      {stats?.pendingMembers ?? 0} pending review
-                    </p>
-                    <button className="btn btn-dark btn-sm mt-2" onClick={() => setSection('verification')}>
-                      Review verifications <Icon name="arrow-right" />
-                    </button>
-                  </div>
-                </div>
-              </article>
-              <article className="rounded-xl border border-line bg-ink-deep p-6 text-white">
-                <p className="eyebrow text-sage">Operations</p>
-                <h2 className="mt-2 font-display text-xl text-white/40 font-semibold">Everything stays in Control Room.</h2>
-                <div className="mt-6 space-y-3">
-                  <button
-                    onClick={() => setSection('properties')}
-                    className="flex w-full items-center justify-between rounded-lg border border-white/10 px-4 py-3 text-left text-sm hover:bg-white/5"
-                  >
-                    <span>Manage properties</span>
-                    <Icon name="arrow-right" className="text-sage" />
-                  </button>
-                  <button
-                    onClick={() => setSection('accounts')}
-                    className="flex w-full items-center justify-between rounded-lg border border-white/10 px-4 py-3 text-left text-sm hover:bg-white/5"
-                  >
-                    <span>Manage accounts</span>
-                    <Icon name="arrow-right" className="text-sage" />
-                  </button>
-                </div>
-              </article>
-            </section>
+                  </article>
+                </section>
+                <section className="mt-6 grid gap-6 lg:grid-cols-2">
+                  <PropertyStatusChart data={analytics.propertyStatuses} onManage={() => setSection('properties')} />
+                  <EnquiryPipelineChart data={analytics.enquiryStatuses} />
+                </section>
+              </>
+            )}
           </>
         )}
 
