@@ -181,8 +181,8 @@ export function DeveloperProfileEditor() {
 
   const suggestionRow = (k: string) =>
     suggestions[k] ? (
-      <div className="mt-2 rounded-lg border border-[#c6c5f5] bg-[#f5f6ff] p-2.5 text-[13px]">
-        <p className="flex items-center gap-1.5 font-semibold text-[#4338a8]">
+      <div className="mt-2 rounded-lg border border-[#e9ccee] bg-[#f7eefa] p-2.5 text-[13px]">
+        <p className="flex items-center gap-1.5 font-semibold text-[#080653]">
           <Icon name="stars" /> AI found {suggestions[k].length === 1 ? 'a different value' : suggestions[k].length + ' different values'}
         </p>
         <ul className="mt-1.5 space-y-1.5">
@@ -312,7 +312,7 @@ export function DeveloperProfileEditor() {
 
           <div className="mt-6 flex items-center gap-2">
             <h3 className="h4">Key projects</h3>
-            {ai.projects === 'filled' && <span className="text-xs font-semibold text-[#4338a8]"><Icon name="stars" /> AI-filled</span>}
+            {ai.projects === 'filled' && <span className="text-xs font-semibold text-[#080653]"><Icon name="stars" /> AI-filled</span>}
           </div>
           <ul className="mt-3 space-y-2">
             {projects.map((p, i) => (
@@ -339,7 +339,7 @@ export function DeveloperProfileEditor() {
         <section className="card p-5 sm:p-7">
           <div className="flex items-center gap-2">
             <h2 className="h3">Social profiles</h2>
-            {ai.socials === 'filled' && <span className="text-xs font-semibold text-[#4338a8]"><Icon name="stars" /> AI-filled</span>}
+            {ai.socials === 'filled' && <span className="text-xs font-semibold text-[#080653]"><Icon name="stars" /> AI-filled</span>}
           </div>
           <ul className="mt-4 space-y-2">
             {socials.map((s, i) => (

@@ -68,7 +68,7 @@ export const SITE_JSON_LD = jsonLdScript({
   ],
 });
 
-export const viewport = { themeColor: '#142326' };
+export const viewport = { themeColor: '#080653' };
 
 const ROLE_SCRIPT = `(function(){if(/[?&]embed=1/.test(location.search))document.documentElement.classList.add('is-embed');})();`;
 

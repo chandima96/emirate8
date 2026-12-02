@@ -8,11 +8,11 @@ export type AiState = 'filled' | 'edited' | 'missing' | 'suggestion' | 'kept';
 export function AiBadge({ state, optional }: { state?: AiState; optional?: ReactNode }) {
   if (!state) return null;
   const tone = {
-    filled: 'bg-[#ecebff] text-[#4338a8]',
-    suggestion: 'bg-[#ecebff] text-[#4338a8]',
+    filled: 'bg-[#f7eefa] text-[#080653]',
+    suggestion: 'bg-[#f7eefa] text-[#080653]',
     edited: 'bg-mist text-ink',
     kept: 'bg-mist text-muted',
-    missing: optional ? 'bg-[#fdf3d7] text-[#8a6212]' : 'bg-[#fde8e6] text-[#b4372c]',
+    missing: optional ? 'bg-[#fff6dd] text-[#805400]' : 'bg-[#fff1f0] text-[#b42318]',
   }[state];
   const icon = { filled: 'stars', suggestion: 'stars', edited: 'pencil', kept: 'check2', missing: 'exclamation-circle' }[state];
   const text = {
@@ -56,12 +56,12 @@ export function Field({
   return (
     <div className={cx(
       'field',
-      aiState && 'data-[ai=filled]:[&_input]:border-[#c6c5f5] data-[ai=filled]:[&_input]:bg-[#f5f6ff] data-[ai=filled]:[&_select]:border-[#c6c5f5] data-[ai=filled]:[&_select]:bg-[#f5f6ff] data-[ai=filled]:[&_textarea]:border-[#c6c5f5] data-[ai=filled]:[&_textarea]:bg-[#f5f6ff]',
-      aiState === 'suggestion' && '[&_input]:border-[#b9c4ff] [&_input]:bg-[#f7f8ff] [&_select]:border-[#b9c4ff] [&_select]:bg-[#f7f8ff] [&_textarea]:border-[#b9c4ff] [&_textarea]:bg-[#f7f8ff]',
+      aiState && 'data-[ai=filled]:[&_input]:border-[#e9ccee] data-[ai=filled]:[&_input]:bg-[#f7eefa] data-[ai=filled]:[&_select]:border-[#e9ccee] data-[ai=filled]:[&_select]:bg-[#f7eefa] data-[ai=filled]:[&_textarea]:border-[#e9ccee] data-[ai=filled]:[&_textarea]:bg-[#f7eefa]',
+      aiState === 'suggestion' && '[&_input]:border-[#e8caee] [&_input]:bg-[#f7eefa] [&_select]:border-[#e8caee] [&_select]:bg-[#f7eefa] [&_textarea]:border-[#e8caee] [&_textarea]:bg-[#f7eefa]',
       // Not filled by AI: yellow when optional, red when required (see .field[data-ai='missing'] in globals.css).
       aiState === 'missing' && (optional
-        ? '[&_input]:border-[#e3c26a] [&_input]:bg-[#fffaeb] [&_select]:border-[#e3c26a] [&_select]:bg-[#fffaeb] [&_textarea]:border-[#e3c26a] [&_textarea]:bg-[#fffaeb]'
-        : '[&_input]:border-[#ef9a92] [&_input]:bg-[#fff4f2] [&_select]:border-[#ef9a92] [&_select]:bg-[#fff4f2] [&_textarea]:border-[#ef9a92] [&_textarea]:bg-[#fff4f2]'),
+        ? '[&_input]:border-[#e3c26a] [&_input]:bg-[#fff6dd] [&_select]:border-[#e3c26a] [&_select]:bg-[#fff6dd] [&_textarea]:border-[#e3c26a] [&_textarea]:bg-[#fff6dd]'
+        : '[&_input]:border-[#ef9a92] [&_input]:bg-[#fff1f0] [&_select]:border-[#ef9a92] [&_select]:bg-[#fff1f0] [&_textarea]:border-[#ef9a92] [&_textarea]:bg-[#fff1f0]'),
       error && 'invalid',
       className,
     )} data-ai={aiState} data-ai-req={aiState === 'missing' ? (optional ? 'optional' : 'required') : undefined}>

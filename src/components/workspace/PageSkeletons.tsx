@@ -339,7 +339,7 @@ export function DeveloperNetworkSkeleton() {
 /** /control-room: top bar, title, section tabs, six stat cards, verification + operations panels. */
 export function ControlRoomSkeleton() {
   return (
-    <main className="min-h-screen bg-[#f5f6f2]" role="status" aria-busy="true">
+    <main className="min-h-screen bg-[#f7f8fb]" role="status" aria-busy="true">
       <span className="sr-only">Loading Control Room…</span>
       <div aria-hidden="true" className="motion-safe:animate-pulse">
         <div className="flex h-16 items-center justify-between border-b border-line bg-white px-5 sm:px-10">

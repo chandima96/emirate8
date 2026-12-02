@@ -1,12 +1,12 @@
 /* AI-credit ring + corner card. Colours follow the AI theme in profiles.css (--ai-gradient: sky -> indigo -> violet). */
 .aic {
-  --aic-sky: #38bdf8;
-  --aic-indigo: #6366f1;
-  --aic-violet: #a855f7;
-  --aic-ink: #1e2a6b;
-  --aic-muted: #4b5d7a;
-  --aic-track: rgba(99, 102, 241, 0.14);
-  --aic-warn: #b45309;
+  --aic-sky: #41c9ae;
+  --aic-indigo: #080653;
+  --aic-violet: #080653;
+  --aic-ink: #232068;
+  --aic-muted: #5c607b;
+  --aic-track: rgba(8, 6, 83, 0.14);
+  --aic-warn: #805400;
   --aic-danger: #b42318;
   --aic-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
   color: var(--aic-ink);
@@ -32,7 +32,7 @@
   fill: none;
   stroke-linecap: round;
   transition: stroke-dashoffset 1.2s var(--aic-ease);
-  filter: drop-shadow(0 2px 6px rgba(99, 102, 241, 0.35));
+  filter: drop-shadow(0 2px 6px rgba(199, 125, 212, 0.35));
 }
 .aic-ring__glint {
   fill: none;
@@ -81,7 +81,7 @@
   max-width: 100%;
   vertical-align: middle;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--aic-track) 0%, rgba(99, 102, 241, 0.28) 50%, var(--aic-track) 100%);
+  background: linear-gradient(90deg, var(--aic-track) 0%, rgba(199, 125, 212, 0.28) 50%, var(--aic-track) 100%);
   background-size: 200% 100%;
   animation: aic-shimmer 1.4s ease-in-out infinite;
 }
@@ -99,11 +99,11 @@
   padding: 8px 11px 8px 8px;
   border-radius: 16px;
   border: 1px solid rgba(255, 255, 255, 0.9);
-  background: linear-gradient(150deg, rgba(255, 255, 255, 0.92), rgba(244, 248, 255, 0.78));
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.92), rgba(239, 244, 255, 0.78));
   box-shadow:
-    0 1px 2px rgba(30, 58, 138, 0.06),
-    0 18px 36px -20px rgba(37, 99, 235, 0.45),
-    inset 0 0 0 1px rgba(147, 197, 253, 0.35);
+    0 1px 2px rgba(8, 6, 83, 0.06),
+    0 18px 36px -20px rgba(99, 153, 248, 0.45),
+    inset 0 0 0 1px rgba(150, 186, 250, 0.35);
   backdrop-filter: blur(10px);
   animation: aic-in 0.5s var(--aic-ease) both;
 }

@@ -239,7 +239,7 @@ export function AppShell({ children }) {
           ))}
           {role === 'broker' && (
             <>
-              <p className="mt-5 px-3 pb-1 text-[10px] font-semibold tracking-[.14em] text-[#6F7E7B] uppercase">Network</p>
+              <p className="mt-5 px-3 pb-1 text-[10px] font-semibold tracking-[.14em] text-[#8589A1] uppercase">Network</p>
               {WORKSPACE_NETWORK.map((it) => (
                 <SideLink key={it.key} item={it} active={active} count={cnt[it.key]} onNavigate={close} />
               ))}
@@ -247,7 +247,7 @@ export function AppShell({ children }) {
           )}
           {user?.adminAccess && user?.adminCreated && (
             <>
-              <p className="mt-5 px-3 pb-1 text-[10px] font-semibold tracking-[.14em] text-[#6F7E7B] uppercase">Administration</p>
+              <p className="mt-5 px-3 pb-1 text-[10px] font-semibold tracking-[.14em] text-[#8589A1] uppercase">Administration</p>
               <Link href="/control-room" className="side-link" onClick={close}>
                 <Icon name="speedometer2" />
                 Control Room
@@ -258,13 +258,13 @@ export function AppShell({ children }) {
         <div className="mt-auto p-3">
           <div className="rounded-lg border border-white/10 p-3">
             <div className="flex items-center justify-between text-2xs">
-              <span className="text-[#8C9996]">Plan</span>
+              <span className="text-[#8589A1]">Plan</span>
               <span className="font-semibold text-white">{p ? p.name + (user.trial ? ' Trial' : '') : '—'}</span>
             </div>
             {feedUser && (
               <>
                 <div className="mt-2 flex items-center justify-between text-2xs">
-                  <span className="text-[#8C9996]">API feed</span>
+                  <span className="text-[#8589A1]">API feed</span>
                   <span className="text-white">
                     {feed.status === 'ready' ? `${fmtNumber(feedCount)} / ${fmtNumber(published.length)}` : '—'}
                   </span>
@@ -288,12 +288,12 @@ export function AppShell({ children }) {
           </div>
           <Link
             href="/brokers/me"
-            className="mt-2 flex h-9 items-center gap-2 px-3 text-xs text-[#8C9996] hover:text-white"
+            className="mt-2 flex h-9 items-center gap-2 px-3 text-xs text-[#8589A1] hover:text-white"
           >
             <Icon name="box-arrow-up-right" className="h-4 w-4" />
             View my public portfolio
           </Link>
-          <Link href="/" className="flex h-9 items-center gap-2 px-3 text-xs text-[#8C9996] hover:text-white">
+          <Link href="/" className="flex h-9 items-center gap-2 px-3 text-xs text-[#8589A1] hover:text-white">
             <Icon name="globe2" className="h-4 w-4" />
             Public website
           </Link>

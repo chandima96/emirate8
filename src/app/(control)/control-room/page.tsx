@@ -228,7 +228,7 @@ export default function ControlRoomPage() {
     </button>
   );
   return (
-    <main className="min-h-screen bg-[#f5f6f2] text-ink">
+    <main className="min-h-screen bg-[#f7f8fb] text-ink">
       <header className="flex h-16 items-center justify-between border-b border-line bg-white px-5 sm:px-10">
         <Wordmark href="/control-room" label="Emirate08 Control Room" />
         <div className="flex items-center gap-4 text-sm">
@@ -317,7 +317,7 @@ export default function ControlRoomPage() {
                 <div className="mt-8 flex items-center gap-8">
                   <div
                     className="relative h-36 w-36 shrink-0 rounded-full"
-                    style={{ background: `conic-gradient(#9bb7a4 ${verificationRate}%, #e7ebe5 0)` }}
+                    style={{ background: `conic-gradient(#41c9ae ${verificationRate}%, #dfe2eb 0)` }}
                   >
                     <div className="absolute inset-3 flex items-center justify-center rounded-full bg-white">
                       <span className="font-display text-3xl font-semibold">{verificationRate}%</span>

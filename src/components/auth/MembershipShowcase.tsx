@@ -208,7 +208,7 @@ export function MembershipShowcase({ plans, selected, onSelect, onClose, originR
           <h2 id="ms-title" className="ms-rise font-display text-[30px] leading-[1.08] font-semibold text-white sm:text-[44px]" style={{ '--d': 1 } as React.CSSProperties}>
             Choose your <em className="f font-normal text-sage">membership.</em>
           </h2>
-          <p className="ms-rise mx-auto mt-3 max-w-[520px] text-[14px] leading-[1.6] text-[#B9C4C1] sm:text-[15px]" style={{ '--d': 2 } as React.CSSProperties}>
+          <p className="ms-rise mx-auto mt-3 max-w-[520px] text-[14px] leading-[1.6] text-[#A4A8BB] sm:text-[15px]" style={{ '--d': 2 } as React.CSSProperties}>
             Every {audienceLabel} plan includes your public profile and secure workspace. Pick the tier that fits how you
             work today — you can change it any time.
           </p>
@@ -344,7 +344,7 @@ export function MembershipShowcase({ plans, selected, onSelect, onClose, originR
         <Compare plans={plans} selected={selected} metrics={metrics} onPick={pick} />
 
         {/* Reassurance strip */}
-        <ul className="ms-reveal mx-auto mt-14 grid max-w-[880px] gap-4 text-[13px] text-[#B9C4C1] sm:grid-cols-3">
+        <ul className="ms-reveal mx-auto mt-14 grid max-w-[880px] gap-4 text-[13px] text-[#A4A8BB] sm:grid-cols-3">
           {[
             ['shield-check', 'Verified professionals only', 'Credentials are reviewed before your profile goes live.'],
             ['arrow-left-right', 'Switch tiers any time', 'Upgrade or downgrade from your workspace subscription page.'],

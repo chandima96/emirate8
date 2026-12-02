@@ -60,7 +60,7 @@ export function HeroSearch() {
         />
         <button
           type="submit"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded bg-ink text-white hover:bg-ink-deep sm:h-12 sm:w-12"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded bg-mint text-navy hover:bg-mint-hover active:bg-mint-pressed sm:h-12 sm:w-12"
           aria-label="Search"
         >
           <Icon name="search" className="h-5 w-5" />

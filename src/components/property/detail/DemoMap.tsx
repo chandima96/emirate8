@@ -26,30 +26,30 @@ function MapLayers({ area }) {
   return (
     <>
       <rect x="-2000" y="-2000" width="5000" height="5000" fill="url(#sea-l)" />
-      <path d={M.d} fill="#FFFFFF" stroke="#142326" strokeWidth="1.1" strokeLinejoin="round" />
+      <path d={M.d} fill="#FFFFFF" stroke="#080653" strokeWidth="1.1" strokeLinejoin="round" />
       {Object.keys(COMMUNITIES)
         .filter((k) => k !== area)
         .map((k) => {
           const [x, y] = project(COMMUNITIES[k]);
           return (
-            <circle key={k} cx={x.toFixed(1)} cy={y.toFixed(1)} r="3.5" fill="#A9C0AF">
+            <circle key={k} cx={x.toFixed(1)} cy={y.toFixed(1)} r="3.5" fill="#41C9AE">
               <title>{k}</title>
             </circle>
           );
         })}
       {pin && (
         <g transform={`translate(${pin[0].toFixed(1)} ${pin[1].toFixed(1)})`}>
-          <circle r="34" fill="#142326" fillOpacity=".08" stroke="#142326" strokeOpacity=".3" strokeDasharray="3 3" />
-          <circle r="9" fill="#142326" stroke="#fff" strokeWidth="3" />
+          <circle r="34" fill="#080653" fillOpacity=".08" stroke="#080653" strokeOpacity=".3" strokeDasharray="3 3" />
+          <circle r="9" fill="#080653" stroke="#fff" strokeWidth="3" />
           <text
             y="-44"
             textAnchor="middle"
             fontFamily="Instrument Sans, sans-serif"
             fontSize="15"
             fontWeight="600"
-            fill="#142326"
+            fill="#080653"
             paintOrder="stroke"
-            stroke="#F7F7F3"
+            stroke="#F7F8FB"
             strokeWidth="4"
           >
             {area}
@@ -96,7 +96,7 @@ function MapCanvas({ area }) {
       >
         <defs>
           <pattern id="sea-l" width="10" height="10" patternUnits="userSpaceOnUse">
-            <path d="M0 10 L10 0" stroke="#DCE2DE" strokeWidth=".7" />
+            <path d="M0 10 L10 0" stroke="#DFE2EB" strokeWidth=".7" />
           </pattern>
         </defs>
         <g transform={`translate(${tx.toFixed(1)} ${ty.toFixed(1)}) scale(${z})`}>{layers}</g>

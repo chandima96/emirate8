@@ -85,7 +85,7 @@ export function DesignerStep({ ed, step, preview, ready }) {
             }
             title={
               section.kind === 'market' && (aiReview.states['designer-devStatus'] === 'filled' || aiReview.states['designer-txn'] === 'filled') ? (
-                <span className="inline-flex items-center gap-2">{section.title}<span className="inline-flex h-5 items-center gap-1 rounded bg-[#ecebff] px-1.5 text-[10px] font-semibold text-[#4338a8]"><Icon name="stars" />AI-filled</span></span>
+                <span className="inline-flex items-center gap-2">{section.title}<span className="inline-flex h-5 items-center gap-1 rounded bg-[#f7eefa] px-1.5 text-[10px] font-semibold text-[#080653]"><Icon name="stars" />AI-filled</span></span>
               ) : section.title === 'Broker licence & brokerage' && ed.isDeveloper
                 ? 'Developer credentials'
                 : section.id === 'mk-notes' && ed.isDeveloper

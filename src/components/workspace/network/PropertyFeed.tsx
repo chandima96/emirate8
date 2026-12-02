@@ -605,7 +605,7 @@ export function PropertyFeed() {
               <article key={id} className={cx('card flex items-center gap-3 p-3', !on && 'bg-mist/30')}>
                 <input
                   type="checkbox"
-                  className="h-4 w-4 shrink-0 accent-[#142326]"
+                  className="h-4 w-4 shrink-0 accent-[#080653]"
                   aria-label={'Choose ' + n.title}
                   checked={!!picked[id]}
                   onChange={(e) => setPicked({ ...picked, [id]: e.target.checked })}

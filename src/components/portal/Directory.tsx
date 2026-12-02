@@ -66,7 +66,7 @@ export function Directory({
       <h3 className="font-display text-[21px] font-semibold text-white">
         Need help finding the right {view === 'agents' ? 'agent' : 'agency'}?
       </h3>
-      <p className="text-[14px] leading-[1.6] text-[#A9B4B1]">
+      <p className="text-[14px] leading-[1.6] text-[#A4A8BB]">
         Start with the community you’re interested in — professionals who list there know its buildings, service charges
         and pricing.
       </p>

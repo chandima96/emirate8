@@ -51,7 +51,7 @@ export default function ForProfessionalsPage() {
           >
             Be the broker buyers <em className="f font-normal">find first.</em>
           </h1>
-          <p className="mt-5 max-w-[520px] text-[16px] leading-[1.65] text-[#A9B4B1]">
+          <p className="mt-5 max-w-[520px] text-[16px] leading-[1.65] text-[#A4A8BB]">
             A verified public profile, listings that show your name, and enquiries that land in one workspace.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
@@ -62,7 +62,7 @@ export default function ForProfessionalsPage() {
               Register an agency
             </Link>
           </div>
-          <p className="mt-6 text-[13px] text-[#A9B4B1]">
+          <p className="mt-6 text-[13px] text-[#A4A8BB]">
             Already a member?{' '}
             <Link href="/login" className="font-semibold text-white underline underline-offset-4">
               Sign in
@@ -252,7 +252,7 @@ export default function ForProfessionalsPage() {
             <h2 id="cta-h" className="h2 text-white">
               Ready when you are
             </h2>
-            <p className="mt-2 text-[15px] text-[#A9B4B1]">
+            <p className="mt-2 text-[15px] text-[#A4A8BB]">
               Registration takes a few minutes. Try the demo workspace first if you like.
             </p>
           </div>

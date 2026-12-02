@@ -13,7 +13,7 @@
   position: absolute;
   inset: -18%;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(96, 165, 250, 0.4), rgba(167, 139, 250, 0.2) 55%, transparent 78%);
+  background: radial-gradient(closest-side, rgba(99, 153, 248, 0.4), rgba(216, 164, 225, 0.2) 55%, transparent 78%);
 }
 .ai3-orb__scene {
   position: absolute;
@@ -28,15 +28,15 @@
   border-radius: 50%;
   background:
     radial-gradient(ellipse 46% 30% at 36% 18%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 100%),
-    radial-gradient(circle at 28% 78%, rgba(240, 171, 252, 0.8), transparent 42%),
-    radial-gradient(circle at 76% 72%, rgba(34, 211, 238, 0.95), transparent 44%),
-    radial-gradient(circle at 26% 28%, rgba(139, 92, 246, 0.95), transparent 52%),
-    radial-gradient(circle at 54% 40%, #4f7cf7 0%, #2547d0 45%, #24307f 78%, #1b1f5c 100%);
+    radial-gradient(circle at 28% 78%, rgba(227, 190, 233, 0.8), transparent 42%),
+    radial-gradient(circle at 76% 72%, rgba(65, 201, 174, 0.95), transparent 44%),
+    radial-gradient(circle at 26% 28%, rgba(199, 125, 212, 0.95), transparent 52%),
+    radial-gradient(circle at 54% 40%, #6399f8 0%, #6399f8 45%, #232068 78%, #232068 100%);
   box-shadow:
-    inset calc(var(--s) * -0.06) calc(var(--s) * -0.08) calc(var(--s) * 0.18) rgba(23, 23, 92, 0.6),
+    inset calc(var(--s) * -0.06) calc(var(--s) * -0.08) calc(var(--s) * 0.18) rgba(8, 6, 83, 0.6),
     inset calc(var(--s) * 0.04) calc(var(--s) * 0.05) calc(var(--s) * 0.12) rgba(255, 255, 255, 0.35),
     inset 0 0 0 1px rgba(255, 255, 255, 0.3),
-    0 calc(var(--s) * 0.12) calc(var(--s) * 0.2) calc(var(--s) * -0.1) rgba(49, 46, 129, 0.7);
+    0 calc(var(--s) * 0.12) calc(var(--s) * 0.2) calc(var(--s) * -0.1) rgba(8, 6, 83, 0.7);
 }
 /* Each ring is a tilted plane through the orb's centre, so half of it passes behind. */
 .ai3-ring {
@@ -46,17 +46,17 @@
 }
 .ai3-ring--a {
   inset: 2%;
-  border-color: #38bdf8 #6366f1 #a855f7 rgba(99, 102, 241, 0.15);
+  border-color: #41c9ae #080653 #080653 rgba(8, 6, 83, 0.15);
   transform: rotateZ(-18deg) rotateX(74deg);
 }
 .ai3-ring--b {
   inset: 6%;
-  border-color: rgba(168, 85, 247, 0.12) #c084fc #818cf8 rgba(56, 189, 248, 0.7);
+  border-color: rgba(8, 6, 83, 0.12) #d6a0e0 #d49bde rgba(65, 201, 174, 0.7);
   transform: rotateZ(52deg) rotateX(70deg);
 }
 .ai3-ring--c {
   inset: 9%;
-  border-color: rgba(125, 211, 252, 0.95) rgba(99, 102, 241, 0.1) rgba(240, 171, 252, 0.9) rgba(129, 140, 248, 0.5);
+  border-color: rgba(151, 226, 211, 0.95) rgba(8, 6, 83, 0.1) rgba(227, 190, 233, 0.9) rgba(212, 155, 222, 0.5);
   transform: rotateZ(-74deg) rotateX(76deg);
 }
 .ai3-orb.is-mini .ai3-ring--c {
@@ -95,8 +95,8 @@
   height: 250px;
   margin: -125px;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(99, 102, 241, 0.42), rgba(56, 189, 248, 0.2) 58%, rgba(255, 255, 255, 0.5) 100%);
-  border: 1px solid rgba(129, 140, 248, 0.55);
+  background: radial-gradient(closest-side, rgba(199, 125, 212, 0.42), rgba(65, 201, 174, 0.2) 58%, rgba(255, 255, 255, 0.5) 100%);
+  border: 1px solid rgba(212, 155, 222, 0.55);
   transform: rotateX(90deg);
 }
 .ai3-ground--ring {
@@ -105,7 +105,7 @@
   margin: -148px;
   background: none;
   border: 2px solid;
-  border-color: rgba(56, 189, 248, 0.75) rgba(99, 102, 241, 0.08) rgba(168, 85, 247, 0.75) rgba(99, 102, 241, 0.08);
+  border-color: rgba(65, 201, 174, 0.75) rgba(8, 6, 83, 0.08) rgba(8, 6, 83, 0.75) rgba(8, 6, 83, 0.08);
 }
 .ai3-box {
   position: absolute;
@@ -135,7 +135,7 @@
 .ai3-face--back {
   left: 0;
   width: var(--w);
-  background: var(--panes), linear-gradient(180deg, #7dd3fc 0%, #60a5fa 28%, #6366f1 72%, #5b54e8 100%);
+  background: var(--panes), linear-gradient(180deg, #41c9ae 0%, #6399f8 28%, #c77dd4 72%, #c77dd4 100%);
 }
 .ai3-face--front {
   transform: translateZ(calc(var(--d) / 2));
@@ -147,7 +147,7 @@
 .ai3-face--right {
   left: calc((var(--w) - var(--d)) / 2);
   width: var(--d);
-  background: var(--panes), linear-gradient(180deg, #818cf8 0%, #6d5cf6 40%, #4f35c8 100%);
+  background: var(--panes), linear-gradient(180deg, #c77dd4 0%, #c77dd4 40%, #c77dd4 100%);
 }
 .ai3-face--right {
   transform: rotateY(90deg) translateZ(calc(var(--w) / 2));
@@ -160,7 +160,7 @@
   top: calc(var(--d) / -2);
   width: var(--w);
   height: var(--d);
-  background: linear-gradient(135deg, #f0f9ff, #c7d2fe 60%, #ddd6fe);
+  background: linear-gradient(135deg, #eff4ff, #c8dbfd 60%, #f1dff5);
   transform: rotateX(90deg);
 }
 .ai3-page {
@@ -172,15 +172,15 @@
   padding: 10px 8px;
   border-radius: 5px;
   border: 1px solid #fff;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.98), rgba(238, 242, 255, 0.9));
-  box-shadow: 0 10px 22px -10px rgba(49, 46, 129, 0.45);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.98), rgba(239, 244, 255, 0.9));
+  box-shadow: 0 10px 22px -10px rgba(8, 6, 83, 0.45);
 }
 .ai3-page i {
   display: block;
   height: 4px;
   margin-bottom: 6px;
   border-radius: 2px;
-  background: linear-gradient(90deg, rgba(99, 102, 241, 0.55), rgba(56, 189, 248, 0.3));
+  background: linear-gradient(90deg, rgba(199, 125, 212, 0.55), rgba(65, 201, 174, 0.3));
 }
 .ai3-page i:last-child {
   width: 60%;
@@ -235,11 +235,11 @@
   border: 1px solid transparent;
   border-radius: 16px;
   background:
-    radial-gradient(50% 90% at 88% 20%, rgba(139, 92, 246, 0.24), transparent) padding-box,
-    radial-gradient(46% 70% at 64% 110%, rgba(56, 189, 248, 0.26), transparent) padding-box,
-    linear-gradient(100deg, #ffffff 0%, #f8fbff 38%, #eef2ff 68%, #ebe6ff 100%) padding-box,
-    linear-gradient(120deg, rgba(56, 189, 248, 0.6), rgba(99, 102, 241, 0.38) 45%, rgba(168, 85, 247, 0.6)) border-box;
-  box-shadow: 0 22px 48px -30px rgba(67, 56, 202, 0.5);
+    radial-gradient(50% 90% at 88% 20%, rgba(199, 125, 212, 0.24), transparent) padding-box,
+    radial-gradient(46% 70% at 64% 110%, rgba(65, 201, 174, 0.26), transparent) padding-box,
+    linear-gradient(100deg, #ffffff 0%, #eff4ff 38%, #eff4ff 68%, #f7eefa 100%) padding-box,
+    linear-gradient(120deg, rgba(65, 201, 174, 0.6), rgba(199, 125, 212, 0.38) 45%, rgba(199, 125, 212, 0.6)) border-box;
+  box-shadow: 0 22px 48px -30px rgba(199, 125, 212, 0.5);
 }
 .aip__in {
   display: grid;
@@ -262,7 +262,7 @@
   max-width: 44ch;
   font-size: 14px;
   line-height: 1.6;
-  color: #3b4660;
+  color: #5c607b;
 }
 .aip__actions {
   display: flex;
@@ -277,28 +277,28 @@
   gap: 8px;
   height: 46px;
   padding: 0 18px;
-  border: 1px solid #c9cff0;
+  border: 1px solid #e9cbee;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.85);
-  color: #1e2a6b;
+  color: #232068;
   font-size: 14.5px;
   font-weight: 600;
   white-space: nowrap;
   transition: background-color 0.2s, border-color 0.2s, box-shadow 0.2s;
 }
 .aip__btn:hover {
-  border-color: #8f9ef0;
+  border-color: #d6a0df;
   background: #fff;
 }
 .aip__btn--ai {
   border: 0;
-  background: linear-gradient(115deg, #2563eb, #6d28d9);
-  color: #fff;
-  box-shadow: inset 0 1px rgba(255, 255, 255, 0.3), 0 12px 24px -12px rgba(79, 70, 229, 0.85);
+  background: linear-gradient(115deg, #6399f8, #c77dd4);
+  color: #080653;
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.3), 0 12px 24px -12px rgba(199, 125, 212, 0.85);
 }
 .aip__btn--ai:hover {
-  background: linear-gradient(115deg, #1d4ed8, #5b21b6);
-  box-shadow: inset 0 1px rgba(255, 255, 255, 0.3), 0 16px 28px -12px rgba(79, 70, 229, 0.95);
+  background: linear-gradient(115deg, #6399f8, #c77dd4);
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.3), 0 16px 28px -12px rgba(199, 125, 212, 0.95);
 }
 .aip__art {
   display: grid;

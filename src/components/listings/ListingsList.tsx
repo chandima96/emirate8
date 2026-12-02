@@ -129,7 +129,7 @@ export function ListingsList() {
           <button
             key={key}
             type="button"
-            className={cx('kpi text-left transition-colors hover:border-[#B8C3BE]', status === key && 'border-ink')}
+            className={cx('kpi text-left transition-colors hover:border-[#A4A8BB]', status === key && 'border-ink')}
             aria-pressed={status === key}
             onClick={() => setStatus(status === key ? '' : key)}
           >

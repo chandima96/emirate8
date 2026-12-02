@@ -109,20 +109,20 @@ export function Subscription() {
               {user.trial ? 'trial' : user.cancelled ? 'cancelled' : ''}
             </em>
           </h2>
-          <p className="mt-1 text-[13px] text-[#A9B4B1]">{p.audience}</p>
+          <p className="mt-1 text-[13px] text-[#A4A8BB]">{p.audience}</p>
           <dl className="mt-5 space-y-2 border-t border-white/15 pt-4 text-[13px]">
             <div className="flex justify-between">
-              <dt className="text-[#A9B4B1]">Price</dt>
+              <dt className="text-[#A4A8BB]">Price</dt>
               <dd className="text-white">{p.price == null ? 'To be confirmed' : `AED ${p.price.toLocaleString()} / month`}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-[#A9B4B1]">Trial ends</dt>
+              <dt className="text-[#A4A8BB]">Trial ends</dt>
               <dd className="text-white">
                 {user.trial ? fmtDate(user.trialEnds) + ' (' + trialLeft(user) + ' days)' : '—'}
               </dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-[#A9B4B1]">Status</dt>
+              <dt className="text-[#A4A8BB]">Status</dt>
               <dd className="text-white">{user.cancelled ? 'Ends with trial' : user.trial ? 'Trialing' : 'Active'}</dd>
             </div>
           </dl>
