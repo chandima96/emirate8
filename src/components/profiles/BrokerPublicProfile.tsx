@@ -3,10 +3,11 @@
 import { Fragment, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Icon } from '@/components/ui/Icon';
+import { PropertyCard } from '@/components/property/PropertyCard';
 import { useFeedback } from '@/components/providers/FeedbackProvider';
 import { useSession } from '@/components/providers/SessionProvider';
 import { useHydrated, useStoreVersion } from '@/hooks/useStore';
-import { addEnquiry, agencies, brokerUrl, isSaved, listingUrl, photoOf, toggleSaved } from '@/lib/store';
+import { addEnquiry, agencies, brokerUrl } from '@/lib/store';
 import { absUrl, copyText } from '@/lib/share';
 import { digits } from '@/lib/utils';
 import {
@@ -36,20 +37,15 @@ const STEPS: [string, string][] = [
   ['Guide You Through the Transaction', 'Offer, MoU, mortgage valuation, NOC and transfer at the trustee office.'],
 ];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+/** Property cards shown at first, and added by each "Load more". */
+const PAGE_SIZE = 6;
 
 const plural = (n: number, one: string, many = one + 's') => n + ' ' + (n === 1 ? one : many);
-const aed = (n: number) => 'AED ' + Number(n || 0).toLocaleString('en-US');
 const initials = (n: string) => String(n || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 const paras = (t?: string) => (t ? String(t).split(/\n\s*\n/).map((p, i) => <p key={i}>{p}</p>) : null);
 const uniq = <T,>(a: T[]) => a.filter((x, i) => x && a.indexOf(x) === i);
 const isActive = (l: any) => l.status === 'published' && l.display?.visible !== false;
 const isDone = (l: any) => (l.status === 'sold' || l.status === 'rented') && l.display?.visible !== false;
-function shortDesc(l: any) {
-  const prose = String(l.shortDesc || l.description || '').replace(/\s+/g, ' ').trim();
-  if (!prose) return '';
-  const first = prose.split(/(?<=[.!?])\s+/)[0] || prose;
-  return first.length <= 140 ? first : first.slice(0, 137).replace(/\s+\S*$/, '') + '…';
-}
 
 type Props = {
   b: any;
@@ -175,14 +171,46 @@ export function BrokerPublicProfile({ b, listings: allListings, preview = false,
     }),
     f.sort,
   );
-  const showing = (n: number, total: number) =>
-    !n ? 'No properties match these filters' : 'Showing 1–' + n + ' of ' + n + (n === 1 ? ' property' : ' properties') + (n < total ? ' · ' + total + ' in total' : '');
+  const showing = (shown: number, n: number, total: number) =>
+    !n ? 'No properties match these filters' : 'Showing 1–' + shown + ' of ' + n + (n === 1 ? ' property' : ' properties') + (n < total ? ' · ' + total + ' in total' : '');
+
+  /* "Load more" paging: PAGE_SIZE cards at first, back to the first page whenever the filters change. */
+  const listGrid = useRef<HTMLDivElement>(null);
+  const soldGrid = useRef<HTMLDivElement>(null);
+  const [listPage, setListPage] = useState({ key: '', n: PAGE_SIZE });
+  const listKey = JSON.stringify(f);
+  const listLimit = listPage.key === listKey ? listPage.n : PAGE_SIZE;
+  const shownResults = results.slice(0, listLimit);
+  /** Shows the next page and moves focus to its first card, so keyboard users continue from there. */
+  const loadMore = (grid: React.RefObject<HTMLDivElement | null>, from: number, next: () => void) => {
+    next();
+    requestAnimationFrame(() => grid.current?.children[from]?.querySelector<HTMLElement>('h3 a')?.focus());
+  };
+  const moreButton = (shown: number, total: number, grid: React.RefObject<HTMLDivElement | null>, next: () => void, noun: string) =>
+    shown < total ? (
+      <div className="pp-more">
+        <p className="pp-more__count">
+          Showing {shown} of {total} {noun}
+        </p>
+        <div className="pp-more__bar" aria-hidden="true">
+          <span style={{ width: (shown / total) * 100 + '%' }} />
+        </div>
+        <button type="button" className="pp-btn pp-btn--outline" onClick={() => loadMore(grid, shown, next)}>
+          Load {Math.min(PAGE_SIZE, total - shown)} more
+          <Icon name="arrow-down" />
+        </button>
+      </div>
+    ) : null;
 
   /* sold filters */
   const [sf, setSf] = useState({ kind: 'all', ptype: 'all', area: 'all' });
   const soldOut = completed
     .filter((l) => (sf.kind === 'all' || l.status === sf.kind) && (sf.ptype === 'all' || l.type === sf.ptype) && (sf.area === 'all' || l.area === sf.area))
     .sort((a, c) => String(c.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+  const [soldPage, setSoldPage] = useState({ key: '', n: PAGE_SIZE });
+  const soldKey = JSON.stringify(sf);
+  const soldLimit = soldPage.key === soldKey ? soldPage.n : PAGE_SIZE;
+  const shownSold = soldOut.slice(0, soldLimit);
 
   /* team filters */
   const [tf, setTf] = useState({ q: '', lang: 'all', area: 'all', spec: 'all' });
@@ -193,25 +221,6 @@ export function BrokerPublicProfile({ b, listings: allListings, preview = false,
       (tf.area === 'all' || (m.areas || []).includes(tf.area)) &&
       (tf.spec === 'all' || (m.specialties || []).includes(tf.spec)),
   );
-
-  /* ---------------- favourites ---------------- */
-  const fav = (l: any) => {
-    if (preview) return;
-    if (!user) {
-      toast(
-        <>
-          Sign in to save properties.{' '}
-          <Link className="underline" href="/login">
-            Sign in
-          </Link>
-        </>,
-        { icon: 'heart' },
-      );
-      return;
-    }
-    const now = toggleSaved(l.id);
-    toast(now ? 'Saved to your favourites.' : 'Removed from saved properties.', { icon: now ? 'heart-fill' : 'heart' });
-  };
 
   /* ---------------- FAQ ---------------- */
   const [openFaq, setOpenFaq] = useState<number[]>([]);
@@ -335,99 +344,17 @@ export function BrokerPublicProfile({ b, listings: allListings, preview = false,
   /** In the preview, links open in a new tab so the dashboard stays put. */
   const ext = preview ? { target: '_blank', rel: 'noopener' } : {};
 
-  /* ---------------- property card (shared by Listings and Sold) ---------------- */
+  /* ---------------- property card (shared by Listings and Sold) ----------------
+   * The same PropertyCard as the home page and search results, showing up to three of the listing's
+   * brokers. On an agency page a listing without broker details falls back to its assigned team broker. */
   const card = (l: any) => {
-    const done = l.status === 'sold' || l.status === 'rented';
-    const rent = l.purpose === 'rent';
-    const href = listingUrl(l);
-    const t = l.title || 'Property';
-    const saved = hydrated && !preview && isSaved(l.id);
-    const commercial = l.category === 'commercial' || /office|retail|warehouse|shop/i.test(l.type || '');
-    const specs: [string, string][] = [];
-    if (!commercial && l.beds !== '' && l.beds != null) specs.push(['door-closed', +l.beds === 0 ? 'Studio' : l.beds + (+l.beds === 1 ? ' bed' : ' beds')]);
-    if (l.baths !== '' && l.baths != null) specs.push(['droplet', l.baths + (+l.baths === 1 ? ' bath' : ' baths')]);
-    if (l.size) specs.push(['bounding-box', Number(l.size).toLocaleString('en-US') + ' sq ft']);
-    const loc = (l.community && l.community !== l.area ? l.community + ', ' : '') + (l.area || '');
-    const desc = done ? '' : shortDesc(l);
-    const assigned = A ? teamById.get(String(l.brokerId ?? l.broker?.id ?? '')) : null;
-    return (
-      <article key={l.id} className={'pp-pcard' + (done ? ' pp-pcard--done' : '')} aria-labelledby={'t-' + l.id}>
-        <div className="pp-pcard__media">
-          {photoOf(l) ? <img src={photoOf(l)} alt={t} width={800} height={600} loading="lazy" decoding="async" /> : null}
-          <div className="pp-card__badges">
-            {done ? (
-              <span className="pp-badge pp-badge--dark">{l.status === 'sold' ? 'Sold' : 'Rented'}</span>
-            ) : (
-              <>
-                <span className="pp-badge pp-badge--dark">{rent ? 'For rent' : 'For sale'}</span>
-                <span className="pp-badge pp-badge--light">{l.completion === 'offplan' ? 'Off-plan' : 'Ready'}</span>
-              </>
-            )}
-          </div>
-          <button type="button" className="pp-fav" aria-pressed={saved} aria-label={(saved ? 'Remove ' : 'Save ') + t + (saved ? ' from favourites' : ' to favourites')} onClick={() => fav(l)}>
-            <Icon name={saved ? 'heart-fill' : 'heart'} />
-          </button>
-          {A
-            ? b.photo && (
-                <Link className="pp-pcard__agency" href={path} aria-label={`Listed with ${name} — view agency profile`} {...ext}>
-                  <img src={b.photo} alt="" width={40} height={40} />
-                </Link>
-              )
-            : agency?.logo && (
-                <Link className="pp-pcard__agency" href={agency.href} aria-label={`Listed with ${agency.name} — view agency profile`} {...ext}>
-                  <img src={agency.logo} alt="" width={40} height={40} />
-                </Link>
-              )}
-          <Link className="pp-pcard__link" href={href} tabIndex={-1} aria-hidden="true" {...ext} />
-        </div>
-        <div className="pp-pcard__body">
-          <p className="pp-pcard__price">
-            {l.price ? (
-              <>
-                {aed(l.price)}
-                {rent && <span className="pp-pcard__per">/year</span>}
-              </>
-            ) : done ? (
-              'Price not disclosed'
-            ) : (
-              'Price on request'
-            )}
-            {done && <span className="pp-sr"> ({l.status === 'sold' ? 'sold price' : 'rented'})</span>}
-          </p>
-          <p className="pp-pcard__type">{l.type}</p>
-          {!!specs.length && (
-            <ul className="pp-pcard__specs">
-              {specs.map(([i, s]) => (
-                <li key={i}>
-                  <Icon name={i} />
-                  {s}
-                </li>
-              ))}
-            </ul>
-          )}
-          {desc && <p className="pp-pcard__desc">{desc}</p>}
-          <div className="pp-pcard__locrow">
-            <p className="pp-pcard__loc">
-              <Icon name="geo-alt" />
-              <span>{loc}</span>
-            </p>
-            {A && assigned && (
-              <div className="pp-avs" role="group" aria-label="Assigned brokers">
-                <Link className="pp-av" href={brokerUrl(assigned)} aria-label={assigned.name + ' — view broker profile'} title={assigned.name} {...ext}>
-                  {assigned.photo ? <img src={assigned.photo} alt="" width={32} height={32} /> : <span>{initials(assigned.name)}</span>}
-                </Link>
-              </div>
-            )}
-          </div>
-          <h3 className="pp-sr" id={'t-' + l.id}>
-            {t}
-          </h3>
-          <Link className="pp-pcard__cta" href={href} {...ext}>
-            View more details<span className="pp-sr">: {t}</span>
-          </Link>
-        </div>
-      </article>
-    );
+    const assigned = A && !l.broker?.name ? teamById.get(String(l.brokerId ?? l.broker?.id ?? '')) : null;
+    let listing = assigned ? { ...l, broker: assigned } : l;
+    // Listed by the agency itself (no broker assigned): point "Listed by" at this agency page.
+    if (A && listing.broker?.type === 'agency' && String(listing.broker.id) === String(b.id)) {
+      listing = { ...listing, broker: { ...listing.broker, href: path } };
+    }
+    return <PropertyCard key={l.id} listing={listing} newTab={preview} showFavorite={!preview} />;
   };
   const empty = (icon: string, h: string, p: string, btn?: ReactNode, inline = false) => (
     <div className={'pp-empty' + (inline ? ' pp-empty--inline' : '')}>
@@ -1031,18 +958,19 @@ export function BrokerPublicProfile({ b, listings: allListings, preview = false,
                     </div>
                     <div className="pp-filters__meta">
                       <p className="pp-result" aria-live="polite">
-                        {showing(results.length, active.length)}
+                        {showing(shownResults.length, results.length, active.length)}
                       </p>
                       <button type="button" className="pp-link" onClick={() => setF(F0)}>
                         Reset filters
                       </button>
                     </div>
                   </form>
-                  <div className="pp-cards">
+                  <div className="pp-cards" ref={listGrid}>
                     {results.length
-                      ? results.map(card)
+                      ? shownResults.map(card)
                       : empty('search', 'No properties match these filters', 'Try a different area or price range, or reset the filters.', <button type="button" className="pp-btn pp-btn--outline pp-btn--sm" onClick={() => setF(F0)}>Reset filters</button>, true)}
                   </div>
+                  {moreButton(shownResults.length, results.length, listGrid, () => setListPage({ key: listKey, n: listLimit + PAGE_SIZE }), results.length === 1 ? 'property' : 'properties')}
                 </>
               ) : (
                 empty('buildings', 'No properties available right now', `New listings appear here as soon as they are published. ${name} can also tell you about upcoming and off-market options.`, <button type="button" className="pp-btn pp-btn--outline" onClick={openContact}>Ask about upcoming properties</button>)
@@ -1245,7 +1173,8 @@ export function BrokerPublicProfile({ b, listings: allListings, preview = false,
                         {soldOut.length === completed.length ? plural(completed.length, 'completed transaction') : soldOut.length + ' of ' + plural(completed.length, 'completed transaction')}
                       </p>
                     </form>
-                    <div className="pp-cards">{soldOut.length ? soldOut.map(card) : empty('', 'No transactions match', '', null, true)}</div>
+                    <div className="pp-cards" ref={soldGrid}>{soldOut.length ? shownSold.map(card) : empty('', 'No transactions match', '', null, true)}</div>
+                    {moreButton(shownSold.length, soldOut.length, soldGrid, () => setSoldPage({ key: soldKey, n: soldLimit + PAGE_SIZE }), 'transactions')}
                   </>
                 ) : (
                   empty('check2-circle', 'No completed transactions shown yet', `Completed sales and rentals appear here once ${A ? 'the agency chooses' : first + ' chooses'} to show them.`)

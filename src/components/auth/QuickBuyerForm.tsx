@@ -1,16 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { register } from '@/lib/store';
+import { startRegistration } from '@/lib/store';
 import { RX, cx, passwordScore } from '@/lib/utils';
 import { FieldError, PasswordInput, errProps } from './authShared';
 import { GoogleMark } from './LoginForm';
 
 /**
- * The one sign-up form. Every account starts here as a buyer account; brokers, agencies and developers
- * confirm their email and then upgrade at /register/professional.
+ * The one sign-up form. Submitting it emails a six-digit code; the account (a buyer account) is only
+ * created once that code is confirmed. Brokers, agencies and developers then upgrade at /register/professional.
  */
 export function QuickBuyerForm({
   onSuccess,
@@ -21,7 +21,8 @@ export function QuickBuyerForm({
   googleNext,
 }: {
   embedded?: boolean;
-  onSuccess?: (destination: string) => void;
+  /** The code has been sent to `email`; the account is created once it is confirmed. */
+  onSuccess?: (email: string) => void;
   onCancel?: () => void;
   heading?: React.ReactNode;
   intro?: string;
@@ -29,7 +30,6 @@ export function QuickBuyerForm({
   /** Where Google sign-up returns to. Google confirms the email, so it skips the code step. */
   googleNext?: string;
 }) {
-  const router = useRouter();
   const query = useSearchParams();
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [accepted, setAccepted] = useState(false);
@@ -59,19 +59,15 @@ export function QuickBuyerForm({
     if (Object.keys(nextErrors).length) return;
 
     setBusy(true);
-    const result = await register({ name: form.name.trim(), email: form.email.trim(), password: form.password });
+    const result = await startRegistration({ name: form.name.trim(), email: form.email.trim(), password: form.password });
+    setBusy(false);
     if (!result.ok) {
-      setBusy(false);
-      setFormError(result.message || 'Could not create your account.');
+      if (result.field === 'email' || result.field === 'name' || result.field === 'password') {
+        setErrors({ [result.field]: result.message || 'Check this field.' });
+      } else setFormError(result.message || 'Could not create your account.');
       return;
     }
-
-    const destination = safeNext || '/';
-    if (onSuccess) {
-      onSuccess(destination);
-      return;
-    }
-    router.push(destination);
+    onSuccess?.((result as { email?: string }).email || form.email.trim());
   };
 
   const score = form.password ? Math.max(1, passwordScore(form.password)) : 0;
@@ -150,7 +146,7 @@ export function QuickBuyerForm({
             {busy ? (
               <>
                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                Creating account
+                Sending code
               </>
             ) : (
               <>

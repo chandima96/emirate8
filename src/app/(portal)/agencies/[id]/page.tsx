@@ -5,6 +5,7 @@ import { getAgency, getBrokers, getProperties } from '@/lib/cms';
 import { listingFromProperty } from '@/lib/server/member-properties';
 import { DEFAULT_AGENCY_COVER, listJoin, profileExtras } from '@/lib/brokerProfile';
 import { brokerIdsOf } from '@/lib/propertyBrokers';
+import { brokerProfilesOf } from '@/lib/brokerRelation';
 
 const SITE = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.emirate8.com').replace(/\/$/, '');
 
@@ -229,8 +230,14 @@ function build({ agency, brokers, properties }: { agency: any; brokers: any[]; p
       // Agency listings only: a team broker's own listings belong to the broker, not to the agency page.
       if (!ownedByAgency) return null;
       // The first of the property's brokers who is on this agency's team, if any.
-      const broker = brokerIdsOf(property).map((id) => memberById.get(id)).find(Boolean);
-      if (broker) return { ...listingFromProperty(property), broker, brokerId: broker.id };
+      const team = brokerIdsOf(property).map((id) => memberById.get(id)).filter(Boolean);
+      const broker = team[0];
+      // Every broker on the listing (up to five; the card shows three): team profiles first, then others.
+      const others = brokerProfilesOf(property).filter(
+        (p: any) => !team.some((m: any) => String(m.cmsId ?? m.id) === String(p.id) || String(m.slug) === String(p.slug)),
+      );
+      const brokerProfiles = [...team, ...others];
+      if (broker) return { ...listingFromProperty(property), broker, brokerId: broker.id, brokerProfiles };
       return { ...listingFromProperty(property), broker: initialAgency, brokerId: initialAgency.id };
     })
     .filter(Boolean);

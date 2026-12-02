@@ -4,6 +4,7 @@ import './globals.css';
 import { SessionProvider } from '@/components/providers/SessionProvider';
 import { FeedbackProvider } from '@/components/providers/FeedbackProvider';
 import { EnquiryProvider } from '@/components/providers/EnquiryProvider';
+import { NavigationProgress } from '@/components/layout/NavigationProgress';
 import { SITE_NAME, SITE_URL, jsonLdScript } from '@/lib/siteUrl';
 
 const instrument = localFont({
@@ -82,6 +83,7 @@ export function SiteProviders({ children }: { children: React.ReactNode }) {
       >
         Skip to content
       </a>
+      <NavigationProgress />
       <SessionProvider>
         <FeedbackProvider>
           <EnquiryProvider>{children}</EnquiryProvider>
