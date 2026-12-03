@@ -11,7 +11,6 @@ import {
   VerificationDonutChart,
   type DashboardAnalytics,
 } from './overview/OverviewCharts';
-import { Wordmark } from '@/components/layout/Wordmark';
 import { Icon } from '@/components/ui/Icon';
 import { ControlRoomOverviewBones, ControlRoomSkeleton } from '@/components/workspace/PageSkeletons';
 
@@ -56,6 +55,29 @@ const cards = [
   ['brokers', 'Broker profiles', 'briefcase'],
   ['media', 'Media assets', 'images'],
 ];
+
+const SECTION_INTROS = {
+  overview: {
+    eyebrow: 'Platform operations',
+    title: 'Overview',
+    description: 'Platform activity, verification progress and listing health at a glance.',
+  },
+  verification: {
+    eyebrow: 'Identity verification',
+    title: 'Verifications',
+    description: 'Review submitted credentials and approve or reject member accounts.',
+  },
+  properties: {
+    eyebrow: 'Property management',
+    title: 'Properties',
+    description: 'Manage listing status and public visibility across the portal.',
+  },
+  accounts: {
+    eyebrow: 'Control Room access',
+    title: 'Accounts',
+    description: 'Create Control Room staff and manage access, suspension and deletion of accounts.',
+  },
+} as const;
 
 function memberEvidence(member: Member) {
   const profile = member.profile || {};
@@ -230,51 +252,53 @@ export default function ControlRoomPage() {
         setError('');
         setNotice('');
       }}
-      className={`btn btn-sm ${section === key ? 'btn-dark' : 'btn-outline'}`}
+      className={`btn btn-sm shrink-0 whitespace-nowrap ${section === key ? 'btn-dark' : 'btn-outline'}`}
     >
       <Icon name={icon} /> {label}
     </button>
   );
   return (
     <main className="min-h-screen bg-[#f7f8fb] text-ink">
-      <header className="flex h-16 items-center justify-between border-b border-line bg-white px-5 sm:px-10">
-        <Wordmark href="/control-room" label="Emirate08 Control Room" />
-        <div className="flex items-center gap-4 text-sm">
-          <span className="hidden text-muted sm:inline">{user.name}</span>
-          <span className="badge badge-warn capitalize">{user.role}</span>
-          <button
-            className="btn btn-outline btn-sm"
-            onClick={async () => {
-              await control('logout');
-              // Hard navigation clears the protected control-room session before entering the public site.
-              // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-              window.location.href = '/';
-            }}
+      <header className="sticky top-0 z-30 border-b border-line bg-white">
+        <div className="mx-auto flex max-w-[1380px] flex-wrap items-center gap-x-6 gap-y-3 px-5 py-3 sm:px-10">
+          <nav
+            className="order-last -mx-1 flex w-full gap-2 overflow-x-auto px-1 pb-1 xl:order-none xl:w-auto xl:flex-1 xl:pb-0"
+            aria-label="Control Room sections"
           >
-            <Icon name="box-arrow-right" /> Sign out
-          </button>
+            {user.role !== 'verifier' && tab('overview', 'Overview', 'grid-1x2')}
+            {tab('verification', 'Verifications', 'person-check')}
+            {user.role !== 'verifier' && tab('properties', 'Properties', 'building')}
+            {user.role !== 'verifier' && tab('membership', 'Membership management', 'gem')}
+            {user.role !== 'verifier' && tab('accounts', 'Accounts', 'people')}
+          </nav>
+          <div className="ml-auto flex items-center gap-3 text-sm">
+            <span className="badge badge-ok hidden sm:inline-flex" title="System healthy">
+              <span className="h-1.5 w-1.5 rounded-full bg-current" /> System healthy
+            </span>
+            <span className="hidden text-muted 2xl:inline">{user.name}</span>
+            <span className="badge badge-warn capitalize">{user.role}</span>
+            <button
+              className="btn btn-outline btn-sm"
+              onClick={async () => {
+                await control('logout');
+                // Hard navigation clears the protected control-room session before entering the public site.
+                // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+                window.location.href = '/';
+              }}
+            >
+              <Icon name="box-arrow-right" /> Sign out
+            </button>
+          </div>
         </div>
       </header>
-      <div className="mx-auto max-w-[1380px] px-5 py-8 sm:px-10 lg:py-12">
-        <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="mx-auto max-w-[1380px] px-5 pb-8 pt-8 sm:px-10 lg:pb-12">
+        {section !== 'membership' && (
           <div>
-            <p className="eyebrow text-sage-deep">Platform operations</p>
-            <h1 className="h1 mt-2 text-[38px]">
-              Control <em className="f font-normal">Room.</em>
-            </h1>
-            <p className="mt-2 text-sm text-muted">Approvals, property operations and account management.</p>
+            <p className="eyebrow">{SECTION_INTROS[section].eyebrow}</p>
+            <h1 className="mt-2 font-display text-[28px] font-semibold">{SECTION_INTROS[section].title}</h1>
+            <p className="mt-2 text-sm text-muted">{SECTION_INTROS[section].description}</p>
           </div>
-          <span className="badge badge-ok">
-            <span className="h-1.5 w-1.5 rounded-full bg-current" /> System healthy
-          </span>
-        </div>
-        <nav className="mt-8 flex flex-wrap gap-2" aria-label="Control Room sections">
-          {user.role !== 'verifier' && tab('overview', 'Overview', 'grid-1x2')}
-          {tab('verification', 'Verifications', 'person-check')}
-          {user.role !== 'verifier' && tab('properties', 'Properties', 'building')}
-          {user.role !== 'verifier' && tab('membership', 'Membership management', 'gem')}
-          {user.role !== 'verifier' && tab('accounts', 'Accounts', 'people')}
-        </nav>
+        )}
         {error && (
           <p
             className="mt-5 rounded-lg border border-danger/20 bg-danger-soft px-4 py-3 text-sm text-danger"
@@ -300,24 +324,36 @@ export default function ControlRoomPage() {
 
         {section === 'overview' && dashboardLoaded && (
           <>
-            <section className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {cards.map(([key, label, icon]) => (
-                <article key={key} className="rounded-xl border border-line bg-white p-5 shadow-sm">
-                  <div className="flex items-start justify-between">
-                    <p className="text-sm text-muted">{label}</p>
-                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-mist text-ink">
-                      <Icon name={icon} />
-                    </span>
-                  </div>
-                  <p className="mt-5 font-display text-[32px] font-semibold">{stats?.[key] ?? 0}</p>
-                </article>
-              ))}
+            <section className="mt-6 grid gap-6 lg:grid-cols-4">
+              <div className="min-w-0 lg:col-span-3">
+                {analytics && <ActivityAreaChart activity={analytics.activity} />}
+              </div>
+              <article className="rounded-xl border border-line bg-white p-5 shadow-xs">
+                <p className="eyebrow">At a glance</p>
+                <h2 className="mt-2 font-display text-xl font-semibold">Platform numbers</h2>
+                <table className="mt-4 w-full text-sm">
+                  <tbody>
+                    {cards.map(([key, label, icon]) => (
+                      <tr key={key} className="border-b border-line/70 last:border-0">
+                        <td className="py-3 pr-3">
+                          <span className="flex items-center gap-2.5 text-muted">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-mist text-ink">
+                              <Icon name={icon} />
+                            </span>
+                            {label}
+                          </span>
+                        </td>
+                        <td className="py-3 text-right font-display text-xl font-semibold tabular-nums">
+                          {(stats?.[key] ?? 0).toLocaleString()}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </article>
             </section>
             {analytics && (
               <>
-                <section className="mt-6">
-                  <ActivityAreaChart activity={analytics.activity} />
-                </section>
                 <section className="mt-6 grid gap-6 lg:grid-cols-2 xl:grid-cols-3">
                   <VerificationDonutChart
                     data={analytics.credentialStatuses}

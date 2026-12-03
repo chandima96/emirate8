@@ -51,7 +51,7 @@ export function ActivityAreaChart({ activity }: { activity: DashboardAnalytics['
   );
 
   return (
-    <Card className="rounded-xl pt-0">
+    <Card className="h-full rounded-xl pt-0">
       <CardHeader className="flex-col items-stretch gap-4 border-b border-line py-5 sm:flex-row sm:items-center">
         <div className="grid flex-1 gap-1">
           <p className="eyebrow">Platform activity</p>
