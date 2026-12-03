@@ -557,6 +557,19 @@
   .side-link.is-active .count {
     @apply text-white/70;
   }
+  /* Dark workspace sidebar */
+  .ws-sidebar .side-link {
+    @apply text-decorative hover:bg-white/5 hover:text-white;
+  }
+  .ws-sidebar .side-link.is-active {
+    @apply bg-white/10 text-white hover:bg-white/10;
+  }
+  .ws-sidebar .side-link .count {
+    @apply text-control;
+  }
+  .ws-sidebar .side-link.is-active .count {
+    @apply text-white/70;
+  }
   .kpi {
     @apply rounded-lg border border-line bg-white p-4;
   }
