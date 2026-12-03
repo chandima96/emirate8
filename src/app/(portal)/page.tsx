@@ -74,10 +74,14 @@ export default function HomePage() {
           </p>
           <div className="mt-8 w-full max-w-[640px]">
             <HeroSearch />
-            <p className="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[13px] text-white/80">
-              Popular:
+            <p className="mt-4 flex flex-wrap items-center justify-center gap-2 text-[13px] text-white/80">
+              <span className="mr-1">Popular:</span>
               {POPULAR.map((p) => (
-                <Link key={p} href={q(p)} className="font-semibold text-white underline-offset-4 hover:underline">
+                <Link
+                  key={p}
+                  href={q(p)}
+                  className="rounded-full border border-white/25 bg-white/10 px-3 py-1 font-semibold text-white backdrop-blur-md transition-colors hover:border-white/40 hover:bg-white/20"
+                >
                   {p}
                 </Link>
               ))}
