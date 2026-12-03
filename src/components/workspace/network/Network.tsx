@@ -345,7 +345,7 @@ export function Network() {
             <Icon name="list-check" className="h-5 w-5 text-sage" />
             <p className="flex-1 text-[13px]" role="status">
               <span className="font-semibold">{chosen.length} chosen</span>
-              <span className="hidden text-[#A9B4B1] sm:inline"> · add them to your property feed</span>
+              <span className="hidden text-[#A4A8BB] sm:inline"> · add them to your property feed</span>
             </p>
             <button type="button" className="btn btn-sm text-white/80 hover:text-white" onClick={() => setBulk({})}>
               Clear

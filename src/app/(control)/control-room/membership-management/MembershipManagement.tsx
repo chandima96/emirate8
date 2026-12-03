@@ -195,8 +195,12 @@ function MembershipPlans() {
 export function MembershipManagement() {
   const [step, setStep] = useState('plans');
   return (
-    <div className="mt-6 space-y-6">
-      <nav className="flex flex-wrap gap-2" aria-label="Membership management sections">
+    <div className="mt-6 grid items-start gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
+      <nav
+        className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 lg:sticky lg:top-24 lg:mx-0 lg:flex-col lg:overflow-visible lg:rounded-xl lg:border lg:border-line lg:bg-white lg:p-3"
+        aria-label="Membership management sections"
+      >
+        <p className="eyebrow hidden px-3 pt-1 pb-2 lg:block">Membership</p>
         {(
           [
             ['plans', '1. Plans & pricing', 'gem'],
@@ -208,7 +212,9 @@ export function MembershipManagement() {
             key={id}
             type="button"
             aria-current={step === id ? 'page' : undefined}
-            className={`btn btn-sm ${step === id ? 'btn-dark' : 'btn-outline bg-white'}`}
+            className={`btn btn-sm shrink-0 whitespace-nowrap lg:w-full lg:justify-start ${
+              step === id ? 'btn-dark' : 'btn-outline bg-white lg:border-transparent lg:hover:bg-mist'
+            }`}
             onClick={() => setStep(id)}
           >
             <Icon name={icon} />
@@ -216,9 +222,11 @@ export function MembershipManagement() {
           </button>
         ))}
       </nav>
-      {step === 'plans' && <MembershipPlans />}
-      {step === 'subscribers' && <Subscribers />}
-      {step === 'billing' && <PaymentsBilling />}
+      <div className="min-w-0 space-y-6">
+        {step === 'plans' && <MembershipPlans />}
+        {step === 'subscribers' && <Subscribers />}
+        {step === 'billing' && <PaymentsBilling />}
+      </div>
     </div>
   );
 }

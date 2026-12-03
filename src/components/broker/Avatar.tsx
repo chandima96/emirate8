@@ -1,7 +1,7 @@
 import { cx } from '@/lib/utils';
 import { Icon } from '@/components/ui/Icon';
 
-const TONES = ['bg-sage text-ink', 'bg-ink text-white', 'bg-mist text-ink', 'bg-sage-soft text-ink'];
+const TONES = ['bg-navy text-white', 'bg-navy-hover text-white', 'bg-mist text-navy', 'bg-line text-navy'];
 
 /** Photo or initials avatar for brokers and agencies (`square` for agency logos). */
 export function Avatar({

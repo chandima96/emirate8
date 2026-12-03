@@ -892,7 +892,7 @@ export function BrokerPublicProfile({ b, listings: allListings, preview = false,
                   </button>
                   {wa && (
                     <a className="pp-btn pp-btn--outline" href={wa} target="_blank" rel="noopener">
-                      <Icon name="whatsapp" className="text-[#128c3f]" />
+                      <Icon name="whatsapp" className="text-[#176b50]" />
                       WhatsApp
                     </a>
                   )}

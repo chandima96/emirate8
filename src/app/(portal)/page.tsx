@@ -52,7 +52,7 @@ export default function HomePage() {
     <div>
       <QueryToasts />
       {/* HERO */}
-      <section className="relative isolate overflow-hidden bg-ink-deep" aria-labelledby="hero-title">
+      <section className="relative isolate overflow-hidden bg-black" aria-labelledby="hero-title">
         <img
           src={IMG + 'hero-dubai.webp'}
           alt=""
@@ -61,7 +61,7 @@ export default function HomePage() {
           height="1328"
           fetchPriority="high"
         />
-        <div className="absolute inset-0 -z-10 bg-gradient-to-b from-ink-deep/70 via-ink-deep/45 to-ink-deep/70" />
+        <div className="absolute inset-0 -z-10 bg-gradient-to-b from-black/50 via-black/35 to-black/50" />
         <div className="wrap flex min-h-[460px] flex-col items-center justify-center py-16 text-center sm:min-h-[540px]">
           <h1
             id="hero-title"
@@ -121,7 +121,7 @@ export default function HomePage() {
               <h2 id="agent-cta" className="h3 mt-3 text-white">
                 Work with a broker who knows the community
               </h2>
-              <p className="mt-3 max-w-[440px] text-[14px] leading-[1.6] text-[#A9B4B1]">
+              <p className="mt-3 max-w-[440px] text-[14px] leading-[1.6] text-[#A4A8BB]">
                 Every profile shows the broker’s registration number, agency, languages and current listings.
               </p>
               <div className="mt-6 flex flex-wrap gap-3">

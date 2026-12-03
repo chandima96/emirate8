@@ -50,8 +50,8 @@ type Metric = {
 const iconTones = [
   'bg-sage-soft text-sage-ink',
   'bg-warn-soft text-warn',
-  'bg-[#e4edf4] text-[#355b77]',
-  'bg-[#eee8f2] text-[#655276]',
+  'bg-[#eff4ff] text-[#04022e]',
+  'bg-[#f7eefa] text-[#04022e]',
 ];
 
 export function DashboardMetrics({ items }: { items: Metric[] }) {

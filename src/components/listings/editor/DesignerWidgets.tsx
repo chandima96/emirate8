@@ -145,7 +145,7 @@ export function LocationWidget({ ed, kind }) {
         fills the building’s pin automatically.
       </p>
       {d.lat && d.lng && <p className="text-xs text-sage-ink"><Icon name="geo-alt" className="mr-1" />Map pin added</p>}
-      {d.mapLocation && <a className="inline-flex items-center gap-1 text-xs font-medium text-[#3157a5] underline underline-offset-2" href={isGoogleMapLink(d.mapLocation) ? d.mapLocation : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.mapLocation)}`} target="_blank" rel="noreferrer"><Icon name="box-arrow-up-right" />Open location in Google Maps</a>}
+      {d.mapLocation && <a className="inline-flex items-center gap-1 text-xs font-medium text-[#04022e] underline underline-offset-2" href={isGoogleMapLink(d.mapLocation) ? d.mapLocation : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.mapLocation)}`} target="_blank" rel="noreferrer"><Icon name="box-arrow-up-right" />Open location in Google Maps</a>}
     </div>;
   return null;
 }

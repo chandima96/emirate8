@@ -31,6 +31,74 @@ function controlUser(user: any) {
   };
 }
 
+const ANALYTICS_DAYS = 90;
+const dayKey = (value: string | Date) => new Date(value).toISOString().slice(0, 10);
+
+async function countBy(payload: any, collection: string, field: string, values: string[], base?: Record<string, unknown>) {
+  const counts = await Promise.all(
+    values.map((value) =>
+      payload.count({
+        collection,
+        where: base ? { and: [base, { [field]: { equals: value } }] } : { [field]: { equals: value } },
+        overrideAccess: true,
+      }),
+    ),
+  );
+  return values.map((key, index) => ({ key, value: counts[index].totalDocs as number }));
+}
+
+/** Daily activity for the last 90 days plus status/type breakdowns for the Control Room overview charts. */
+async function buildDashboardAnalytics(payload: any) {
+  const since = new Date();
+  since.setUTCHours(0, 0, 0, 0);
+  since.setUTCDate(since.getUTCDate() - (ANALYTICS_DAYS - 1));
+  const recent = (collection: string) =>
+    payload.find({
+      collection,
+      where: { createdAt: { greater_than_equal: since.toISOString() } },
+      select: { createdAt: true },
+      pagination: false,
+      depth: 0,
+      overrideAccess: true,
+    });
+  const nonStaff = { adminCreated: { not_equals: true } };
+  const [recentMembers, recentProperties, recentEnquiries, accountTypes, credentialStatuses, propertyStatuses, enquiryStatuses] =
+    await Promise.all([
+      recent('members'),
+      recent('properties'),
+      recent('enquiries'),
+      countBy(payload, 'members', 'accountType', ['broker', 'agency', 'developer', 'buyer'], nonStaff),
+      countBy(payload, 'members', 'credentialStatus', ['verified', 'pending', 'rejected'], nonStaff),
+      countBy(payload, 'properties', 'status', ['published', 'pending', 'draft', 'unpublished', 'sold', 'rented', 'archived']),
+      countBy(payload, 'enquiries', 'status', ['new', 'in_progress', 'replied', 'closed']),
+    ]);
+
+  const daily = new Map<string, { date: string; members: number; properties: number; enquiries: number }>();
+  for (let i = 0; i < ANALYTICS_DAYS; i++) {
+    const day = new Date(since);
+    day.setUTCDate(since.getUTCDate() + i);
+    const date = dayKey(day);
+    daily.set(date, { date, members: 0, properties: 0, enquiries: 0 });
+  }
+  const tally = (docs: any[], key: 'members' | 'properties' | 'enquiries') => {
+    for (const doc of docs) {
+      const bucket = doc?.createdAt && daily.get(dayKey(doc.createdAt));
+      if (bucket) bucket[key] += 1;
+    }
+  };
+  tally(recentMembers.docs, 'members');
+  tally(recentProperties.docs, 'properties');
+  tally(recentEnquiries.docs, 'enquiries');
+
+  return {
+    activity: [...daily.values()],
+    accountTypes,
+    credentialStatuses,
+    propertyStatuses,
+    enquiryStatuses,
+  };
+}
+
 async function authControlUser(payload: any, headers: Headers) {
   const { user } = await payload.auth({ headers });
   if (controlUsers(user)) {
@@ -213,6 +281,7 @@ export async function adminRequest(body: unknown, headers: Headers) {
         payload.count({ collection: 'brokers', overrideAccess: true }),
         payload.count({ collection: 'media', overrideAccess: true }),
       ]);
+    const analytics = await buildDashboardAnalytics(payload);
     const [memberList, propertyList, staffList] = await Promise.all([
       payload.find({ collection: 'members', overrideAccess: true, limit: 50, sort: '-createdAt', depth: 0 }),
       payload.find({ collection: 'properties', overrideAccess: true, limit: 50, sort: '-updatedAt', depth: 2 }),
@@ -226,6 +295,7 @@ export async function adminRequest(body: unknown, headers: Headers) {
       }),
     ]);
     return result({
+      analytics,
       stats: {
         members: members.totalDocs,
         pendingMembers: pendingMembers.totalDocs,

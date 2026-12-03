@@ -334,7 +334,7 @@ export function PlatformPage() {
           </div>
           <ol className="mt-10 grid gap-4 md:grid-cols-3 lg:mt-12 lg:gap-6" data-stagger>
             {STEPS.map((s) => (
-              <li key={s.n} className="card group flex flex-col p-6 transition-colors hover:border-[#B8C3BE]">
+              <li key={s.n} className="card group flex flex-col p-6 transition-colors hover:border-[#A4A8BB]">
                 <div className="flex items-center justify-between">
                   <span className="f text-[26px] leading-none text-ink">{s.n}</span>
                   <i className={`bi bi-${s.icon} h-5 w-5 text-muted`} aria-hidden="true" />
@@ -527,11 +527,11 @@ export function PlatformPage() {
                 <article key={p.name} className="on-dark relative flex flex-col rounded-lg bg-ink p-6 lg:p-7">
                   <span className="badge absolute top-6 right-5 bg-sage text-ink">For agencies</span>
                   <h3 className="h3">{p.name}</h3>
-                  <p className="mt-1 text-[13px] text-[#A9B4B1]">{p.audience}</p>
+                  <p className="mt-1 text-[13px] text-[#A4A8BB]">{p.audience}</p>
                   <p className="mt-6 border-y border-white/15 py-4 text-[13px] font-semibold text-white">
                     Pricing to be confirmed
                   </p>
-                  <ul className="mt-5 space-y-2.5 text-[13px] text-[#DCE2DE]">
+                  <ul className="mt-5 space-y-2.5 text-[13px] text-[#DFE2EB]">
                     {p.features.map((f) => (
                       <li key={f} className="flex gap-2.5">
                         <i className="bi bi-check-lg mt-0.5 h-4 w-4 shrink-0 text-sage" aria-hidden="true" />

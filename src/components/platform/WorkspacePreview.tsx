@@ -105,7 +105,7 @@ export function WorkspacePreview() {
                 <i className={`bi bi-${icon} mt-0.5 h-[18px] w-[18px] shrink-0 text-sage`} aria-hidden="true" />
                 <span>
                   <span className="block font-display text-[16px] font-semibold text-white">{title}</span>
-                  <span className="mt-1 block text-[13px] leading-[1.55] text-[#A9B4B1]">{text}</span>
+                  <span className="mt-1 block text-[13px] leading-[1.55] text-[#A4A8BB]">{text}</span>
                 </span>
               </button>
             ))}
@@ -137,7 +137,7 @@ export function WorkspacePreview() {
                       key={key}
                       className={cx(
                         'rounded px-2 py-1.5 text-2xs',
-                        active === key ? 'bg-white/10 text-white' : 'text-[#B9C3C0]',
+                        active === key ? 'bg-white/10 text-white' : 'text-[#A4A8BB]',
                       )}
                     >
                       {label}
@@ -155,7 +155,7 @@ export function WorkspacePreview() {
                       </span>
                     </div>
                     <div className="mt-3 flex gap-1 text-2xs font-semibold">
-                      <span className="rounded-sm bg-ink px-2 py-1 text-white">All</span>
+                      <span className="rounded-sm bg-navy px-2 py-1 text-white">All</span>
                       <span className="rounded-sm px-2 py-1 text-muted">Active</span>
                       <span className="rounded-sm px-2 py-1 text-muted">Drafts</span>
                       <span className="rounded-sm px-2 py-1 text-muted">Completed</span>
