@@ -222,14 +222,14 @@ export function AppShell({ children }) {
     <div className="min-h-screen lg:pl-[224px]">
       <aside
         className={cx(
-          'fixed inset-y-0 left-0 z-[70] flex w-[260px] flex-col border-r border-line bg-white transition-transform duration-300 lg:w-[224px] lg:translate-x-0',
+          'ws-sidebar on-dark fixed inset-y-0 left-0 z-[70] flex w-[260px] flex-col border-r border-white/10 bg-navy transition-transform duration-300 lg:w-[224px] lg:translate-x-0',
           open ? 'translate-x-0' : '-translate-x-full',
         )}
         aria-label="Workspace navigation"
       >
         <div className="flex h-16 items-center justify-between px-5">
-          <Wordmark href="/dashboard" label="Emirate08 workspace" />
-          <button type="button" className="text-muted hover:text-ink lg:hidden" onClick={close} aria-label="Close navigation">
+          <Wordmark href="/dashboard" label="Emirate08 workspace" dark />
+          <button type="button" className="text-decorative hover:text-white lg:hidden" onClick={close} aria-label="Close navigation">
             <Icon name="x-lg" className="h-5 w-5" />
           </button>
         </div>
@@ -239,7 +239,7 @@ export function AppShell({ children }) {
           ))}
           {role === 'broker' && (
             <>
-              <p className="mt-5 px-3 pb-1 text-[10px] font-semibold tracking-[.14em] text-muted uppercase">Network</p>
+              <p className="mt-5 px-3 pb-1 text-[10px] font-semibold tracking-[.14em] text-control uppercase">Network</p>
               {WORKSPACE_NETWORK.map((it) => (
                 <SideLink key={it.key} item={it} active={active} count={cnt[it.key]} onNavigate={close} />
               ))}
@@ -247,7 +247,7 @@ export function AppShell({ children }) {
           )}
           {user?.adminAccess && user?.adminCreated && (
             <>
-              <p className="mt-5 px-3 pb-1 text-[10px] font-semibold tracking-[.14em] text-muted uppercase">Administration</p>
+              <p className="mt-5 px-3 pb-1 text-[10px] font-semibold tracking-[.14em] text-control uppercase">Administration</p>
               <Link href="/control-room" className="side-link" onClick={close}>
                 <Icon name="speedometer2" />
                 Control Room
@@ -256,20 +256,20 @@ export function AppShell({ children }) {
           )}
         </nav>
         <div className="mt-auto p-3">
-          <div className="rounded-lg border border-line bg-paper p-3">
+          <div className="rounded-lg border border-white/10 bg-white/5 p-3">
             <div className="flex items-center justify-between text-2xs">
-              <span className="text-muted">Plan</span>
-              <span className="font-semibold text-ink">{p ? p.name + (user.trial ? ' Trial' : '') : '—'}</span>
+              <span className="text-decorative">Plan</span>
+              <span className="font-semibold text-white">{p ? p.name + (user.trial ? ' Trial' : '') : '—'}</span>
             </div>
             {feedUser && (
               <>
                 <div className="mt-2 flex items-center justify-between text-2xs">
-                  <span className="text-muted">API feed</span>
-                  <span className="text-ink">
+                  <span className="text-decorative">API feed</span>
+                  <span className="text-white">
                     {feed.status === 'ready' ? `${fmtNumber(feedCount)} / ${fmtNumber(published.length)}` : '—'}
                   </span>
                 </div>
-                <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-line">
+                <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10">
                   <span
                     className="block h-full bg-sage"
                     style={{ width: published.length ? (feedCount / published.length) * 100 + '%' : 0 }}
@@ -279,7 +279,7 @@ export function AppShell({ children }) {
             )}
             <Link
               href="/subscription"
-              className="mt-3 inline-flex items-center gap-1 text-2xs font-semibold text-ink hover:underline"
+              className="mt-3 inline-flex items-center gap-1 text-2xs font-semibold text-mint hover:underline"
               onClick={close}
             >
               Manage plan
@@ -288,12 +288,12 @@ export function AppShell({ children }) {
           </div>
           <Link
             href="/brokers/me"
-            className="mt-2 flex h-9 items-center gap-2 px-3 text-xs text-muted hover:text-ink"
+            className="mt-2 flex h-9 items-center gap-2 px-3 text-xs text-decorative hover:text-white"
           >
             <Icon name="box-arrow-up-right" className="h-4 w-4" />
             View my public portfolio
           </Link>
-          <Link href="/" className="flex h-9 items-center gap-2 px-3 text-xs text-muted hover:text-ink">
+          <Link href="/" className="flex h-9 items-center gap-2 px-3 text-xs text-decorative hover:text-white">
             <Icon name="globe2" className="h-4 w-4" />
             Public website
           </Link>
