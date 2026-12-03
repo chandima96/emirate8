@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" role="img" aria-label="Illustrated portrait">
+<rect width="240" height="240" fill="#dde4ec"/>
+<path d="M26 240 q94 -116 188 0" fill="#24364a"/>
+<path d="M104 196 l16 -22 l16 22 z" fill="#f2f2ef"/>
+<path d="M100 150 h40 v26 q-20 12 -40 0z" fill="#c48d66"/>
+<ellipse cx="120" cy="110" rx="37" ry="45" fill="#c48d66"/>
+<path d="M83 104 q-4 -52 37 -54 q41 2 37 54 q-6 -26 -37 -28 q-31 2 -37 28z" fill="#262321"/>
+<path d="M84 116 q2 40 36 46 q34 -6 36 -46 q-4 18 -14 24 q-22 -8 -44 0 q-10 -6 -14 -24z" fill="#3a302a"/>
+<path d="M98 102 q8 -5 16 0" stroke="#262321" stroke-width="4" fill="none" stroke-linecap="round"/>
+<path d="M126 102 q8 -5 16 0" stroke="#262321" stroke-width="4" fill="none" stroke-linecap="round"/>
+<circle cx="106" cy="112" r="3.5" fill="#1f1f1f"/><circle cx="134" cy="112" r="3.5" fill="#1f1f1f"/>
+<path d="M111 136 q9 6 18 0" stroke="#f4e9e1" stroke-width="3" fill="none" stroke-linecap="round"/>
+</svg>

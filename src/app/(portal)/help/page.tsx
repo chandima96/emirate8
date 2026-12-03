@@ -119,7 +119,7 @@ export default function HelpPage() {
           <h2 id="contact-h" className="h4">
             Contact us
           </h2>
-          <p className="mt-1 text-[13px] text-muted">Demo form — nothing is sent.</p>
+          <p className="mt-1 text-[13px] text-muted">Send us a message and we’ll reply by email.</p>
           <HelpContact />
         </aside>
       </div>

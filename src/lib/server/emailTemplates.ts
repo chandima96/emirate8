@@ -16,7 +16,9 @@ function siteUrl() {
   return (process.env.NEXT_PUBLIC_SITE_URL || 'https://emirate08.ae').replace(/\/$/, '');
 }
 
-function layout({ preheader, body }: { preheader: string; body: string }) {
+const ACCOUNT_FOOTER = 'You received this email because an Emirate08 account was created with this address.';
+
+function layout({ preheader, body, footer = ACCOUNT_FOOTER }: { preheader: string; body: string; footer?: string }) {
   return `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Emirate08</title></head>
@@ -32,7 +34,7 @@ function layout({ preheader, body }: { preheader: string; body: string }) {
         ${body}
       </td></tr>
       <tr><td style="padding:20px 4px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:${MUTED};">
-        You received this email because an Emirate08 account was created with this address.<br>
+        ${escapeHtml(footer)}<br>
         <a href="${siteUrl()}" style="color:${MUTED};">${siteUrl().replace(/^https?:\/\//, '')}</a>
       </td></tr>
     </table>
@@ -180,6 +182,30 @@ export function professionalWelcomeEmail({
         </table>
         <p style="margin:0 0 24px;font-size:14px;line-height:1.6;color:${MUTED};">While we review your credentials you can complete your profile and prepare listing drafts. Publishing unlocks once you're verified — we'll email you when that happens.</p>
         <a href="${dashboard}" style="display:inline-block;background:${INK};color:#FFFFFF;text-decoration:none;font-size:15px;font-weight:600;padding:13px 22px;border-radius:8px;">Open your dashboard &rarr;</a>`,
+    }),
+  };
+}
+
+/** Help-centre contact form message, sent to the team inbox. Reply-To is the visitor, so "Reply" answers them. */
+export function contactMessageEmail({ name, email, topic, message, page }: { name: string; email: string; topic: string; message: string; page?: string }) {
+  const row = (label: string, value: string) =>
+    `<tr><td style="padding:6px 0;width:90px;vertical-align:top;font-size:13px;color:${MUTED};">${label}</td><td style="padding:6px 0;font-size:14px;color:${INK};overflow-wrap:anywhere;">${value}</td></tr>`;
+  const safeEmail = escapeHtml(email);
+  return {
+    subject: `Contact form: ${topic} — ${name}`,
+    text: [`New message from the Emirate08 contact form`, '', `Name: ${name}`, `Email: ${email}`, `Topic: ${topic}`, ...(page ? [`Page: ${page}`] : []), '', message, '', 'Reply to this email to answer the sender directly.'].join('\n'),
+    html: layout({
+      preheader: `${topic} — ${name}`,
+      footer: 'Sent from the contact form on the Emirate08 help centre. Reply to this email to answer the sender directly.',
+      body: `
+        <h1 style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:600;">New contact message</h1>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;border-collapse:collapse;">
+          ${row('Name', escapeHtml(name))}
+          ${row('Email', `<a href="mailto:${safeEmail}" style="color:${INK};">${safeEmail}</a>`)}
+          ${row('Topic', escapeHtml(topic))}
+          ${page ? row('Page', escapeHtml(page)) : ''}
+        </table>
+        <div style="padding:16px 18px;border-radius:10px;background:${PAPER};border:1px solid ${LINE};font-size:14px;line-height:1.65;color:${INK};white-space:pre-wrap;">${escapeHtml(message)}</div>`,
     }),
   };
 }

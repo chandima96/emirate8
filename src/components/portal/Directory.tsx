@@ -12,10 +12,13 @@ import { agencies, brokers } from '@/lib/store';
 import { EmptyState } from './EmptyState';
 
 /**
- * Agent & agency directory: search by location or name, Agents / Agencies switch, “View more” paging (4 at a time).
+ * Agent & agency directory: search by location or name, Agents / Agencies switch, “View more” paging (the help card fills one grid slot, so pages show 5, then 4 more, keeping both columns even).
  * The server passes the public records (`initialBrokers`, `initialAgencies`) so the first HTML lists real
  * profiles; once the browser store has loaded it takes over.
  */
+/** First page: 5 cards + the help card = 6 slots, so the two-column grid has no gap. Later pages add 4 (an even number). */
+const FIRST_PAGE = 5;
+
 export function Directory({
   heroImage,
   initialBrokers = [],
@@ -39,7 +42,7 @@ export function Directory({
   const [by, setBy] = useState('location');
   const [input, setInput] = useState(sp.get('q') || '');
   const [q, setQ] = useState(sp.get('q') || '');
-  const [limit, setLimit] = useState(4);
+  const [limit, setLimit] = useState(FIRST_PAGE);
   const inputRef = useRef(null);
 
   const noun = view === 'agents' ? 'agents' : 'agencies';
@@ -59,9 +62,11 @@ export function Directory({
         .sort((a, b) => a.name.localeCompare(b.name))
     : [];
   const shown = all.slice(0, limit);
+  // An even card count plus the help card leaves one empty slot; then the help card spans both columns.
+  const helpWide = shown.length % 2 === 0;
 
   const help = (
-    <aside className="on-dark flex flex-col justify-center gap-3 rounded-lg bg-ink p-7">
+    <aside className={'on-dark flex flex-col justify-center gap-3 rounded-lg bg-ink p-7' + (helpWide ? ' md:col-span-2' : '')}>
       <Icon name="chat-square-text" className="h-6 w-6 text-sage" />
       <h3 className="font-display text-[21px] font-semibold text-white">
         Need help finding the right {view === 'agents' ? 'agent' : 'agency'}?
@@ -118,7 +123,7 @@ export function Directory({
                 onSubmit={(e) => {
                   e.preventDefault();
                   setQ(input.trim());
-                  setLimit(4);
+                  setLimit(FIRST_PAGE);
                   document.getElementById('results')?.scrollIntoView({ behavior: 'smooth' });
                 }}
               >
@@ -174,7 +179,7 @@ export function Directory({
                 aria-pressed={view === k}
                 onClick={() => {
                   setView(k);
-                  setLimit(4);
+                  setLimit(FIRST_PAGE);
                 }}
               >
                 {label}
@@ -189,7 +194,8 @@ export function Directory({
               shown.map((x, i) => (
                 <Fragment key={x.id}>
                   {view === 'agents' ? <AgentCard broker={x} /> : <AgencyCard agency={x} />}
-                  {i === 0 && help}
+                  {/* Wide: after the first full row, so no card sits alone beside it. */}
+                  {i === (helpWide ? 1 : 0) && help}
                 </Fragment>
               ))
             ) : (

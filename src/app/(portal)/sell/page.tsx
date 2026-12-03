@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { OwnerWaitlist } from '@/components/portal/OwnerWaitlist';
 import { IMG } from '@/config/images';
 
 export const metadata = {
@@ -80,20 +79,6 @@ export default function SellPage() {
             </li>
           ))}
         </ol>
-      </section>
-      <section id="waitlist" className="wrap scroll-mt-24 pb-16 sm:pb-20" aria-labelledby="wl-h">
-        <div className="grid gap-8 rounded-lg bg-mist p-7 sm:p-10 lg:grid-cols-2 lg:items-center">
-          <div>
-            <h2 id="wl-h" className="h3">
-              Owner tools are coming
-            </h2>
-            <p className="mt-2 max-w-[460px] text-[14px] leading-[1.6] text-muted">
-              We’re building a way for owners to share property details with brokers directly. Join the list to hear
-              when it opens.
-            </p>
-          </div>
-          <OwnerWaitlist />
-        </div>
       </section>
     </>
   );

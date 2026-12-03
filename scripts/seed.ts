@@ -231,6 +231,7 @@ async function seed() {
       whatsapp: broker.whatsapp,
       email: broker.email,
       verified: Boolean(broker.brnVerified),
+      reraNumber: broker.reraNumber || undefined,
       featured: Boolean(broker.featured),
       photo: mediaID(broker.photo),
       appData: { ...broker, id: broker.id || key },

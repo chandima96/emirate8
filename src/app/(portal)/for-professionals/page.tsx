@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Icon } from '@/components/ui/Icon';
 import { IMG } from '@/config/images';
+import { WorkspaceLink } from '@/components/portal/WorkspaceLink';
 
 export const metadata = {
   title: { absolute: 'Emirate08 for Professionals — Profiles and Listings for UAE Brokers' },
@@ -14,7 +15,7 @@ const ACCOUNTS = [
     title: 'Individual broker',
     text: 'Your own verified profile, listings and enquiries.',
     items: ['Public broker profile', 'Listing manager', 'Enquiries inbox'],
-    href: '/register?type=broker&plan=broker-bronze',
+    href: '/register',
     cta: 'Join as a broker',
     cls: 'btn-dark',
   },
@@ -23,7 +24,7 @@ const ACCOUNTS = [
     title: 'Brokerage team',
     text: 'A small team sharing one agency profile and inventory.',
     items: ['Everything for brokers', 'Team members under one agency', 'Shared listings'],
-    href: '/register?type=agency&plan=agency-silver',
+    href: '/register',
     cta: 'Set up a team',
     cls: 'btn-outline',
   },
@@ -32,7 +33,7 @@ const ACCOUNTS = [
     title: 'Real estate agency',
     text: 'A full agency profile with ORN and every broker listed.',
     items: ['Agency public profile', 'Broker directory listing', 'Network collaboration'],
-    href: '/register?type=agency&plan=agency-gold',
+    href: '/register',
     cta: 'Register an agency',
     cls: 'btn-outline',
   },
@@ -42,42 +43,45 @@ export default function ForProfessionalsPage() {
   return (
     <>
       {/* HERO */}
-      <section className="grid lg:grid-cols-[60fr_40fr]" aria-labelledby="pro-h">
-        <div className="on-dark flex flex-col justify-center bg-ink px-4 py-14 sm:px-10 sm:py-20 lg:px-16 xl:px-24">
-          <p className="eyebrow">Emirate08 for professionals</p>
-          <h1
-            id="pro-h"
-            className="mt-5 max-w-[640px] font-display text-[36px] leading-[1.06] font-semibold tracking-[-0.03em] text-white sm:text-[52px]"
-          >
-            Be the broker buyers <em className="f font-normal">find first.</em>
-          </h1>
-          <p className="mt-5 max-w-[520px] text-[16px] leading-[1.65] text-[#A4A8BB]">
-            A verified public profile, listings that show your name, and enquiries that land in one workspace.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/register?type=broker" className="btn btn-light btn-lg">
-              Create a broker profile
-            </Link>
-            <Link href="/register?type=agency" className="btn btn-outline-light btn-lg">
-              Register an agency
-            </Link>
+      {/* Full-width dark band; content kept inside .wrap so it lines up with the rest of the site. */}
+      <section className="on-dark bg-ink" aria-labelledby="pro-h">
+        <div className="wrap grid items-center gap-10 py-14 sm:py-20 lg:grid-cols-[60fr_40fr] lg:gap-14">
+          <div className="flex flex-col justify-center">
+            <p className="eyebrow">Emirate08 for professionals</p>
+            <h1
+              id="pro-h"
+              className="mt-5 max-w-[640px] font-display text-[36px] leading-[1.06] font-semibold tracking-[-0.03em] text-white sm:text-[52px]"
+            >
+              Be the broker buyers <em className="f font-normal">find first.</em>
+            </h1>
+            <p className="mt-5 max-w-[520px] text-[16px] leading-[1.65] text-[#A4A8BB]">
+              A verified public profile, listings that show your name, and enquiries that land in one workspace.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link href="/register?type=broker" className="btn btn-light btn-lg">
+                Create a broker profile
+              </Link>
+              <Link href="/register?type=agency" className="btn btn-outline-light btn-lg">
+                Register an agency
+              </Link>
+            </div>
+            <p className="mt-6 text-[13px] text-[#A4A8BB]">
+              Already a member?{' '}
+              <Link href="/login" className="font-semibold text-white underline underline-offset-4">
+                Sign in
+              </Link>
+            </p>
           </div>
-          <p className="mt-6 text-[13px] text-[#A4A8BB]">
-            Already a member?{' '}
-            <Link href="/login" className="font-semibold text-white underline underline-offset-4">
-              Sign in
-            </Link>
-          </p>
-        </div>
-        <div className="relative min-h-[320px] bg-ink-deep">
-          <img
-            src={IMG + 'register-architecture.webp'}
-            alt="Modern tower façade in Dubai"
-            className="absolute inset-0 h-full w-full object-cover"
-            width="1280"
-            height="1600"
-            fetchPriority="high"
-          />
+          <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-ink-deep lg:aspect-[4/5]">
+            <img
+              src={IMG + 'register-architecture.webp'}
+              alt="Modern tower façade in Dubai"
+              className="absolute inset-0 h-full w-full object-cover"
+              width="1280"
+              height="1600"
+              fetchPriority="high"
+            />
+          </div>
         </div>
       </section>
 
@@ -162,9 +166,12 @@ export default function ForProfessionalsPage() {
               A guided form checks photos, permit details and pricing before a listing goes live. Change status any time
               — buyers always see what’s current.
             </p>
-            <Link href="/listings" className="tlink mt-6 inline-block">
-              Open listing manager
-            </Link>
+            <WorkspaceLink
+              href="/listings"
+              label="Open listing manager"
+              guestLabel="Sign in to open the listing manager"
+              className="tlink mt-6 inline-block"
+            />
           </div>
         </div>
       </section>
@@ -201,9 +208,12 @@ export default function ForProfessionalsPage() {
               Messages from your profile and listings arrive in your workspace. Agencies can bring their brokers under
               one profile and share opportunities across the network.
             </p>
-            <Link href="/enquiries" className="tlink mt-6 inline-block">
-              View the enquiries inbox
-            </Link>
+            <WorkspaceLink
+              href="/enquiries"
+              label="View the enquiries inbox"
+              guestLabel="Sign in to view your enquiries"
+              className="tlink mt-6 inline-block"
+            />
           </div>
         </div>
       </section>

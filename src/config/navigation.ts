@@ -98,7 +98,6 @@ export const MEGA = {
             'Learn',
             [
               ['Selling guide', '/sell#guide'],
-              ['Owner waitlist', '/sell#waitlist'],
               ['Help & FAQs', '/help'],
             ],
           ],
