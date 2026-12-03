@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Icon } from '@/components/ui/Icon';
 import { HeroSearch } from '@/components/portal/HeroSearch';
 import { RecentListings } from '@/components/portal/RecentListings';
+import { HomePurposeProvider } from '@/components/portal/HomePurpose';
 import { BudgetExplorer } from '@/components/portal/BudgetExplorer';
 import { QueryToasts } from '@/components/portal/QueryToasts';
 import { IMG } from '@/config/images';
@@ -51,6 +52,7 @@ export default function HomePage() {
   return (
     <div>
       <QueryToasts />
+      <HomePurposeProvider>
       {/* HERO */}
       <section className="relative isolate overflow-hidden bg-black" aria-labelledby="hero-title">
         <img
@@ -91,6 +93,7 @@ export default function HomePage() {
       </section>
 
       <RecentListings />
+      </HomePurposeProvider>
       <BudgetExplorer />
 
       {/* BUY / RENT / SELL */}

@@ -1,22 +1,36 @@
 'use client';
 
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/ui/Icon';
+import { useHomePurpose } from './HomePurpose';
 
 const TABS = [
+  ['', 'All'],
   ['sale', 'Buy'],
   ['rent', 'Rent'],
-  ['', 'All'],
 ];
 const TAB_CLS =
-  'rounded-full bg-white px-4 py-1.5 text-[13px] font-semibold text-ink shadow-sm transition-colors aria-[selected=false]:bg-transparent aria-[selected=false]:text-white aria-[selected=false]:shadow-none aria-[selected=false]:hover:bg-white/15';
+  'relative z-10 rounded-full px-4 py-1.5 text-[13px] font-semibold text-ink transition-colors duration-300 aria-[selected=false]:text-white aria-[selected=false]:hover:bg-white/15';
 
 /** Homepage hero: Buy / Rent / All tabs and the search box → /properties. */
 export function HeroSearch() {
   const router = useRouter();
-  const [purpose, setPurpose] = useState('sale');
+  const { purpose, setPurpose } = useHomePurpose();
   const [q, setQ] = useState('');
+  /* Sliding white pill behind the active tab. */
+  const tabs = useRef(null);
+  const [pill, setPill] = useState(null);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = tabs.current?.querySelector('[aria-selected="true"]');
+      if (el) setPill({ left: el.offsetLeft, width: el.offsetWidth });
+    };
+    measure();
+    document.fonts?.ready.then(measure);
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [purpose]);
   const submit = (e) => {
     e.preventDefault();
     const params = new URLSearchParams();
@@ -28,10 +42,16 @@ export function HeroSearch() {
   return (
     <>
       <div
-        className="mx-auto mb-3 flex w-fit justify-center gap-1 rounded-full border border-white/25 bg-white/10 p-1 shadow-[0_8px_32px_rgba(0,0,0,0.25)] backdrop-blur-md"
+        ref={tabs}
+        className="relative mx-auto mb-3 flex w-fit justify-center gap-1 rounded-full border border-white/25 bg-white/10 p-1 shadow-[0_8px_32px_rgba(0,0,0,0.25)] backdrop-blur-md"
         role="tablist"
         aria-label="Search for"
       >
+        <span
+          aria-hidden="true"
+          className="absolute top-1 bottom-1 left-0 rounded-full bg-white shadow-sm transition-[transform,width] duration-[450ms] ease-[cubic-bezier(0.34,1.4,0.64,1)] motion-reduce:transition-none"
+          style={pill ? { width: pill.width, transform: `translateX(${pill.left}px)` } : { opacity: 0 }}
+        />
         {TABS.map(([v, label]) => (
           <button
             key={label}

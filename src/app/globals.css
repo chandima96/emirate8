@@ -2044,3 +2044,21 @@ html[data-navigating] body {
     transition: opacity 0.15s ease;
   }
 }
+
+/* Homepage “Properties for you”: cards re-enter with a stagger when Buy / Rent / All changes. */
+@keyframes recCardIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes recSwap {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.rec-card-in {
+  animation: recCardIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(min(var(--i, 0), 6) * 60ms);
+}
+.rec-swap { animation: recSwap 0.3s ease both; }
+@media (prefers-reduced-motion: reduce) {
+  .rec-card-in, .rec-swap { animation: none; }
+}

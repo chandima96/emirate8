@@ -8,20 +8,28 @@ import { useSession } from '@/components/providers/SessionProvider';
 import { useStoreVersion } from '@/hooks/useStore';
 import { publicListings } from '@/lib/store';
 import { useCarousel } from './useCarousel';
+import { useHomePurpose } from './HomePurpose';
 
 const CARD = 'w-[78vw] max-w-[300px] shrink-0 snap-start sm:w-[290px]';
+const SUB = {
+  '': 'The newest sample listings across Dubai and the UAE.',
+  sale: 'The newest homes for sale across Dubai and the UAE.',
+  rent: 'The newest homes for rent across Dubai and the UAE.',
+};
 
 /** “Properties for you” — the eight newest public listings in a carousel. */
 export function RecentListings() {
   const { ready } = useSession();
+  const { purpose } = useHomePurpose();
   useStoreVersion();
   const rec = ready
     ? publicListings()
-        .slice()
+        .filter((l) => !purpose || l.purpose === purpose)
         .sort((a, b) => a.listed - b.listed)
         .slice(0, 8)
     : [];
-  const { track, prev, next, prevDisabled, nextDisabled } = useCarousel(ready ? rec.length : -1);
+  const { track, prev, next, prevDisabled, nextDisabled } = useCarousel(ready ? purpose + ':' + rec.length : -1);
+  const viewAll = '/properties?' + (purpose ? 'purpose=' + purpose + '&' : '') + 'sort=newest';
   return (
     <section className="py-14 sm:py-16" aria-labelledby="rec-title">
       <div className="wrap">
@@ -31,10 +39,12 @@ export function RecentListings() {
             <h2 id="rec-title" className="h3 mt-3">
               Properties for you
             </h2>
-            <p className="mt-1 text-[14px] text-muted">The newest sample listings across Dubai and the UAE.</p>
+            <p key={purpose} className="rec-swap mt-1 text-[14px] text-muted">
+              {SUB[purpose]}
+            </p>
           </div>
           <div className="flex items-center gap-2">
-            <Link href="/properties?sort=newest" className="tlink mr-2 hidden sm:inline">
+            <Link href={viewAll} className="tlink mr-2 hidden sm:inline">
               View all
             </Link>
             <button
@@ -64,11 +74,16 @@ export function RecentListings() {
           aria-label="Recommended properties"
         >
           {!ready && <CardSkeletons count={4} className={CARD} />}
-          {rec.map((l) => (
-            <PropertyCard key={l.id} listing={l} className={CARD} />
+          {rec.map((l, i) => (
+            <div key={purpose + l.id} className={'rec-card-in ' + CARD} style={{ '--i': i } as React.CSSProperties}>
+              <PropertyCard listing={l} className="h-full" />
+            </div>
           ))}
+          {ready && !rec.length && (
+            <p className="rec-swap py-10 text-[14px] text-muted">No {purpose === 'rent' ? 'rentals' : 'homes for sale'} listed yet.</p>
+          )}
         </div>
-        <Link href="/properties?sort=newest" className="tlink mt-4 inline-block sm:hidden">
+        <Link href={viewAll} className="tlink mt-4 inline-block sm:hidden">
           View all properties
         </Link>
       </div>
