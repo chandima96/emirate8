@@ -45,7 +45,7 @@ export default function ForProfessionalsPage() {
       {/* HERO */}
       {/* Full-width dark band; content kept inside .wrap so it lines up with the rest of the site. */}
       <section className="on-dark bg-ink" aria-labelledby="pro-h">
-        <div className="wrap grid items-center gap-10 py-14 sm:py-20 lg:grid-cols-[60fr_40fr] lg:gap-14">
+        <div className="wrap grid items-center gap-8 py-10 sm:py-12 lg:grid-cols-[60fr_40fr] lg:gap-14">
           <div className="flex flex-col justify-center">
             <p className="eyebrow">Emirate08 for professionals</p>
             <h1
@@ -72,7 +72,7 @@ export default function ForProfessionalsPage() {
               </Link>
             </p>
           </div>
-          <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-ink-deep lg:aspect-[4/5]">
+          <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-ink-deep lg:aspect-[4/3]">
             <img
               src={IMG + 'register-architecture.webp'}
               alt="Modern tower façade in Dubai"

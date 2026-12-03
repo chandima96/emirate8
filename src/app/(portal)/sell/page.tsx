@@ -10,23 +10,23 @@ export const metadata = {
 const STEPS = [
   [
     '01',
-    'Choose a broker',
-    'Compare brokers who list in your community. Check their BRN and agency before you sign anything.',
+    'Create an account',
+    'Sign up as a property owner in a few minutes. It’s free, and your details stay private until you choose a broker.',
   ],
   [
     '02',
-    'Sign the listing agreement',
-    'In Dubai this is usually Form A between you and the broker, setting terms and commission.',
+    'Add your property',
+    'Enter the community, type, size and asking price, and upload a few photos. You can edit it any time.',
   ],
   [
     '03',
-    'Get the advertising permit',
-    'Your broker applies for the permit so the property can be advertised legally, then prepares photos and the listing.',
+    'Assign your brokers',
+    'Pick one broker or several who already list in your community. Check their BRN and agency, then agree terms (usually Form A).',
   ],
   [
     '04',
-    'Agree terms and transfer',
-    'Once you accept an offer, buyer and seller sign the sale agreement and complete transfer at a trustee office.',
+    'Get it sold',
+    'Your broker gets the advertising permit, markets the property and brings offers. Accept one and complete transfer at a trustee office.',
   ],
 ];
 

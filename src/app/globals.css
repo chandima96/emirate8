@@ -922,7 +922,7 @@
   }
   [data-fav][aria-pressed='true'] .bi-heart-fill {
     display: inline-flex;
-    color: var(--color-danger);
+    color: var(--color-sage);
   }
   .ptag {
     @apply absolute top-3 left-3 rounded-sm bg-white px-1.5 py-0.5 text-2xs font-semibold text-ink;
@@ -994,8 +994,7 @@
   }
   .ptag-sage {
     @apply bg-sage text-ink-deep;
-  }
-  .photo-count {
+  }  .photo-count {
     @apply pointer-events-none absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-sm bg-ink-deep/75 px-1.5 py-0.5 text-2xs font-semibold text-white;
   }
   .hcard {

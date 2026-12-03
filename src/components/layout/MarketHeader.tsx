@@ -11,7 +11,16 @@ import { UserAvatar } from '@/components/ui/UserAvatar';
 import { signOut } from '@/lib/store';
 import { cx } from '@/lib/utils';
 
-function MegaPanel({ id, onKeyDown }) {
+/** Workspace routes only professionals can open (see app/(workspace)). */
+const WORKSPACE_PATHS = ['/dashboard', '/listings', '/enquiries', '/profile', '/account'];
+
+/** Guests and buyer accounts can't use the workspace, so its menu links send them to registration instead. */
+function navHref(href: string, role: string) {
+  const isWorkspace = WORKSPACE_PATHS.some((p) => href === p || href.startsWith(p + '/') || href.startsWith(p + '#'));
+  return isWorkspace && (role === 'guest' || role === 'buyer') ? '/register' : href;
+}
+
+function MegaPanel({ id, role, onKeyDown }) {
   const m = MEGA[id];
   return (
     <div
@@ -32,7 +41,7 @@ function MegaPanel({ id, onKeyDown }) {
                   <ul className="space-y-0.5">
                     {links.map(([label, href]) => (
                       <li key={label}>
-                        <Link className="mega-link" href={href}>
+                        <Link className="mega-link" href={navHref(href, role)}>
                           {label}
                         </Link>
                       </li>
@@ -206,7 +215,7 @@ function MobileMenu({ open, onClose, user, role }) {
                             <Link
                               key={label}
                               className="flex min-h-[44px] items-center px-5 text-[15px] text-ink hover:bg-paper"
-                              href={href}
+                              href={navHref(href, role)}
                             >
                               {label}
                             </Link>
@@ -418,7 +427,7 @@ export function MarketHeader() {
             )}
           </div>
         </div>
-        <div className="mega-wrap">{current && <MegaPanel id={current} onKeyDown={panelKeys} />}</div>
+        <div className="mega-wrap">{current && <MegaPanel id={current} role={accountRole} onKeyDown={panelKeys} />}</div>
       </header>
       {current && <div className="mega-scrim" onClick={() => close(false)} />}
       <MobileMenu open={mobile} onClose={closeMobile} user={account} role={accountRole} />

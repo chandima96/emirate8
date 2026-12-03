@@ -13,7 +13,7 @@ export function bedsLabel(l) {
 export function ListingBadges({ listing: l, featured = true, extra = undefined }) {
   return (
     <div className="pointer-events-none absolute top-3 left-3 flex flex-wrap gap-1.5">
-      <span className="ptag-dark">
+      <span className={l.purpose === 'rent' && !['sold', 'rented'].includes(l.status) ? 'ptag-sage' : 'ptag-dark'}>
         {l.status === 'sold'
           ? 'Sold'
           : l.status === 'rented'
