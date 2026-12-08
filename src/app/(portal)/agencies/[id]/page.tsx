@@ -234,7 +234,7 @@ function build({ agency, brokers, properties }: { agency: any; brokers: any[]; p
       const broker = team[0];
       // Every broker on the listing (up to five; the card shows three): team profiles first, then others.
       const others = brokerProfilesOf(property).filter(
-        (p: any) => !team.some((m: any) => String(m.cmsId ?? m.id) === String(p.id) || String(m.slug) === String(p.slug)),
+        (p: any) => !team.some((m: any) => String(m.cmsId ?? m.id) === String(p.cmsId) || String(m.slug) === String(p.slug)),
       );
       const brokerProfiles = [...team, ...others];
       if (broker) return { ...listingFromProperty(property), broker, brokerId: broker.id, brokerProfiles };

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_PROPERTY_BROKERS, brokerIdsOf } from '../src/lib/propertyBrokers';
+import { MAX_PROPERTY_BROKERS, brokerIdsOf, enquiryBrokers, isAgencyProfile } from '../src/lib/propertyBrokers';
+import { brokerFromRelation } from '../src/lib/brokerRelation';
 import { propertyData, listingFromProperty } from '../src/lib/server/member-properties';
 import { notifyAgencyBrokers } from '../src/lib/server/propertyNotifications';
 import { notificationHref } from '../src/lib/notificationLinks';
@@ -52,4 +53,26 @@ test('loading a property reads its brokers from the relationship', () => {
   const listing: any = listingFromProperty({ id: 1, brokers: [{ id: 7 }, { id: 8 }], appData: { id: 'l1', brokers: ['1'], primaryBroker: '1' } });
   assert.deepEqual(listing.brokers, ['7', '8']);
   assert.equal('primaryBroker' in listing, false);
+});
+
+test('enquiry recipients are the assigned brokers, never the agency, de-duplicated by member ID', () => {
+  const agency = { id: 10, type: 'agency', name: 'GoodLife Real Estate', agencyRole: 'agency_admin' };
+  const teamBroker = { id: 11, type: 'agency', name: 'Team Broker', agencyRole: 'agency_broker' };
+  const broker = { id: '12', type: 'broker', name: 'Sara Broker' };
+  const sample = { slug: 'sample-broker', name: 'Sample' };
+  const list = enquiryBrokers({ broker: agency, brokerProfiles: [teamBroker, broker, { ...broker }, sample] });
+  assert.deepEqual(list.map((b) => b.id), ['11', '12']);
+  assert.equal(isAgencyProfile(agency), true);
+  assert.equal(isAgencyProfile(teamBroker), false);
+  assert.deepEqual(enquiryBrokers({ broker: agency, brokerProfiles: [] }), []);
+});
+
+test('a property broker relation is identified by its member ID and keeps the row ID as cmsId', () => {
+  const row = { id: 7, name: 'Sara Broker', type: 'broker', appData: { ownerMemberId: 42, agency: { agencyRole: 'agency_broker' } } };
+  const profile = brokerFromRelation(row);
+  assert.equal(profile.id, 42);
+  assert.equal(profile.cmsId, 7);
+  assert.equal(profile.type, 'broker');
+  const agencyRow = { id: 8, name: 'GoodLife', type: 'broker', appData: { ownerMemberId: 43, agency: { agencyRole: 'agency_admin' } } };
+  assert.equal(isAgencyProfile(brokerFromRelation(agencyRow)), true);
 });

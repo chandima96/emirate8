@@ -16,10 +16,18 @@ export function brokerFromRelation(raw: any) {
   const data = raw.appData && typeof raw.appData === 'object' ? { ...raw.appData, ...raw } : raw;
   const name = data.name || 'Listing broker';
   const agency = data.agency && typeof data.agency === 'object' ? data.agency : null;
+  // A row mirroring a member is identified by the member ID (enquiries, profiles and the feed use it);
+  // `cmsId` keeps the brokers row ID that `properties.brokers` references.
+  const memberId = raw.appData?.ownerMemberId;
+  const agencyRole = raw.appData?.agency && typeof raw.appData.agency === 'object' ? raw.appData.agency.agencyRole : undefined;
   return {
     ...data,
-    id: data.id || raw.id,
-    userId: data.userId || raw.id,
+    id: memberId ?? (data.id || raw.id),
+    cmsId: raw.id,
+    userId: memberId ?? (data.userId || raw.id),
+    agencyRole: data.agencyRole || agencyRole || '',
+    // The brokers collection stores agency accounts as type "broker"; an agency admin's row is the agency itself.
+    type: agencyRole === 'agency_admin' ? 'agency' : data.type,
     slug: data.slug,
     name,
     title: data.title || 'Real estate broker',

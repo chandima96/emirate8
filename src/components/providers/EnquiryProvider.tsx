@@ -7,18 +7,29 @@ import { Icon } from '@/components/ui/Icon';
 import { Field, invalidProps } from '@/components/ui/Field';
 import { addEnquiry, currentUser } from '@/lib/store';
 import { RX } from '@/lib/utils';
+import { enquiryBrokers } from '@/lib/propertyBrokers';
 
 type EnquiryOptions = {
   kind?: 'message' | 'viewing';
   broker: { id?: string | number; name?: string; areas?: string[]; title?: string };
   listing?: { id?: string | number; title?: string; ref?: string };
 };
+/** The broker the enquiry is addressed to: the one picked under "Send to", else the one being contacted. */
+function chosenOf(state, form) {
+  return (state.choices || []).find((c) => String(c.id) === String(form?.to)) || state.broker;
+}
+
 const EnquiryContext = createContext<{ openEnquiry: (options: EnquiryOptions) => void }>({ openEnquiry: () => {} });
 
 const tomorrow = () => new Date(Date.now() + 864e5).toISOString().slice(0, 10);
 
-function initialForm(o) {
-  const b = o.broker;
+/** The brokers a buyer can choose from: the property's assigned brokers, or just the one being contacted. */
+function choicesOf(o) {
+  const list = o.listing ? enquiryBrokers({ ...o.listing, broker: o.broker }) : [];
+  return list.length ? list : [o.broker];
+}
+
+function initialForm(o, b = o.broker) {
   const l = o.listing;
   const first = (b.name || '').split(' ')[0];
   const u = currentUser();
@@ -36,6 +47,7 @@ function initialForm(o) {
     time: 'Morning',
     message,
     consent: false,
+    to: String(b.id ?? ''),
   };
 }
 
@@ -52,8 +64,10 @@ export function EnquiryProvider({ children }) {
 
   const openEnquiry = useCallback((o) => {
     if (!o?.broker) return;
-    setState(o);
-    setForm(initialForm(o));
+    const choices = choicesOf(o);
+    const first = choices.find((c) => String(c.id) === String(o.broker.id)) || choices[0];
+    setState({ ...o, choices });
+    setForm(initialForm(o, first));
     setErrors({});
     setDone(false);
   }, []);
@@ -76,7 +90,8 @@ export function EnquiryProvider({ children }) {
       first?.focus();
       return;
     }
-    const { broker: b, listing: l, kind } = state;
+    const { listing: l, kind } = state;
+    const b = chosenOf(state, form);
     setSubmitting(true);
     try {
       await addEnquiry({
@@ -100,7 +115,19 @@ export function EnquiryProvider({ children }) {
   };
 
   const viewing = state?.kind === 'viewing';
-  const b = state?.broker;
+  const b = state ? chosenOf(state, form) : null;
+  const choices = state?.choices || [];
+  // Keep the default greeting in step with the chosen broker's first name.
+  const pickBroker = (e) => {
+    const next = choices.find((c) => String(c.id) === e.target.value);
+    if (!next) return;
+    setForm((f) => {
+      const prev = (b?.name || '').split(' ')[0];
+      const name = (next.name || '').split(' ')[0];
+      const message = prev && f.message.startsWith(`Hello ${prev},`) ? `Hello ${name},` + f.message.slice(`Hello ${prev},`.length) : f.message;
+      return { ...f, to: String(next.id), message };
+    });
+  };
   const l = state?.listing;
 
   return (
@@ -143,6 +170,18 @@ export function EnquiryProvider({ children }) {
               </div>
             ) : (
               <form className="grid gap-3.5 p-5" noValidate onSubmit={submit}>
+                {choices.length > 1 && (
+                  <Field id="enq-to" label="Send to">
+                    <select id="enq-to" name="to" className="select" value={form.to} onChange={pickBroker}>
+                      {choices.map((c) => (
+                        <option key={String(c.id)} value={String(c.id)}>
+                          {c.name}
+                          {c.agencyName || c.currentAgency?.name ? ` · ${c.agencyName || c.currentAgency.name}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
                 <Field id="enq-name" label="Full name" error={errors.name}>
                   <input
                     id="enq-name"

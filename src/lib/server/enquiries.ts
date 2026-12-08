@@ -1,6 +1,7 @@
 import 'server-only';
 import { belongsToAgency } from './brokerMemberships';
 import { agencyBrokerReview, REVIEW_REQUIRED } from '@/lib/agencyBrokerReview';
+import { enquiryBrokers } from '@/lib/propertyBrokers';
 
 import { result, isRecord } from './result';
 import configPromise from '@payload-config';
@@ -238,10 +239,12 @@ export function readPartnerEnquiry(body: unknown) {
  */
 export async function createPartnerEnquiry(
   payload: any,
-  { feed, listing, partnerPage }: { feed: any; listing: any; partnerPage: string },
+  { feed, listing, partnerPage, brokerId: chosen }: { feed: any; listing: any; partnerPage: string; brokerId?: string },
   value: NonNullable<ReturnType<typeof readPartnerEnquiry>['value']>,
 ) {
-  const brokerId = String(listing.brokerId ?? listing.broker?.id ?? listing.owner?.id ?? '');
+  // The buyer may pick one of the property's assigned brokers; anyone else falls back to the listing's contact.
+  const assigned = enquiryBrokers(listing).map((broker) => broker.id);
+  const brokerId = chosen && assigned.includes(chosen) ? chosen : String(listing.brokerId ?? listing.broker?.id ?? listing.owner?.id ?? '');
   const listingAgency = listing.ownerAgency == null || listing.ownerAgency === '' ? null : relationId(listing.ownerAgency);
   const recipient = brokerId ? await resolveRecipient(payload, brokerId, listingAgency) : NO_RECIPIENT;
   const created = await payload.create({

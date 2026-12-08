@@ -10,6 +10,30 @@ function idOf(value: unknown): string {
   return id === null || id === undefined || id === '' ? '' : String(id);
 }
 
+/** An agency (organisation) profile rather than a person. An agency's team brokers are people. */
+export function isAgencyProfile(profile: any) {
+  return Boolean(profile) && profile.type === 'agency' && profile.agencyRole !== 'agency_broker';
+}
+
+/**
+ * The people a buyer can address an enquiry to: the listing's assigned brokers in display order (then its
+ * contact, if not among them). Only member accounts (numeric IDs) can receive enquiries; an agency is never
+ * one of them, since an agency listing's enquiries reach the agency through the broker's agency link.
+ */
+export function enquiryBrokers(listing: any): any[] {
+  const seen = new Set<string>();
+  const list = [...(Array.isArray(listing?.brokerProfiles) ? listing.brokerProfiles : []), listing?.broker];
+  const out: any[] = [];
+  for (const profile of list) {
+    if (!profile || isAgencyProfile(profile)) continue;
+    const id = idOf(profile);
+    if (!/^\d+$/.test(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push({ ...profile, id });
+  }
+  return out;
+}
+
 /**
  * The property's broker IDs as strings, de-duplicated and capped at the maximum. Reads `brokers`, and still
  * understands the retired single-broker fields (`primaryBroker`, `broker`) in older saved workspace data.

@@ -1,6 +1,7 @@
 import { EmbedEnquiryForm, type EmbedProperty } from '@/components/embed/EmbedEnquiryForm';
 import { toFeedProperty } from '@/lib/propertyFeed';
 import { resolveEmbed } from '@/lib/server/propertyFeed';
+import { enquiryBrokers } from '@/lib/propertyBrokers';
 
 /*
  * Enquiry form that partner websites embed for each property of their feed (`enquiry.embedHtml` in the
@@ -57,6 +58,11 @@ export default async function EmbedEnquiryPage({
     image: p.featuredImage,
     url: p.url,
     contactName: p.contact?.name || '',
+    brokers: enquiryBrokers(embed.listing).map((b) => ({
+      id: String(b.id),
+      name: String(b.name || 'Broker'),
+      agency: String(b.currentAgency?.name || b.agencyName || ''),
+    })),
   };
 
   return (

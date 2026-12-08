@@ -52,6 +52,7 @@ export async function POST(request: NextRequest) {
   }
 
   const partnerPage = typeof data.partnerPage === 'string' && /^https?:\/\//i.test(data.partnerPage) ? data.partnerPage : `partner feed #${feedId}`;
-  await createPartnerEnquiry(embed.payload, { feed: embed.feed, listing: embed.listing, partnerPage }, form.value);
+  const brokerId = typeof data.brokerId === 'string' ? data.brokerId : '';
+  await createPartnerEnquiry(embed.payload, { feed: embed.feed, listing: embed.listing, partnerPage, brokerId }, form.value);
   return NextResponse.json({ ok: true }, { status: 201 });
 }

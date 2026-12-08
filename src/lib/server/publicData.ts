@@ -4,7 +4,7 @@ import configPromise from '@payload-config';
 import { getPayload } from 'payload';
 import { publicListing } from '@/lib/publicListing';
 import { listingFromProperty } from '@/lib/server/member-properties';
-import { brokerIdsOf } from '@/lib/propertyBrokers';
+import { brokerIdsOf, isAgencyProfile } from '@/lib/propertyBrokers';
 import { profileExtras } from '@/lib/brokerProfile';
 import { PLAN_CATALOG } from '@/config/plans';
 
@@ -232,9 +232,12 @@ export const loadPublicData = unstable_cache(async () => {
     if (!ownerId || listing.status !== 'published' || listing.display?.visible === false) continue;
     const brokerProfiles = profilesOf(doc);
     const broker = brokersByMemberId.get(String(ownerId));
-    if (!broker && doc.ownerAgency && brokerProfiles.length) {
-      const contact = brokerProfiles[0];
-      memberListings.push({ ...listing, brokerId: contact.id, broker: contact, brokerProfiles, own: false });
+    // An agency listing with assigned brokers names its first broker as the contact, never the agency account
+    // that created it. Enquiries then reach that broker and, through their agency link, the agency inbox.
+    const assigned = brokerProfiles.filter((profile: any) => !isAgencyProfile(profile));
+    if (doc.ownerAgency && assigned.length && (!broker || isAgencyProfile(broker))) {
+      const contact = assigned[0];
+      memberListings.push({ ...listing, brokerId: contact.id, broker: contact, brokerProfiles: assigned, own: false });
       continue;
     }
     if (broker) {
@@ -286,7 +289,7 @@ export const loadPublicData = unstable_cache(async () => {
         highlighted: Boolean(plan.highlighted),
     })),
   };
-}, ['app-public-v3'], { revalidate: 60, tags: ['cms'] });
+}, ['app-public-v4'], { revalidate: 60, tags: ['cms'] });
 
 /** loadPublicData for pages: a CMS outage logs and renders empty results (the client store retries) instead of a 500. */
 export async function loadPublicDataSafe() {

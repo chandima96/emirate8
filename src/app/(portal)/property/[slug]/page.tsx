@@ -7,6 +7,7 @@ import { SITE_NAME, absoluteUrl, jsonLdScript, metaDescription } from '@/lib/sit
 import { seoForProperty } from '@/lib/server/seoContent';
 import { SeoFaq } from '@/components/portal/SeoFaq';
 import { brokerProfilesOf } from '@/lib/brokerRelation';
+import { isAgencyProfile } from '@/lib/propertyBrokers';
 
 function decodeSlug(value: string) {
   try {
@@ -60,8 +61,9 @@ export default async function PropertyPage({ params }) {
   if (!property) notFound();
 
   const listing = listingFromProperty(property);
-  // Up to five brokers, no primary: the first one is the contact shown in the sidebar.
-  const brokerProfiles = brokerProfilesOf(property);
+  // Up to five brokers, no primary: the first one is the contact shown in the sidebar. An agency is never
+  // shown as one of the property's brokers.
+  const brokerProfiles = brokerProfilesOf(property).filter((profile: any) => !isAgencyProfile(profile));
   listing.broker = brokerProfiles[0] || null;
   listing.brokerProfiles = brokerProfiles;
 

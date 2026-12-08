@@ -20,9 +20,11 @@ export type EmbedProperty = {
   image: string | null;
   url: string;
   contactName: string;
+  /** The property's assigned brokers; with more than one, the buyer chooses who receives the enquiry. */
+  brokers: { id: string; name: string; agency: string }[];
 };
 
-const EMPTY = { name: '', email: '', phone: '', message: '', date: '', time: 'Morning', consent: false, website: '' };
+const EMPTY = { name: '', email: '', phone: '', message: '', date: '', time: 'Morning', consent: false, website: '', to: '' };
 type FormKey = keyof typeof EMPTY;
 
 const tomorrow = () => new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
@@ -31,6 +33,7 @@ export function EmbedEnquiryForm({ property, feedId, token }: { property: EmbedP
   const [kind, setKind] = useState<'message' | 'viewing'>('message');
   const [form, setForm] = useState({
     ...EMPTY,
+    to: property.brokers[0]?.id || '',
     message: `I'm interested in ${property.title}${property.reference ? ` (Ref ${property.reference})` : ''}. Please contact me.`,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -59,7 +62,8 @@ export function EmbedEnquiryForm({ property, feedId, token }: { property: EmbedP
   };
 
   const viewing = kind === 'viewing';
-  const who = property.contactName || 'the broker';
+  const chosen = property.brokers.find((b) => b.id === form.to);
+  const who = chosen?.name || property.contactName || 'the broker';
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -83,6 +87,7 @@ export function EmbedEnquiryForm({ property, feedId, token }: { property: EmbedP
           f: feedId,
           t: token,
           propertyId: property.id,
+          brokerId: chosen?.id || '',
           kind,
           name: form.name.trim(),
           email: form.email.trim(),
@@ -145,6 +150,18 @@ export function EmbedEnquiryForm({ property, feedId, token }: { property: EmbedP
               </button>
             ))}
           </div>
+          {property.brokers.length > 1 && (
+            <Field id="emb-to" label="Send to">
+              <select id="emb-to" name="to" className="select" value={form.to} onChange={set('to')}>
+                {property.brokers.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                    {b.agency ? ` · ${b.agency}` : ''}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <Field id="emb-name" label="Full name" error={errors.name}>
             <input
               id="emb-name"

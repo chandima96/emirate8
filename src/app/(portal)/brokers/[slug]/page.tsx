@@ -154,7 +154,7 @@ async function load(slug: string) {
       // Every broker on the listing (up to five; the card shows three), this broker first.
       brokerProfiles: [
         publicBroker,
-        ...brokerProfilesOf(property).filter((p: any) => String(p.id) !== String(broker.id)),
+        ...brokerProfilesOf(property).filter((p: any) => String(p.cmsId) !== String(broker.id)),
       ],
     }));
   return { publicBroker, initialListings };

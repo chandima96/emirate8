@@ -1,6 +1,7 @@
 import { isInFeed, toFeedProperty, toFeedTeamMember, type FeedConfig, type FeedEnquirySigner } from '../propertyFeed';
 import { publicListing } from '../publicListing';
 import { listingFromProperty } from './member-properties';
+import { isAgencyProfile } from '../propertyBrokers';
 
 /** Property relationships reference broker rows. The team endpoint identifies people by member ID. */
 export function agencyFeedTeam(docs: any[], publicProfiles: any[], agencyId: string, config: FeedConfig, signer?: FeedEnquirySigner) {
@@ -29,7 +30,10 @@ export function agencyFeedTeam(docs: any[], publicProfiles: any[], agencyId: str
     const assigned = [...memberIds].flatMap(id => byMember.get(id) || []);
     if (!assigned.length) continue;
     const listing = publicListing(listingFromProperty(doc));
-    const broker = profiles.get(String(doc.appData?.ownerMemberId)) ?? brokerProfiles[0] ?? null;
+    // The assigned broker is the contact; the agency account that created the listing never is.
+    const owner = profiles.get(String(doc.appData?.ownerMemberId));
+    const people = brokerProfiles.filter((profile: any) => !isAgencyProfile(profile));
+    const broker = (owner && !isAgencyProfile(owner) ? owner : people[0]) ?? owner ?? null;
     const property = toFeedProperty({ ...listing, broker, brokerProfiles }, signer);
     for (const entry of assigned) entry.properties.push(property);
   }
