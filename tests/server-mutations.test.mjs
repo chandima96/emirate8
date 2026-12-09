@@ -134,6 +134,36 @@ test('account updates use the session identity instead of a supplied member ID',
   assert.equal(update.data.profile.privacy.showPhone, false);
 });
 
+test('members cannot verify themselves, change plan, or set trial, billing or email-verification fields', async () => {
+  let update;
+  const existing = { id: 42, plan: 'broker-bronze', credentialStatus: 'pending', profile: { trial: true, emailVerified: false } };
+  const load = services({
+    auth: async () => ({ user: { id: 42, collection: 'members' } }),
+    findByID: async () => existing,
+    find: async () => ({ docs: [] }),
+    create: async ({ data }) => ({ id: 1, ...data }),
+    update: async (options) => {
+      update = options;
+      return { ...existing, ...options.data };
+    },
+  });
+  const session = load('session');
+  assert.equal((await session.updateSession({ credentialStatus: 'verified' }, new Headers())).status, 403);
+  assert.equal((await session.updateSession({ plan: 'broker-gold' }, new Headers())).status, 403);
+  assert.equal(update, undefined);
+
+  await session.updateSession({
+    credentialStatus: 'pending',
+    plan: 'broker-bronze',
+    profile: { trial: false, trialEnds: '2099-01-01', trialUsed: false, billing: { subscriptionId: 'sub_x' }, emailVerified: true, authProvider: 'google', credentialReview: { status: 'verified' } },
+  }, new Headers());
+  assert.equal(update.data.credentialStatus, 'pending');
+  assert.equal(update.data.plan, undefined);
+  assert.equal(update.data.profile.trial, true);
+  assert.equal(update.data.profile.emailVerified, false);
+  for (const key of ['trialEnds', 'trialUsed', 'billing', 'authProvider', 'credentialReview']) assert.equal(key in update.data.profile, false, key);
+});
+
 test('account deletion requires the correct password before any records are deleted', async () => {
   const load = services({
     auth: async () => ({ user: { id: 42, collection: 'members' } }),

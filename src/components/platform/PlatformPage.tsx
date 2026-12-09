@@ -567,8 +567,8 @@ export function PlatformPage() {
           </div>
           <p className="mt-5 flex items-center gap-2 text-xs text-muted">
             <i className="bi bi-info-circle h-3.5 w-3.5" aria-hidden="true" />
-            Plan limits are provisional until confirmed. Every plan starts with a trial; no payment is taken during
-            registration.
+            Every plan starts with a free first month: Silver features for 30 days from approval. Your card is saved
+            but not charged until the trial ends, and you can cancel before then.
           </p>
         </div>
       </section>

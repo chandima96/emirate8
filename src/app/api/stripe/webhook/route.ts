@@ -4,6 +4,7 @@ import { getPayload } from 'payload';
 import type Stripe from 'stripe';
 import { getStripe } from '@/lib/server/stripe';
 import { fulfilCheckoutSession, recordRenewalPayment, syncSubscriptionStatus } from '@/lib/server/professionalCheckout';
+import { sendTrialEndingReminder } from '@/lib/server/trial';
 
 export const runtime = 'nodejs';
 
@@ -11,7 +12,7 @@ export const runtime = 'nodejs';
  * Stripe webhook. Completes professional upgrades even if the buyer closes the tab after paying, and
  * keeps the membership status in step with the subscription. Needs STRIPE_WEBHOOK_SECRET.
  * Events used: checkout.session.completed, checkout.session.async_payment_succeeded, invoice.paid,
- * customer.subscription.updated, customer.subscription.deleted.
+ * customer.subscription.updated, customer.subscription.deleted, customer.subscription.trial_will_end.
  */
 export async function POST(request: Request) {
   const stripe = getStripe();
@@ -42,6 +43,10 @@ export async function POST(request: Request) {
     case 'customer.subscription.updated':
     case 'customer.subscription.deleted':
       await syncSubscriptionStatus(payload, event.data.object);
+      break;
+    case 'customer.subscription.trial_will_end':
+      // Stripe sends this 3 days before a trial ends: remind the member before the first charge.
+      await sendTrialEndingReminder(payload, event.data.object);
       break;
   }
   return NextResponse.json({ received: true });

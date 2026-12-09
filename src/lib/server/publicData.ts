@@ -285,11 +285,18 @@ export const loadPublicData = unstable_cache(async () => {
         listings: plan.listings ?? null,
         selections: plan.selections ?? 0,
         aiCredits: plan.aiCredits ?? PLAN_CATALOG[plan.slug].aiCredits,
+        // Catalogue-only limits (not editable in Control Room).
+        suggestedPrice: PLAN_CATALOG[plan.slug].suggestedPrice,
+        claimsPerMonth: PLAN_CATALOG[plan.slug].claimsPerMonth,
+        developerFollows: PLAN_CATALOG[plan.slug].developerFollows,
+        feedProperties: PLAN_CATALOG[plan.slug].feedProperties,
+        feedTeamMembers: PLAN_CATALOG[plan.slug].feedTeamMembers,
+        extraSeatPrice: PLAN_CATALOG[plan.slug].extraSeatPrice ?? null,
         features: (plan.features || []).map((feature: any) => feature.feature).filter(Boolean),
         highlighted: Boolean(plan.highlighted),
     })),
   };
-}, ['app-public-v4'], { revalidate: 60, tags: ['cms'] });
+}, ['app-public-v6'], { revalidate: 60, tags: ['cms'] });
 
 /** loadPublicData for pages: a CMS outage logs and renders empty results (the client store retries) instead of a 500. */
 export async function loadPublicDataSafe() {

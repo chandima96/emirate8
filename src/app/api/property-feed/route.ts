@@ -5,12 +5,14 @@ import { absoluteUrl } from '@/lib/siteUrl';
 import {
   canUseFeed,
   feedConfigOf,
+  feedLimits,
   feedSummary,
   findFeed,
   generateApiKey,
   getFeedPayload,
   publishedListings,
   saveFeed,
+  type FeedLimits,
 } from '@/lib/server/propertyFeed';
 
 /* Workspace management of the property feed API: selection, settings and the API key. */
@@ -18,7 +20,7 @@ import {
 export const dynamic = 'force-dynamic';
 const NO_STORE = { 'Cache-Control': 'no-store, max-age=0' };
 
-type Context = { error?: string; status?: number; payload?: Payload; memberId?: number | string };
+type Context = { error?: string; status?: number; payload?: Payload; memberId?: number | string; limits?: FeedLimits };
 
 async function context(request: Request): Promise<Context> {
   const payload = await getFeedPayload();
@@ -28,7 +30,8 @@ async function context(request: Request): Promise<Context> {
   if (!canUseFeed(member)) {
     return { error: 'The property feed API is available to independent brokers and agency admins.', status: 403 };
   }
-  return { payload, memberId: member.id };
+  // The plan's API pull limits, shown on the Feed API page.
+  return { payload, memberId: member.id, limits: await feedLimits(payload, { member }) };
 }
 
 const fail = (ctx: Context) => NextResponse.json({ error: ctx.error }, { status: ctx.status, headers: NO_STORE });
@@ -38,7 +41,7 @@ export async function GET(request: Request) {
   const ctx = await context(request);
   if (ctx.error) return fail(ctx);
   const doc = await findFeed(ctx.payload, ctx.memberId);
-  return NextResponse.json({ ...feedSummary(doc), endpoint }, { headers: NO_STORE });
+  return NextResponse.json({ ...feedSummary(doc), endpoint, limits: ctx.limits }, { headers: NO_STORE });
 }
 
 /** Body: { action: 'include' | 'exclude', ids } | { action: 'settings', autoIncludeNew } | { action: 'reset' } */
@@ -50,7 +53,7 @@ export async function PATCH(request: Request) {
   const [doc, listings] = await Promise.all([findFeed(ctx.payload, ctx.memberId), publishedListings()]);
   const config = applyFeedChange(feedConfigOf(doc), change, listings.map((l) => String(l.id)));
   const saved = await saveFeed(ctx.payload, ctx.memberId, config);
-  return NextResponse.json({ ...feedSummary(saved), endpoint }, { headers: NO_STORE });
+  return NextResponse.json({ ...feedSummary(saved), endpoint, limits: ctx.limits }, { headers: NO_STORE });
 }
 
 /** Create or rotate the API key. The plaintext key is returned in this response only. */
@@ -67,7 +70,7 @@ export async function POST(request: Request) {
     lastUsedAt: null,
     requestCount: 0,
   });
-  return NextResponse.json({ ...feedSummary(saved), endpoint, apiKey: key }, { headers: NO_STORE });
+  return NextResponse.json({ ...feedSummary(saved), endpoint, limits: ctx.limits, apiKey: key }, { headers: NO_STORE });
 }
 
 /** Revoke the API key. The selection is kept so a new key serves the same properties. */
@@ -75,5 +78,5 @@ export async function DELETE(request: Request) {
   const ctx = await context(request);
   if (ctx.error) return fail(ctx);
   const saved = await saveFeed(ctx.payload, ctx.memberId, { keyHash: null, keyPrefix: null, keyCreatedAt: null });
-  return NextResponse.json({ ...feedSummary(saved), endpoint }, { headers: NO_STORE });
+  return NextResponse.json({ ...feedSummary(saved), endpoint, limits: ctx.limits }, { headers: NO_STORE });
 }

@@ -4,6 +4,7 @@ import { absoluteUrl } from '@/lib/siteUrl';
 import {
   startFeedRequest,
   FEED_CORS,
+  feedLimits,
   feedProperties,
   recordFeedUse,
 } from '@/lib/server/propertyFeed';
@@ -27,7 +28,8 @@ export async function GET(request: NextRequest) {
   const query = readFeedQuery(request.nextUrl.searchParams);
   if (query.errors.length) return NextResponse.json({ error: 'Invalid query.', details: query.errors }, { status: 400, headers });
 
-  const result = queryFeed(await feedProperties(auth.feed), query);
+  const limits = await feedLimits(auth.payload, auth.feed);
+  const result = queryFeed(await feedProperties(auth.feed, limits), query);
   recordFeedUse(auth.payload, auth.feed);
 
   const link = (page: number) => {
@@ -38,7 +40,8 @@ export async function GET(request: NextRequest) {
   return NextResponse.json(
     {
       data: result.data,
-      meta: { ...result.meta, generatedAt: new Date().toISOString() },
+      // planLimit: the most properties this key's plan serves (newest first); null = unlimited.
+      meta: { ...result.meta, planLimit: limits.properties, generatedAt: new Date().toISOString() },
       links: {
         self: link(result.meta.page),
         next: result.meta.page < result.meta.pages ? link(result.meta.page + 1) : null,

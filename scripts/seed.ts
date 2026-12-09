@@ -112,7 +112,8 @@ async function seed() {
   for (const plan of plans) {
     const existingPlan = await payload.find({ collection: 'plans', where: { slug: { equals: plan.slug } }, limit: 1, overrideAccess: true });
     if (existingPlan.docs[0]) {
-      await payload.update({ collection: 'plans', id: existingPlan.docs[0].id, data: plan as any, overrideAccess: true });
+      // Keep a price already set in Control Room; the catalogue has no prices.
+      await payload.update({ collection: 'plans', id: existingPlan.docs[0].id, data: { ...plan, price: existingPlan.docs[0].price ?? null } as any, overrideAccess: true });
     } else {
       await payload.create({ collection: 'plans', data: plan as any, overrideAccess: true });
     }

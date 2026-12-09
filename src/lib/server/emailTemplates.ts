@@ -186,6 +186,26 @@ export function professionalWelcomeEmail({
   };
 }
 
+/** Sent a few days before the free trial ends (Stripe `customer.subscription.trial_will_end`). */
+export function trialEndingEmail({ name, endsAt, amount }: { name: string; endsAt: Date | null; amount: number | null }) {
+  const first = escapeHtml((name || '').trim().split(/\s+/)[0] || 'there');
+  const when = endsAt ? endsAt.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Dubai' }) : 'in a few days';
+  const price = amount ? `AED ${amount.toLocaleString('en-AE')} / month` : 'your plan price';
+  const subscription = `${siteUrl()}/subscription`;
+  return {
+    subject: `Your Emirate08 free trial ends ${endsAt ? `on ${when}` : 'soon'}`,
+    text: `Hi ${first},\n\nYour free month on Emirate08 ends on ${when}. After that, your membership continues at ${price} and the card you added is charged.\n\nTo change plan or cancel before you are charged, open: ${subscription}`,
+    html: layout({
+      preheader: `Your free trial ends on ${when}.`,
+      body: `
+        <h1 style="margin:0 0 8px;font-family:Georgia,'Times New Roman',serif;font-size:24px;font-weight:600;">Your free trial ends soon</h1>
+        <p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:${MUTED};">Hi ${first}, your free month ends on <strong style="color:${INK};">${escapeHtml(when)}</strong>. After that your membership continues at <strong style="color:${INK};">${escapeHtml(price)}</strong> and the card you added is charged.</p>
+        <p style="margin:0 0 24px;font-size:14px;line-height:1.6;color:${MUTED};">You can switch plan or cancel from your subscription page before then. Cancelling keeps your access until the trial ends.</p>
+        <a href="${subscription}" style="display:inline-block;background:${INK};color:#FFFFFF;text-decoration:none;font-size:15px;font-weight:600;padding:13px 22px;border-radius:8px;">Manage subscription &rarr;</a>`,
+    }),
+  };
+}
+
 /** Help-centre contact form message, sent to the team inbox. Reply-To is the visitor, so "Reply" answers them. */
 export function contactMessageEmail({ name, email, topic, message, page }: { name: string; email: string; topic: string; message: string; page?: string }) {
   const row = (label: string, value: string) =>

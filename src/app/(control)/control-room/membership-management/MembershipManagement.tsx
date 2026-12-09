@@ -143,7 +143,7 @@ function MembershipPlans() {
                     type="number"
                     min="0"
                     step="0.01"
-                    placeholder="To be confirmed"
+                    placeholder={item.suggestedPrice ? `Suggested: ${item.suggestedPrice}` : 'To be confirmed'}
                     value={item.price ?? ''}
                     onChange={(e) => update(item.id, { price: e.target.value === '' ? null : Number(e.target.value) })}
                   />
@@ -156,9 +156,15 @@ function MembershipPlans() {
                     onChange={(e) => update(item.id, { audience: e.target.value })}
                   />
                 </label>
-                {(['seats', 'listings', 'selections'] as const).map((key) => (
-                  <label className="block text-sm capitalize" key={key}>
-                    {key}
+                {(
+                  [
+                    ['seats', 'Seats'],
+                    ['listings', item.roleAudience === 'developer' ? 'Active units' : 'Active listings'],
+                    ['selections', 'Network selections'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <label className="block text-sm" key={key}>
+                    {label}
                     <input
                       className="input mt-2"
                       type="number"
@@ -172,7 +178,28 @@ function MembershipPlans() {
                     />
                   </label>
                 ))}
-                <p className="text-xs text-muted">Leave a limit blank for a flexible allowance.</p>
+                <p className="text-xs text-muted">Leave a limit blank for an unlimited allowance.</p>
+                <label className="block text-sm">
+                  AI credits / month
+                  <input
+                    className="input mt-2"
+                    type="number"
+                    min="0"
+                    step="1"
+                    required
+                    value={item.aiCredits ?? ''}
+                    onChange={(e) => update(item.id, { aiCredits: Number(e.target.value) })}
+                  />
+                </label>
+                {item.roleAudience !== 'developer' && (
+                  <p className="text-xs text-muted">
+                    Set in code (src/config/plans.ts): {item.claimsPerMonth == null ? 'unlimited' : item.claimsPerMonth} representation
+                    requests / month · {item.developerFollows == null ? 'unlimited' : item.developerFollows} developer follows ·
+                    API pull {item.feedProperties == null ? 'unlimited' : item.feedProperties} properties
+                    {item.roleAudience === 'agency' ? ` · team API ${item.feedTeamMembers == null ? 'unlimited' : item.feedTeamMembers} members` : ''}
+                    {item.extraSeatPrice ? ` · extra seats AED ${item.extraSeatPrice}` : ''}.
+                  </p>
+                )}
                 <label className="block text-sm">
                   Features (one per line)
                   <textarea

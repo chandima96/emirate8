@@ -23,7 +23,6 @@ import {
   session,
   signOut,
   submitCredentials,
-  verifyDemoCredentials,
 } from '@/lib/store';
 import { uploadRegistrationEvidence } from '@/lib/mediaClient';
 import { UploadField, type PickedFile } from '@/components/auth/UploadField';
@@ -405,23 +404,10 @@ function CredentialsForm({ user, onDone, onCancel }) {
 
 function Credentials({ user }) {
   const { toast, confirm } = useFeedback();
-  const [verifying, setVerifying] = useState(false);
   const [editing, setEditing] = useState(false);
   const submitted = credentialsSubmitted(user);
   const developer = user.type === 'developer';
   const showForm = !developer && (editing || !submitted);
-  const verifyDemo = async () => {
-    setVerifying(true);
-    try {
-      await verifyDemoCredentials();
-      log('Professional credentials verified (demo)', 'shield-check');
-      toast('Professional credentials verified');
-    } catch (error) {
-      toast(error.message, { icon: 'exclamation-circle' });
-    } finally {
-      setVerifying(false);
-    }
-  };
   const startEdit = async () => {
     if (user.credentialStatus === 'verified') {
       const ok = await confirm({
@@ -593,19 +579,12 @@ function Credentials({ user }) {
               {developer
                 ? 'Your company name and logo are managed in your company profile. '
                 : 'Updating your credentials restarts the review. '}
-              Use demo verification to try publishing with verified credentials. This simulates a review without
-              checking RERA records.
+              {st === 'verified'
+                ? 'Your credentials are verified.'
+                : 'The Emirate08 team checks your credentials and emails you when the review is complete.'}
             </p>
           </div>
           <div className="mt-5 flex flex-wrap gap-2">
-            <button type="button" className="btn btn-dark" onClick={verifyDemo} disabled={verifying || st === 'verified'}>
-              <Icon name="shield-check" />
-              {st === 'verified'
-                ? 'Professional credentials verified'
-                : verifying
-                  ? 'Verifying…'
-                  : 'Verify credentials (demo)'}
-            </button>
             {developer ? (
               <Link className="btn btn-outline" href="/profile">
                 <Icon name="building" />
@@ -1253,9 +1232,9 @@ function PlanSummary({ user }) {
   const p = plan(user);
   const c = counts(user);
   const tiles = [
-    ['Current plan', p.name + (user.trial ? ' (trial)' : '')],
-    ['Published listings', c.published + ' / ' + (p.listings || 'flexible')],
-    ['Trial ends', user.trial ? fmtDate(user.trialEnds) : '—'],
+    ['Current plan', p.name + (user.trialState === 'active' || user.trialState === 'awaiting-approval' ? ' (free trial)' : '')],
+    ['Published listings', c.published + ' / ' + (p.listings ?? 'unlimited')],
+    ['Trial ends', user.trialState === 'active' ? fmtDate(user.trialEnds) : user.trialState === 'awaiting-approval' ? 'After approval' : '—'],
   ];
   return (
     <section className="card p-5 sm:p-7">

@@ -6,7 +6,8 @@ import { syncMemberBroker } from '@/lib/server/member-brokers';
 import { agencyRosterWhere, brokerAgencies } from '../brokerMemberships';
 import { invalidateCmsCache } from '@/lib/payloadCacheHooks';
 import { removeTeamMember } from '@/lib/server/agencyTeam';
-import { PLAN_CATALOG, planIdForAudience } from '@/config/plans';
+import { planIdForAudience } from '@/config/plans';
+import { memberPlan, limitLabel } from '@/lib/server/planLimits';
 import type { MemberContext } from '../memberContext';
 import { agencyId, memberRole } from './member';
 
@@ -17,9 +18,9 @@ export async function inviteTeam({ payload, member }: MemberContext, body: Recor
   if (!currentAgencyId || !email) return NextResponse.json({ error: 'Agency and invitee email are required.' }, { status: 400 });
   const agencyMembers = await payload.find({ collection: 'members', where: await agencyRosterWhere(payload, currentAgencyId), limit: 100, overrideAccess: true });
   const pendingInvites = await payload.find({ collection: 'agency-invitations', where: { and: [{ agency: { equals: currentAgencyId } }, { status: { equals: 'pending' } }] }, limit: 100, overrideAccess: true });
-  const agencyPlanId = planIdForAudience(member.plan, 'agency');
-  const seatLimit = PLAN_CATALOG[agencyPlanId].seats;
-  if (seatLimit != null && agencyMembers.totalDocs + pendingInvites.totalDocs >= seatLimit) return NextResponse.json({ error: `Your ${PLAN_CATALOG[agencyPlanId].name} plan has reached its ${seatLimit}-seat limit.` }, { status: 403 });
+  const agencyPlan = await memberPlan(payload, member, 'agency');
+  const seatLimit = agencyPlan.seats;
+  if (seatLimit != null && agencyMembers.totalDocs + pendingInvites.totalDocs >= seatLimit) return NextResponse.json({ error: `Your ${limitLabel(agencyPlan)} has reached its ${seatLimit}-seat limit.` }, { status: 403 });
   const existing = await payload.find({
     collection: 'agency-invitations',
     where: { and: [{ agency: { equals: currentAgencyId } }, { email: { equals: email } }, { status: { equals: 'pending' } }] },

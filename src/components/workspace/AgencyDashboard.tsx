@@ -19,6 +19,7 @@ import {
   type DashboardListing,
 } from './DashboardPanels';
 import { AgencyDashboardSkeleton } from './PageSkeletons';
+import { TrialChecklist } from './TrialChecklist';
 
 type TeamMember = { id: string | number; name: string; email: string; photo?: string; agencyRole: string };
 type Invitation = {
@@ -126,6 +127,7 @@ function AgencyOverview({ user }: { user: ReturnType<typeof useSession>['user'] 
 
   const agencyName = user.agency?.name || user.credentials?.agencyName || user.name;
   const header = (
+    <>
     <DashboardHeader role="Agency" name={agencyName}>
       <Button asChild variant="secondary">
         <Link href="/agency-team">
@@ -137,6 +139,8 @@ function AgencyOverview({ user }: { user: ReturnType<typeof useSession>['user'] 
         <Link href="/profile">Agency portfolio</Link>
       </Button>
     </DashboardHeader>
+    <TrialChecklist user={user} audience="agency" />
+    </>
   );
   if (failed)
     return (

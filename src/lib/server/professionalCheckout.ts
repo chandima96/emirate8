@@ -2,10 +2,13 @@ import 'server-only';
 import configPromise from '@payload-config';
 import { getPayload, type Payload } from 'payload';
 import type Stripe from 'stripe';
-import { PLAN_CATALOG, demoPlanPrice } from '@/config/plans';
+import { PLAN_CATALOG, demoPlanPrice, effectivePlan, planIdForAudience, trialState, type AccountPlanAudience } from '@/config/plans';
+import { memberRole } from './roleWorkspace/member';
+import { agencyRosterWhere } from './brokerMemberships';
 import { result, isRecord } from './result';
 import { getStripe } from './stripe';
 import { isEmailVerified } from './emailVerification';
+import { checkoutTrialDays } from './trial';
 import { paymentReceiptEmail, professionalWelcomeEmail } from './emailTemplates';
 import {
   applyProfessionalUpgrade,
@@ -21,6 +24,9 @@ import {
  *              Stripe Checkout subscription is opened for the plan's monthly AED price.
  *   complete → when Stripe reports the session paid (return URL or webhook, whichever is first) the
  *              pending upgrade is applied, the payment is recorded and a welcome email is sent.
+ *
+ * New members get the first month free: the session saves the card with a 30-day Stripe trial
+ * (status `trialing`, nothing charged) and the first invoice is raised when the trial ends.
  *
  * Plans without a price set in the Plans collection need no payment and upgrade straight away; the
  * membership stays `pending` for the team to arrange billing.
@@ -133,6 +139,7 @@ export async function startProfessionalCheckout(body: unknown, requestHeaders: H
   if (!stripe) return result({ error: 'Online payments are not available right now. Please try again later.' }, { status: 503 });
 
   const site = siteUrl(requestHeaders);
+  const trialDays = checkoutTrialDays(member);
   // With a publishable key the payment form is built in our own UI with Stripe Elements (Checkout Sessions
   // `ui_mode: 'elements'`); otherwise fall back to Stripe's hosted page.
   const embedded = !!process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim();
@@ -153,7 +160,9 @@ export async function startProfessionalCheckout(body: unknown, requestHeaders: H
       },
     ],
     metadata,
-    subscription_data: { metadata },
+    // First month free (packages.md §4): the card is saved now and first charged when the trial ends.
+    // The trial end moves to 30 days after credential approval (see trial.ts).
+    subscription_data: { metadata, ...(trialDays ? { trial_period_days: trialDays } : {}) },
     ...(embedded
       ? {
           ui_mode: 'elements' as const,
@@ -213,7 +222,8 @@ export async function fulfilCheckoutSession(payload: Payload, session: Stripe.Ch
         planName: (await planDetails(payload, pending.plan)).name,
         amount,
         currency: (session.currency || 'aed').toUpperCase(),
-        status: 'paid',
+        // A free-trial checkout charges nothing; the record still acts as the lock below.
+        status: amount > 0 ? 'paid' : 'trial',
         transactionDate: new Date().toISOString(),
         recordedBy: 'stripe',
       } as any,
@@ -226,7 +236,7 @@ export async function fulfilCheckoutSession(payload: Payload, session: Stripe.Ch
 
   const upgrade = { type: pending.type, plan: pending.plan, credentials: pending.credentials || {} } as ProfessionalUpgrade;
   const updated = await applyProfessionalUpgrade(payload, member, upgrade, {
-    membershipStatus: 'active',
+    membershipStatus: amount > 0 ? 'active' : 'trialing',
     profile: {
       billing: {
         provider: 'stripe',
@@ -236,8 +246,8 @@ export async function fulfilCheckoutSession(payload: Payload, session: Stripe.Ch
       },
     },
   });
-  await sendWelcome(payload, updated, upgrade, amount);
-  await sendReceipt(payload, updated, {
+  await sendWelcome(payload, updated, upgrade, amount || null);
+  if (amount > 0) await sendReceipt(payload, updated, {
     plan: upgrade.plan,
     type: upgrade.type,
     amount,
@@ -254,6 +264,7 @@ export async function fulfilCheckoutSession(payload: Payload, session: Stripe.Ch
  * invoice id, makes webhook retries send the receipt only once.
  */
 export async function recordRenewalPayment(payload: Payload, invoice: Stripe.Invoice) {
+  // The first charge after the free trial is also a subscription_cycle invoice.
   if (invoice.billing_reason !== 'subscription_cycle' || !invoice.amount_paid) return;
   const memberId = invoice.parent?.subscription_details?.metadata?.memberId;
   if (!memberId) return;
@@ -326,7 +337,9 @@ export async function syncSubscriptionStatus(payload: Payload, subscription: Str
   const memberId = subscription.metadata?.memberId;
   if (!memberId) return;
   const status =
-    subscription.status === 'active' || subscription.status === 'trialing'
+    subscription.status === 'trialing'
+      ? 'trialing'
+      : subscription.status === 'active'
       ? 'active'
       : subscription.status === 'past_due' || subscription.status === 'unpaid'
         ? 'past_due'
@@ -334,7 +347,76 @@ export async function syncSubscriptionStatus(payload: Payload, subscription: Str
           ? 'cancelled'
           : null;
   if (!status) return;
+  const member = (await payload.findByID({ collection: 'members', id: memberId, overrideAccess: true }).catch(() => null)) as Record<string, any> | null;
+  if (!member) return;
+  // The first paid month ends the free trial; a cancelled trial ends the membership.
+  const profile = member.profile && typeof member.profile === 'object' ? { ...member.profile } : {};
+  if (status !== 'trialing' && profile.trial === true) profile.trial = false;
+  if (status === 'active') delete profile.cancelled;
   await payload
-    .update({ collection: 'members', id: memberId, overrideAccess: true, data: { membershipStatus: status } as any })
+    .update({ collection: 'members', id: memberId, overrideAccess: true, data: { membershipStatus: status, profile } as any })
     .catch((error) => console.error('[stripe] Could not update membership status:', error));
+}
+
+/**
+ * Plan change from Workspace → Subscription. The member's billing decides what is allowed:
+ *   - Stripe subscription: the subscription price changes with the plan (no proration during the trial).
+ *   - No subscription: only during the free trial or to a plan without a price; otherwise the team
+ *     arranges the change, so a member cannot move to a paid plan without paying.
+ * The Members hook then saves the new plan's current price as the agreed price.
+ */
+export async function changePlan(planId: unknown, requestHeaders: Headers) {
+  const { payload, member } = await signedInMember(requestHeaders);
+  if (!member) return result({ error: 'Sign in to continue.' }, { status: 401 });
+  const audience = memberRole(member) as AccountPlanAudience;
+  if (!['broker', 'agency', 'developer'].includes(audience)) return result({ error: 'Only professional accounts have a plan.' }, { status: 403 });
+  if (member.accountType === 'agency' && member.profile?.agency?.agencyRole && member.profile.agency.agencyRole !== 'agency_admin') {
+    return result({ error: 'Your agency admin manages the plan.' }, { status: 403 });
+  }
+  if (typeof planId !== 'string' || PLAN_CATALOG[planId]?.roleAudience !== audience) return result({ error: 'Choose a valid plan.' }, { status: 400 });
+  if (planIdForAudience(member.plan, audience) === planId) return result({ user: toAppUser(member) });
+
+  const profile = member.profile && typeof member.profile === 'object' ? member.profile : {};
+  const target = await planDetails(payload, planId);
+
+  // Downgrades must fit what the account already uses (the trial package applies while on trial).
+  const stored = (await payload.find({ collection: 'plans', where: { slug: { equals: planId } }, limit: 1, depth: 0, overrideAccess: true })).docs[0] as Record<string, any> | undefined;
+  const limits = effectivePlan({ ...PLAN_CATALOG[planId], ...(stored ? { seats: stored.seats ?? null, listings: stored.listings ?? null } : {}) }, profile);
+  if (audience === 'agency' && limits.seats != null) {
+    const agencyId = profile.agency?.agencyId || profile.agencyId;
+    if (agencyId) {
+      const seats = await payload.count({ collection: 'members', where: await agencyRosterWhere(payload, agencyId), overrideAccess: true });
+      if (seats.totalDocs > limits.seats) return result({ error: `Remove team members first: ${target.name} allows ${limits.seats} seats.` }, { status: 409 });
+    }
+  }
+  if (audience === 'developer' && limits.listings != null) {
+    const units = await payload.count({ collection: 'properties', where: { ownerDeveloper: { equals: member.id } }, overrideAccess: true });
+    if (units.totalDocs > limits.listings) return result({ error: `Remove some properties first: ${target.name} allows ${limits.listings}.` }, { status: 409 });
+  }
+
+  const subscriptionId = profile.billing?.subscriptionId;
+  if (subscriptionId) {
+    if (!target.price) return result({ error: 'This plan is not available online yet. Please contact us to change plan.' }, { status: 409 });
+    const stripe = getStripe();
+    if (!stripe) return result({ error: 'Billing is not available right now. Please try again later.' }, { status: 503 });
+    const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+    const item = subscription.items.data[0];
+    if (!item || ['canceled', 'incomplete_expired'].includes(subscription.status)) {
+      return result({ error: 'Your subscription has ended. Please contact us to restart it.' }, { status: 409 });
+    }
+    const product = typeof item.price.product === 'string' ? item.price.product : item.price.product.id;
+    await stripe.subscriptions.update(subscriptionId, {
+      items: [{ id: item.id, price_data: { currency: 'aed', product, unit_amount: Math.round(target.price * 100), recurring: { interval: 'month' } } }],
+      proration_behavior: subscription.status === 'trialing' ? 'none' : 'create_prorations',
+      metadata: { ...subscription.metadata, plan: planId },
+    });
+  } else {
+    const state = trialState(profile);
+    if (target.price && state !== 'active' && state !== 'awaiting-approval') {
+      return result({ error: 'Plan changes for your account are arranged by our team. Please contact us to change plan.' }, { status: 409 });
+    }
+  }
+
+  const updated = await payload.update({ collection: 'members', id: member.id, overrideAccess: true, data: { plan: planId } as any });
+  return result({ user: toAppUser(updated as Record<string, any>) });
 }

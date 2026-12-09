@@ -259,7 +259,7 @@ export function AppShell({ children }) {
           <div className="rounded-lg border border-white/10 bg-white/5 p-3">
             <div className="flex items-center justify-between text-2xs">
               <span className="text-decorative">Plan</span>
-              <span className="font-semibold text-white">{p ? p.name + (user.trial ? ' Trial' : '') : '—'}</span>
+              <span className="font-semibold text-white">{p ? p.name + (user.trialState === 'active' || user.trialState === 'awaiting-approval' ? ' · Free trial' : '') : '—'}</span>
             </div>
             {feedUser && (
               <>

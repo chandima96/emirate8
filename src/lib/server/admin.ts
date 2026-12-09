@@ -1,6 +1,7 @@
 import { agencyBrokerReview } from '@/lib/agencyBrokerReview';
 import 'server-only';
 import { PLAN_CATALOG, planIdForAudience } from '@/config/plans';
+import { syncStripeTrialEnd, trialProfileOnApproval } from './trial';
 import configPromise from '@payload-config';
 import { getPayload } from 'payload';
 import { generateExpiredPayloadCookie, generatePayloadCookie } from 'payload/shared';
@@ -188,7 +189,7 @@ export async function adminRequest(body: unknown, headers: Headers) {
       const member: any = matches.docs[0];
       if (!member || !['broker', 'agency', 'developer'].includes(member.accountType)) return result({ error: 'Subscriber not found.' }, { status: 404 });
       if (body.action === 'update-subscriber') {
-        if (!['active', 'pending', 'past_due', 'suspended', 'cancelled'].includes(String(body.status))) return result({ error: 'Invalid membership status.' }, { status: 400 });
+        if (!['active', 'trialing', 'pending', 'past_due', 'suspended', 'cancelled'].includes(String(body.status))) return result({ error: 'Invalid membership status.' }, { status: 400 });
         await payload.update({ collection: 'members', id: member.id, data: { membershipStatus: body.status } as any, overrideAccess: true });
         return result({ ok: true });
       }
@@ -234,9 +235,10 @@ export async function adminRequest(body: unknown, headers: Headers) {
       for (const field of ['seats', 'listings', 'selections']) {
         if (body[field] !== null && (!Number.isSafeInteger(body[field]) || body[field] < 0)) return result({ error: 'Limits must be non-negative whole numbers or blank for unlimited.' }, { status: 400 });
       }
+      if (!Number.isSafeInteger(body.aiCredits) || body.aiCredits < 0) return result({ error: 'AI credits must be a non-negative whole number.' }, { status: 400 });
       if (typeof body.audience !== 'string' || typeof body.features !== 'string' || body.features.length > 20000) return result({ error: 'Invalid package details.' }, { status: 400 });
       const data = { name: base.name, slug: base.id, roleAudience: base.roleAudience, sortOrder: base.sortOrder, price: body.price,
-        seats: body.seats, listings: body.listings, selections: body.selections, audience: body.audience.trim(),
+        seats: body.seats, listings: body.listings, selections: body.selections, aiCredits: body.aiCredits, audience: body.audience.trim(),
         features: body.features.split('\n').map((feature: string) => ({ feature: feature.trim() })).filter((item: any) => item.feature), highlighted: base.highlighted || false };
       const existing = await payload.find({ collection: 'plans', where: { slug: { equals: base.id } }, limit: 1, overrideAccess: true });
       if (existing.docs[0]) await payload.update({ collection: 'plans', id: existing.docs[0].id, data, overrideAccess: true });
@@ -397,8 +399,15 @@ export async function adminRequest(body: unknown, headers: Headers) {
         },
       };
     }
+    // Approval starts the 30-day free trial for members who are waiting for it.
+    const trialProfile =
+      data.credentialStatus === 'verified' && existingMember.credentialStatus !== 'verified'
+        ? trialProfileOnApproval(data.profile || existingMember.profile)
+        : null;
+    if (trialProfile) data.profile = trialProfile;
     if (!Object.keys(data).length) return result({ error: 'No valid member changes were supplied.' }, { status: 400 });
     const member = await payload.update({ collection: 'members', id: body.id, overrideAccess: true, data });
+    if (trialProfile) await syncStripeTrialEnd(member as Record<string, any>);
     return result({
       member: { id: member.id, credentialStatus: member.credentialStatus, adminAccess: member.adminAccess },
     });

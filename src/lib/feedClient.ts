@@ -13,14 +13,19 @@ type FeedState = {
   config: FeedConfig;
   key: FeedKey | null;
   endpoint: string;
+  /** The plan's API pull limits (null = unlimited). */
+  limits: { properties: number | null; teamMembers: number | null };
   error: string;
 };
+
+const NO_LIMITS = { properties: null, teamMembers: null };
 
 export const feedStore = createStore<FeedState>(() => ({
   status: 'idle',
   config: { ...DEFAULT_FEED },
   key: null,
   endpoint: '',
+  limits: NO_LIMITS,
   error: '',
 }));
 
@@ -42,7 +47,7 @@ async function call(method: string, body?: unknown) {
 }
 
 function apply(data: any) {
-  feedStore.setState({ status: 'ready', config: data.config, key: data.key, endpoint: data.endpoint || '', error: '' });
+  feedStore.setState({ status: 'ready', config: data.config, key: data.key, endpoint: data.endpoint || '', limits: data.limits || NO_LIMITS, error: '' });
 }
 
 let loading: Promise<void> | null = null;
@@ -62,7 +67,7 @@ export function loadFeed(force = false) {
 
 export function resetFeedClient() {
   loading = null;
-  feedStore.setState({ status: 'idle', config: { ...DEFAULT_FEED }, key: null, endpoint: '', error: '' });
+  feedStore.setState({ status: 'idle', config: { ...DEFAULT_FEED }, key: null, endpoint: '', limits: NO_LIMITS, error: '' });
 }
 
 export function feedAvailable() {

@@ -138,7 +138,7 @@ export function Subscribers() {
             onChange={(e) => setStatus(e.target.value)}
           >
             <option value="">All statuses</option>
-            {['active', 'pending', 'past_due', 'suspended', 'cancelled'].map((value) => (
+            {['active', 'trialing', 'pending', 'past_due', 'suspended', 'cancelled'].map((value) => (
               <option key={value} value={value}>
                 {statuses[value]}
               </option>
@@ -279,7 +279,7 @@ export function Subscribers() {
                 value={nextStatus}
                 onChange={(e) => setNextStatus(e.target.value)}
               >
-                {['active', 'pending', 'past_due', 'suspended', 'cancelled'].map((value) => (
+                {['active', 'trialing', 'pending', 'past_due', 'suspended', 'cancelled'].map((value) => (
                   <option value={value} key={value}>
                     {statuses[value]}
                   </option>

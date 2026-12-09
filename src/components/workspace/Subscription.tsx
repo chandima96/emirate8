@@ -5,7 +5,9 @@ import { Icon } from '@/components/ui/Icon';
 import { Modal } from '@/components/ui/Modal';
 import { useFeedback } from '@/components/providers/FeedbackProvider';
 import { useStoreVersion } from '@/hooks/useStore';
-import { counts, currentUser, fmtDate, fmtNumber, log, plan, plans, saveUser } from '@/lib/store';
+import { counts, currentUser, fmtDate, fmtNumber, log, plan, plans, setCurrentUser } from '@/lib/store';
+import { cancelTrialAction, changePlanAction } from '@/app/actions';
+import { TRIAL_DAYS, TRIAL_LIMITS, trialState } from '@/config/plans';
 import { trialLeft } from './shared';
 import { useAiCredits } from '@/components/ai/AiCredits';
 
@@ -21,11 +23,15 @@ export function Subscription() {
   const availablePlans = Object.values(plans()).filter((item) => item.roleAudience === roleAudience);
   const c = counts(user);
   const { credits: ai } = useAiCredits();
+  const trial = trialState(user);
+  const onTrial = trial === 'active' || trial === 'awaiting-approval';
+  const fmtLimit = (n) => (n == null ? 'Unlimited' : fmtNumber(n));
   const usage = [
     ['Published listings', c.published, p.listings],
     ['Selected properties', c.selected, p.selections],
     ['User seats', 1, p.seats],
   ];
+  const trialPackage = TRIAL_LIMITS[roleAudience];
 
   const switchTo = async (id) => {
     const np = plans()[id];
@@ -45,34 +51,38 @@ export function Subscription() {
     }
     const ok = await confirm({
       title: 'Switch to ' + np.name + '?',
-      body:
-        'Your demo trial continues on the ' +
-        np.name +
-        ' plan. The current advertised rate will be saved for this plan. No payment is collected in this demo.',
+      body: onTrial
+        ? 'Your free trial continues unchanged. When it ends, your membership continues on the ' + np.name + ' plan at its current rate.'
+        : 'The current advertised rate for ' + np.name + ' will be saved as your agreed price.',
       ok: 'Switch plan',
     });
     if (!ok) return;
-    const u = currentUser();
-    u.plan = id;
-    u.cancelled = false;
-    saveUser(u);
+    const response = await changePlanAction(id);
+    if (!response.ok) {
+      toast(response.error || 'Could not change your plan.', { icon: 'exclamation-circle' });
+      return;
+    }
+    setCurrentUser(response.user);
     log('Switched plan to ' + np.name, 'gem');
-    toast('You’re now on ' + np.name + ' (trial).');
+    toast(onTrial ? 'Your trial will continue on ' + np.name + '.' : 'You’re now on ' + np.name + '.');
   };
 
   const cancel = async () => {
     const ok = await confirm({
       title: 'Cancel your trial?',
-      body: 'You keep access until the trial ends. In this demo, nothing is charged either way.',
+      body: 'You won’t be charged, and you keep access until the trial ends.',
       ok: 'Cancel trial',
       danger: true,
     });
     if (!ok) return;
-    const u = currentUser();
-    u.cancelled = true;
-    saveUser(u);
+    const response = await cancelTrialAction();
+    if (!response.ok) {
+      toast(response.error || 'Could not cancel your trial.', { icon: 'exclamation-circle' });
+      return;
+    }
+    setCurrentUser(response.user);
     log('Cancelled trial', 'x-circle');
-    toast('Trial cancelled — access continues until it ends.');
+    toast('Trial cancelled. You won’t be charged and access continues until the trial ends.');
   };
 
   const featureNames = [...new Set(availablePlans.flatMap((item) => item.features || []))];
@@ -83,7 +93,15 @@ export function Subscription() {
     { label: 'Active listings', values: availablePlans.map((item) => item.listings == null ? 'Flexible' : fmtNumber(item.listings)) },
     { label: 'Network selections', values: availablePlans.map((item) => item.selections == null ? 'Flexible' : fmtNumber(item.selections)) },
     { label: 'AI credits / month', values: availablePlans.map((item) => (item.aiCredits == null ? '—' : fmtNumber(item.aiCredits))) },
-    ...featureNames.filter((feature) => !/AI credits \/ month$/.test(feature)).map((feature) => ({ label: feature, values: availablePlans.map((item) => (item.features || []).includes(feature)) })),
+    ...(roleAudience === 'developer'
+      ? []
+      : [
+          { label: 'Representation requests / month', values: availablePlans.map((item) => fmtLimit(item.claimsPerMonth)) },
+          ...(roleAudience === 'broker' ? [{ label: 'Developers you can follow', values: availablePlans.map((item) => fmtLimit(item.developerFollows)) }] : []),
+          { label: 'API pull (properties)', values: availablePlans.map((item) => fmtLimit(item.feedProperties)) },
+          ...(roleAudience === 'agency' ? [{ label: 'Team API (team members)', values: availablePlans.map((item) => fmtLimit(item.feedTeamMembers)) }] : []),
+        ]),
+    ...featureNames.filter((feature) => !/\d/.test(feature)).map((feature) => ({ label: feature, values: availablePlans.map((item) => (item.features || []).includes(feature)) })),
   ];
 
   return (
@@ -106,10 +124,12 @@ export function Subscription() {
           <h2 id="cp-title" className="mt-3 font-display text-[26px] font-semibold text-white">
             {p.name}{' '}
             <em className="f text-[22px] font-normal text-sage">
-              {user.trial ? 'trial' : user.cancelled ? 'cancelled' : ''}
+              {onTrial ? 'free trial' : user.cancelled ? 'cancelled' : ''}
             </em>
           </h2>
-          <p className="mt-1 text-[13px] text-[#A4A8BB]">{p.audience}</p>
+          <p className="mt-1 text-[13px] text-[#A4A8BB]">
+            {onTrial ? 'Your first month is free, with Silver features and trial limits.' : p.audience}
+          </p>
           <dl className="mt-5 space-y-2 border-t border-white/15 pt-4 text-[13px]">
             <div className="flex justify-between">
               <dt className="text-[#A4A8BB]">Price</dt>
@@ -118,19 +138,27 @@ export function Subscription() {
             <div className="flex justify-between">
               <dt className="text-[#A4A8BB]">Trial ends</dt>
               <dd className="text-white">
-                {user.trial ? fmtDate(user.trialEnds) + ' (' + trialLeft(user) + ' days)' : '—'}
+                {trial === 'active'
+                  ? fmtDate(user.trialEnds) + ' (' + trialLeft(user) + ' days)'
+                  : trial === 'awaiting-approval'
+                    ? TRIAL_DAYS + ' days after approval'
+                    : trial === 'ended'
+                      ? 'Ended ' + fmtDate(user.trialEnds)
+                      : '—'}
               </dd>
             </div>
             <div className="flex justify-between">
               <dt className="text-[#A4A8BB]">Status</dt>
-              <dd className="text-white">{user.cancelled ? 'Ends with trial' : user.trial ? 'Trialing' : 'Active'}</dd>
+              <dd className="text-white">
+                {user.cancelled ? 'Ends with trial' : onTrial ? 'Free trial' : trial === 'ended' && user.membershipStatus !== 'active' ? 'Choose a plan' : 'Active'}
+              </dd>
             </div>
           </dl>
           <div className="mt-5 flex flex-wrap gap-2">
             <a href="#compare" className="btn btn-sage btn-sm">
               Change plan
             </a>
-            {user.trial && !user.cancelled && (
+            {onTrial && !user.cancelled && (
               <button type="button" className="btn btn-outline-light btn-sm" onClick={cancel}>
                 Cancel trial
               </button>
@@ -176,6 +204,16 @@ export function Subscription() {
               </div>
             )}
           </div>
+          {onTrial && trialPackage && (
+            <p className="mt-5 rounded-lg bg-sage-soft px-4 py-3 text-xs leading-[1.55] text-sage-ink">
+              Free trial package: {fmtLimit(trialPackage.listings)} {roleAudience === 'developer' ? 'units' : 'listings'}
+              {trialPackage.selections ? ' · ' + fmtNumber(trialPackage.selections) + ' network selections' : ''}
+              {' · '}
+              {fmtNumber(trialPackage.aiCredits)} AI credits
+              {trialPackage.claimsPerMonth ? ' · ' + trialPackage.claimsPerMonth + ' representation requests' : ''}. Your
+              chosen plan&rsquo;s limits apply when the trial ends.
+            </p>
+          )}
           <p className="mt-5 border-t border-line pt-4 text-xs text-muted">
             Limits are provisional until confirmed by Emirate08. Selected properties that become unavailable still use a
             slot until you remove them.

@@ -15,7 +15,9 @@ import {
   EMBED_ENQUIRY_PATH,
   findTeamMember,
   toFeedTeamMember,
+  servedFeedListings,
 } from '../src/lib/propertyFeed';
+import { PLAN_CATALOG, TRIAL_LIMITS } from '../src/config/plans';
 
 const published = ['a', 'b', 'c', 'd'];
 
@@ -248,4 +250,31 @@ test('team members expose public profile fields only, with their role and assign
   assert.equal(findTeamMember(team, 'omar'), team[0]);
   assert.equal(findTeamMember(team, '41'), team[0]);
   assert.equal(findTeamMember(team, 'nobody'), null);
+});
+
+test('the feed API serves the newest selected properties up to the plan limit', () => {
+  const listings = [
+    { id: 'old', createdAt: '2026-01-01T00:00:00Z' },
+    { id: 'new', createdAt: '2026-03-01T00:00:00Z' },
+    { id: 'mid', createdAt: '2026-02-01T00:00:00Z' },
+    { id: 'off', createdAt: '2026-04-01T00:00:00Z' },
+  ];
+  const config = { autoIncludeNew: true, excluded: ['off'], included: [] };
+  assert.deepEqual(servedFeedListings(listings, config, 2).map((l) => l.id), ['new', 'mid']);
+  assert.deepEqual(servedFeedListings(listings, config, null).map((l) => l.id), ['new', 'mid', 'old']);
+  assert.deepEqual(servedFeedListings(listings, config, 0), []);
+});
+
+test('API pull limits: brokers get properties only, agencies properties and team members, developers neither', () => {
+  for (const plan of Object.values(PLAN_CATALOG)) {
+    if (plan.roleAudience === 'developer') {
+      assert.equal(plan.feedProperties, 0, plan.id);
+      assert.equal(plan.feedTeamMembers, 0, plan.id);
+    } else {
+      assert.ok((plan.feedProperties ?? Infinity) > 0, plan.id);
+      assert.equal(plan.feedTeamMembers > 0, plan.roleAudience === 'agency', plan.id);
+    }
+  }
+  assert.ok(TRIAL_LIMITS.agency.feedTeamMembers > 0);
+  assert.equal(TRIAL_LIMITS.broker.feedTeamMembers, 0);
 });

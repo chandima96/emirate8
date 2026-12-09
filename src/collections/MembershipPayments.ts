@@ -26,7 +26,7 @@ export const MembershipPayments: CollectionConfig = {
       name: 'status',
       type: 'text',
       required: true,
-      validate: (value: string) => ['paid', 'failed', 'pending'].includes(value) || 'Invalid payment status.',
+      validate: (value: string) => ['paid', 'failed', 'pending', 'trial'].includes(value) || 'Invalid payment status.',
     },
     { name: 'transactionDate', type: 'date', required: true },
     { name: 'recordedBy', type: 'text', required: true },

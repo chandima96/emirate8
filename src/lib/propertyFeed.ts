@@ -50,6 +50,17 @@ export function isInFeed(config: FeedConfig, id: string | number) {
   return config.autoIncludeNew ? !config.excluded.includes(key) : config.included.includes(key);
 }
 
+/**
+ * What the feed API serves: the selected properties, newest first, cut to the plan's API pull limit
+ * (null = unlimited). The rest of the selection is kept and served again after an upgrade.
+ */
+export function servedFeedListings<T extends { id: string | number; createdAt?: string | null }>(listings: T[], config: FeedConfig, limit: number | null) {
+  const selected = listings
+    .filter((l) => isInFeed(config, l.id))
+    .sort((a, b) => (Date.parse(b.createdAt || '') || 0) - (Date.parse(a.createdAt || '') || 0));
+  return limit == null ? selected : selected.slice(0, Math.max(0, limit));
+}
+
 /** Validate a change sent by the workspace UI; null when it is malformed. */
 export function readFeedChange(body: any): FeedChange | null {
   if (!body || typeof body !== 'object') return null;

@@ -4,6 +4,7 @@ import configPromise from '@payload-config';
 import { getPayload } from 'payload';
 import { PLAN_CATALOG, planIdForAudience } from '@/config/plans';
 import type { AiFeature } from '@/collections/AiUsage';
+import { memberPlan } from './planLimits';
 
 /* AI credits: 1 credit = 1,000 input-token equivalents (≈ US$0.001 on Claude Haiku 4.5).
  * Balances are never stored: each account's monthly allowance minus the credits in its `ai-usage`
@@ -37,10 +38,11 @@ async function resolvePool(payload: Awaited<ReturnType<typeof payloadClient>>, m
     });
     if (owner.docs[0]) pool = owner.docs[0];
   }
-  const planId = planIdForAudience(pool.plan, audienceOf(pool.profile?.agency?.agencyRole === 'agency_broker' ? 'broker' : pool.accountType));
-  const found = await payload.find({ collection: 'plans', where: { slug: { equals: planId } }, limit: 1, depth: 0, overrideAccess: true });
-  const stored = (found.docs[0] as any)?.aiCredits;
-  const allowance = typeof stored === 'number' ? stored : PLAN_CATALOG[planId]?.aiCredits ?? 0;
+  const audience = audienceOf(pool.profile?.agency?.agencyRole === 'agency_broker' ? 'broker' : pool.accountType);
+  const planId = planIdForAudience(pool.plan, audience);
+  // Plan allowance (admin-edited Plans document over the catalogue), or the trial allowance while on trial.
+  const plan = await memberPlan(payload, pool, audience);
+  const allowance = typeof plan.aiCredits === 'number' ? plan.aiCredits : PLAN_CATALOG[planId]?.aiCredits ?? 0;
   return { poolId: pool.id as number | string, planId, allowance, shared: String(pool.id) !== String(member.id) };
 }
 

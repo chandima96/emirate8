@@ -28,6 +28,8 @@ export const memberTypes: Record<string, string> = {
 };
 export const statuses: Record<string, string> = {
   active: 'Active',
+  trialing: 'Free trial',
+  trial: 'Trial (no charge)',
   pending: 'Pending',
   past_due: 'Past Due',
   suspended: 'Suspended',

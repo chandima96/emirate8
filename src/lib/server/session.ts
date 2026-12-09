@@ -10,13 +10,21 @@ import { getMemberContext } from './memberContext';
 import { syncMemberBroker } from './member-brokers';
 import { invalidateCmsCache } from '@/lib/payloadCacheHooks';
 import { createMemberAgency } from './auth';
-import { PLAN_CATALOG } from '@/config/plans';
+import { PLAN_CATALOG, trialState } from '@/config/plans';
+
+/** Profile fields the browser can never set: trial, billing, sign-in identity, email verification and review. */
+const SERVER_OWNED_PROFILE_KEYS = [
+  'trial', 'trialEnds', 'trialStartedAt', 'trialUsed', 'cancelled', 'billing', 'pendingUpgrade',
+  'emailVerified', 'emailVerifiedAt', 'authProvider', 'googleSubject', 'credentialReview',
+];
 
 export function toAppUser(member: Record<string, any>) {
   const profile = member.profile && typeof member.profile === 'object' ? member.profile : {};
   return {
     ...profile,
     membership: member.membership || null,
+    membershipStatus: member.membershipStatus || 'pending',
+    trialState: trialState(profile),
     id: member.id,
     name: member.name,
     legalName: profile.legalName || member.name,
@@ -46,11 +54,16 @@ export async function updateSession(patch: unknown, requestHeaders: Headers) {
   }
 
   if (!isRecord(patch)) return result({ error: 'Invalid account update.' }, { status: 400 });
-  if ('credentialStatus' in patch && !['pending', 'verified', 'rejected'].includes(patch.credentialStatus)) {
-    return result({ error: 'Invalid credential status.' }, { status: 400 });
-  }
-
   const existing = await payload.findByID({ collection: 'members', id: user.id, overrideAccess: true });
+  // Members may only (re)submit their credentials for review. Verification and rejection are decided in
+  // the Control Room; an unchanged status from an older client is ignored.
+  if ('credentialStatus' in patch && patch.credentialStatus !== 'pending' && patch.credentialStatus !== existing.credentialStatus) {
+    return result({ error: 'Credentials are verified by the Emirate08 team.' }, { status: 403 });
+  }
+  // Plan changes go through changePlan (professionalCheckout.ts), which handles billing.
+  if (typeof patch.plan === 'string' && patch.plan !== existing.plan) {
+    return result({ error: 'Change your plan from the Subscription page.' }, { status: 403 });
+  }
   const profile = existing.profile && typeof existing.profile === 'object' ? existing.profile : {};
   const review = agencyBrokerReview(existing);
   if (review) {
@@ -61,20 +74,16 @@ export async function updateSession(patch: unknown, requestHeaders: Headers) {
       return result({ error: REVIEW_REQUIRED }, { status: 403 });
     }
   }
-  const allowed = [
-    'credentials',
-    'privacy',
-    'prefs',
-    'notifications',
-    'portfolio',
-    'portfolioDraft',
-    'trial',
-    'trialEnds',
-  ];
+  const allowed = ['credentials', 'privacy', 'prefs', 'notifications', 'portfolio', 'portfolioDraft'];
   const nextProfile = { ...profile } as Record<string, unknown>;
   if (patch.profile && typeof patch.profile === 'object') Object.assign(nextProfile, patch.profile);
   for (const key of allowed) {
     if (key in patch) nextProfile[key] = patch[key];
+  }
+  // Trial and billing state are written by the server only (trial start, approval, Stripe webhooks).
+  for (const key of SERVER_OWNED_PROFILE_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(profile, key)) nextProfile[key] = (profile as Record<string, unknown>)[key];
+    else delete nextProfile[key];
   }
   if (Object.prototype.hasOwnProperty.call(profile, 'controlRole')) {
     nextProfile.controlRole = (profile as Record<string, unknown>).controlRole;
@@ -122,10 +131,7 @@ export async function updateSession(patch: unknown, requestHeaders: Headers) {
     data: {
       ...(typeof patch.name === 'string' ? { name: patch.name } : {}),
       ...(typeof patch.mobile === 'string' ? { mobile: patch.mobile } : {}),
-      ...(typeof patch.plan === 'string' ? { plan: patch.plan } : {}),
-      ...(typeof patch.credentialStatus === 'string'
-        ? { credentialStatus: patch.credentialStatus as 'pending' | 'verified' | 'rejected' }
-        : {}),
+      ...(patch.credentialStatus === 'pending' ? { credentialStatus: 'pending' as const } : {}),
       profile: nextProfile,
     },
   });
@@ -191,7 +197,14 @@ export async function applyProfessionalUpgrade(
   delete profile.pendingUpgrade;
   Object.assign(profile, extra.profile || {});
   profile.credentials = credentials;
-  profile.trial = false;
+  // First-month free trial: one per account. The 30 days start when the credentials are approved
+  // (see startTrialClock); until then the trial package applies without a countdown.
+  if (profile.trialUsed !== true) {
+    profile.trial = true;
+    profile.trialUsed = true;
+    delete profile.trialEnds;
+  } else profile.trial = false;
+  delete profile.cancelled;
   if (type === 'developer') {
     const logo = credentials.developerLogo as { url?: string } | undefined;
     profile.developer = { displayName: String(credentials.developerName || member.name), logo: logo?.url || '', public: true };

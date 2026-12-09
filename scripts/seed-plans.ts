@@ -17,7 +17,8 @@ async function seedPlans() {
     const { id, ...fields } = plan;
     const data = { ...fields, slug: id, features: plan.features.map((feature) => ({ feature })) } as any;
     const found = await payload.find({ collection: 'plans', where: { slug: { equals: plan.id } }, limit: 1, overrideAccess: true });
-    if (found.docs[0]) await payload.update({ collection: 'plans', id: found.docs[0].id, data, overrideAccess: true });
+    // Keep a price already set in Control Room; the catalogue has no prices.
+    if (found.docs[0]) await payload.update({ collection: 'plans', id: found.docs[0].id, data: { ...data, price: found.docs[0].price ?? null }, overrideAccess: true });
     else await payload.create({ collection: 'plans', data, overrideAccess: true });
   }
 

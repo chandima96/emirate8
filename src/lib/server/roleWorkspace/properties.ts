@@ -1,6 +1,6 @@
 import 'server-only';
 import { NextResponse } from 'next/server';
-import { PLAN_CATALOG, planIdForAudience } from '@/config/plans';
+import { memberPlan, limitLabel } from '@/lib/server/planLimits';
 import { MAX_PROPERTY_BROKERS, brokerIdsOf } from '@/lib/propertyBrokers';
 import type { MemberContext } from '../memberContext';
 import { memberRole } from './member';
@@ -12,9 +12,9 @@ export async function createDeveloperProperty({ payload, member }: MemberContext
   if (Array.isArray(body.brokers) && new Set(body.brokers.map(String)).size > MAX_PROPERTY_BROKERS) return NextResponse.json({ error: `Choose at most ${MAX_PROPERTY_BROKERS} brokers.` }, { status: 400 });
   if (!body.ownerDirect && !requestedBrokers.length) return NextResponse.json({ error: 'Select at least one broker or choose owner-direct publishing.' }, { status: 400 });
   const owned = await payload.find({ collection: 'properties', where: { ownerDeveloper: { equals: member.id } }, limit: 1, pagination: false, overrideAccess: true });
-  const developerPlanId = planIdForAudience(member.plan, 'developer');
-  const propertyLimit = PLAN_CATALOG[developerPlanId].listings;
-  if (propertyLimit != null && owned.totalDocs >= propertyLimit) return NextResponse.json({ error: `Your Developer ${PLAN_CATALOG[developerPlanId].name} plan has reached its ${propertyLimit}-property limit.` }, { status: 403 });
+  const developerPlan = await memberPlan(payload, member, 'developer');
+  const propertyLimit = developerPlan.listings;
+  if (propertyLimit != null && owned.totalDocs >= propertyLimit) return NextResponse.json({ error: `Your developer ${limitLabel(developerPlan)} has reached its ${propertyLimit}-unit limit.` }, { status: 403 });
   if (requestedBrokers.length) {
     const found = await payload.find({ collection: 'brokers', where: { id: { in: requestedBrokers } }, limit: requestedBrokers.length, depth: 0, overrideAccess: true });
     if (found.docs.length !== requestedBrokers.length) return NextResponse.json({ error: 'One of the selected brokers was not found.' }, { status: 400 });

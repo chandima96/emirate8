@@ -10,6 +10,7 @@ import { notificationHref } from '@/lib/notificationLinks';
 import { routes } from '@/lib/routes';
 import { useRouter } from 'next/navigation';
 import { KpiValueBone, PropertyCardBones, RowBones } from './PageSkeletons';
+import { TrialChecklist } from './TrialChecklist';
 
 async function loadWorkspace(query = '') {
   const response = await fetch(`/api/role-workspace${query}`, { credentials: 'same-origin', cache: 'no-store' });
@@ -78,6 +79,7 @@ export function DeveloperDashboard() {
           </Link>
         </div>
       </div>
+      <TrialChecklist user={user} audience="developer" />
       <div className="grid gap-3 sm:grid-cols-2">
         {[
           ['Properties', properties.length, 'buildings'],

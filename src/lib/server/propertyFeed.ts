@@ -7,11 +7,13 @@ import { getPayload, type Payload } from 'payload';
 import { NextResponse } from 'next/server';
 import { loadPublicData } from './publicData';
 import { agencyFeedTeam } from './agencyFeedTeam';
+import { memberPlan } from './planLimits';
 import {
   DEFAULT_FEED,
   canUseFeedAccount,
   isInFeed,
   normalizeFeedConfig,
+  servedFeedListings,
   toFeedProperty,
   type FeedConfig,
   type FeedEnquirySigner,
@@ -91,11 +93,33 @@ export async function publishedListings() {
   return (data.listings as any[]).filter((l) => l && l.status === 'published' && l.display?.visible !== false);
 }
 
-/** The feed's properties, each with its signed enquiry form (`enquiry.embedUrl` / `embedHtml`). */
-export async function feedProperties(feed: any) {
+/* ---------- Plan limits (API pull) ---------- */
+
+export type FeedLimits = { properties: number | null; teamMembers: number | null };
+
+/**
+ * How much the feed owner's plan lets the API serve (plan or free-trial limits, see src/config/plans.ts):
+ * `properties` for the property endpoints, `teamMembers` for the agency team endpoints. null = unlimited.
+ */
+export async function feedLimits(payload: Payload, feed: any): Promise<FeedLimits> {
+  const member =
+    feed?.member && typeof feed.member === 'object'
+      ? feed.member
+      : await payload.findByID({ collection: 'members', id: feed?.member, depth: 0, overrideAccess: true, disableErrors: true });
+  if (!member) return { properties: 0, teamMembers: 0 };
+  const plan = await memberPlan(payload, member);
+  return { properties: plan.feedProperties ?? null, teamMembers: plan.feedTeamMembers ?? null };
+}
+
+/**
+ * The feed's properties, each with its signed enquiry form (`enquiry.embedUrl` / `embedHtml`). When the
+ * selection is larger than the plan allows, the newest properties are served.
+ */
+export async function feedProperties(feed: any, limits?: FeedLimits) {
   const config = feedConfigOf(feed);
   const signer = feed?.id != null ? enquirySigner(feed.id) : undefined;
-  return (await publishedListings()).filter((l) => isInFeed(config, l.id)).map((l) => toFeedProperty(l, signer));
+  const { properties } = limits || (await feedLimits(await getFeedPayload(), feed));
+  return servedFeedListings(await publishedListings(), config, properties).map((l) => toFeedProperty(l, signer));
 }
 
 /* ---------- Embedded enquiry form links ---------- */
@@ -136,7 +160,9 @@ export async function resolveEmbed(feedId: string, propertyId: string, token: st
   const feed = (await payload.findByID({ collection: 'api-feeds', id: Number(feedId), depth: 1, overrideAccess: true, disableErrors: true })) as any;
   if (!feed || !canUseFeed(feed.member)) return null;
   if (!isInFeed(feedConfigOf(feed), propertyId)) return null;
-  const listing = (await publishedListings()).find((l) => String(l.id) === propertyId);
+  // Only properties the plan lets the feed serve can take enquiries through it.
+  const served = servedFeedListings(await publishedListings(), feedConfigOf(feed), (await feedLimits(payload, feed)).properties);
+  const listing = served.find((l) => String(l.id) === propertyId);
   return listing ? { payload, feed, listing } : null;
 }
 
@@ -281,7 +307,12 @@ export function feedAgencyId(feed: any) {
  * private are left out), each with the agency's published properties assigned to them that are in the feed.
  * A team broker's own listings are theirs, not the agency's, so they are not included.
  */
-export async function feedTeam(payload: Payload, feed: any, agencyId: string) {
+/**
+ * The agency's public team for the team API, cut to the plan's team-member limit. Each member only lists
+ * properties the property endpoint serves, so the two endpoints agree.
+ */
+export async function feedTeam(payload: Payload, feed: any, agencyId: string, limits?: FeedLimits) {
+  const { properties: propertyLimit, teamMembers } = limits || (await feedLimits(payload, feed));
   const [data, properties] = await Promise.all([
     loadPublicData(),
     payload.find({
@@ -290,5 +321,13 @@ export async function feedTeam(payload: Payload, feed: any, agencyId: string) {
       pagination: false, depth: 1, overrideAccess: true,
     }),
   ]);
-  return agencyFeedTeam(properties.docs, data.memberBrokers, agencyId, feedConfigOf(feed), enquirySigner(feed.id));
+  const team = agencyFeedTeam(properties.docs, data.memberBrokers, agencyId, feedConfigOf(feed), enquirySigner(feed.id));
+  const served =
+    propertyLimit == null ? null : new Set(servedFeedListings(data.listings as any[], feedConfigOf(feed), propertyLimit).map((l) => String(l.id)));
+  const capped = teamMembers == null ? team : team.slice(0, Math.max(0, teamMembers));
+  if (!served) return capped;
+  return capped.map((entry) => {
+    const kept = entry.properties.filter((p: any) => served.has(String(p.id)));
+    return { member: { ...entry.member, assignedProperties: kept.length }, properties: kept };
+  });
 }

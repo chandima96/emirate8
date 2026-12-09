@@ -347,7 +347,7 @@ export function MembershipShowcase({ plans, selected, onSelect, onClose, originR
         <ul className="ms-reveal mx-auto mt-14 grid max-w-[880px] gap-4 text-[13px] text-[#A4A8BB] sm:grid-cols-3">
           {[
             ['shield-check', 'Verified professionals only', 'Credentials are reviewed before your profile goes live.'],
-            ['arrow-left-right', 'Switch tiers any time', 'Upgrade or downgrade from your workspace subscription page.'],
+            ['gift', 'First month free', 'Silver features for 30 days from approval. Cancel before it ends and pay nothing.'],
             ['lock', 'Secure billing', 'Payments run through Stripe. We never store card details.'],
           ].map(([icon, t, d]) => (
             <li key={t} className="ms-perk">
@@ -370,8 +370,8 @@ export function MembershipShowcase({ plans, selected, onSelect, onClose, originR
               </p>
               <p className="truncate text-[12px] text-white/55">
                 {typeof current?.price === 'number' && current.price > 0
-                  ? `AED ${current.price.toLocaleString()} / month · cancel any time`
-                  : 'No payment now — our team confirms your rate'}
+                  ? `First month free, then AED ${current.price.toLocaleString()} / month · cancel any time`
+                  : 'First month free — our team confirms your rate'}
               </p>
             </div>
           </div>

@@ -14,6 +14,7 @@ import { isInFeed } from '@/lib/propertyFeed';
 import { counts, data, network, plan, relTime } from '@/lib/store';
 import { routes } from '@/lib/routes';
 import { bi, credText, trialLeft } from './shared';
+import { TrialChecklist } from './TrialChecklist';
 import { ContactModal, NetworkCard, useSelectToggle } from './network/NetworkBits';
 import { BrokerDashboardSkeleton, PropertyCardBones } from './PageSkeletons';
 import { DashboardHeader, DashboardMetrics, PanelHeader, RecentListings } from './DashboardPanels';
@@ -178,6 +179,7 @@ export function Overview() {
           <Link href="/network">Browse network</Link>
         </Button>
       </DashboardHeader>
+      <TrialChecklist user={user} audience="broker" />
       <DashboardMetrics
         items={[
           {
@@ -215,8 +217,8 @@ export function Overview() {
             <AccountRow label="Membership" icon="gem" href="/subscription">
               <span className="text-right text-sm">
                 {p.name}
-                {user.trial && ' trial'}
-                {user.trial && user.trialEnds && (
+                {(user.trialState === 'active' || user.trialState === 'awaiting-approval') && ' · free trial'}
+                {user.trialState === 'active' && (
                   <small className="block text-xs text-muted">{trialLeft(user)} days left</small>
                 )}
               </span>

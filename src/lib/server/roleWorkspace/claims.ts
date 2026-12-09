@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { MAX_PROPERTY_BROKERS, brokerIdsOf } from '@/lib/propertyBrokers';
 import type { MemberContext } from '../memberContext';
 import { memberRole } from './member';
+import { memberPlan, monthStart, limitLabel } from '../planLimits';
 
 export async function createClaim({ payload, member }: MemberContext, body: Record<string, any>) {
   if (memberRole(member) !== 'broker') return NextResponse.json({ error: 'Only brokers can request representation.' }, { status: 403 });
@@ -22,6 +23,17 @@ export async function createClaim({ payload, member }: MemberContext, body: Reco
     overrideAccess: true,
   });
   if (existing.docs[0]) return NextResponse.json({ error: 'You already have a pending claim.' }, { status: 409 });
+  const plan = await memberPlan(payload, member, 'broker');
+  if (plan.claimsPerMonth != null) {
+    const sent = await payload.count({
+      collection: 'property-broker-claims',
+      where: { and: [{ brokerMember: { equals: member.id } }, { createdAt: { greater_than_equal: monthStart().toISOString() } }] },
+      overrideAccess: true,
+    });
+    if (sent.totalDocs >= plan.claimsPerMonth) {
+      return NextResponse.json({ error: `Your ${limitLabel(plan)} includes ${plan.claimsPerMonth} representation requests a month. Upgrade to send more.` }, { status: 403 });
+    }
+  }
   const claim: any = await payload.create({
     collection: 'property-broker-claims',
     data: { property: property.id, developer: developerId, brokerMember: member.id, status: 'pending', message: body.message || '' },

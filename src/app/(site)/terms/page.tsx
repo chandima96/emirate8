@@ -48,7 +48,7 @@ const SECTIONS = [
   [
     't6',
     '6. Memberships & trials',
-    'Memberships include usage limits such as user seats, active listings, and selected-property slots. Plan pricing and final limits will be confirmed before paid billing begins. Trials provide time-limited access; you will be told before any paid period starts.',
+    'Memberships include usage limits such as user seats, active listings, selected-property slots, developer representation requests and AI credits. Each professional account can use one free trial of 30 days, starting when its credentials are approved. During the trial, trial limits apply. If you add a card, it is first charged when the trial ends; we remind you before that, and you can cancel before the trial ends without being charged.',
   ],
   [
     't7',

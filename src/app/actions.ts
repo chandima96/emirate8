@@ -3,7 +3,8 @@
 import { cookies, headers } from 'next/headers';
 import { authenticate } from '@/lib/server/auth';
 import { updateSession, deleteAccount } from '@/lib/server/session';
-import { startProfessionalCheckout, completeProfessionalCheckout } from '@/lib/server/professionalCheckout';
+import { startProfessionalCheckout, completeProfessionalCheckout, changePlan } from '@/lib/server/professionalCheckout';
+import { cancelTrial } from '@/lib/server/trial';
 import { sendEmailCode, confirmEmailCode } from '@/lib/server/emailVerification';
 import {
   startRegistration,
@@ -70,6 +71,14 @@ export async function startProfessionalCheckoutAction(body: unknown) {
 
 export async function completeProfessionalCheckoutAction(sessionId: string) {
   return run(async () => completeProfessionalCheckout(sessionId, await headers()), 'Could not confirm your payment. Please refresh the page.');
+}
+
+export async function changePlanAction(planId: string) {
+  return run(async () => changePlan(planId, await headers()), 'Could not change your plan. Please try again.');
+}
+
+export async function cancelTrialAction() {
+  return run(async () => cancelTrial(await headers()), 'Could not cancel your trial. Please try again.');
 }
 
 export async function deleteAccountAction(password: string) {

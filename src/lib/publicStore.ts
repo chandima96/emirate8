@@ -129,6 +129,12 @@ export type PublicPlan = {
   listings?: number | null;
   selections?: number;
   aiCredits?: number;
+  suggestedPrice?: number;
+  claimsPerMonth?: number | null;
+  developerFollows?: number | null;
+  feedProperties?: number | null;
+  feedTeamMembers?: number | null;
+  extraSeatPrice?: number | null;
   features?: string[];
   highlighted?: boolean;
 };

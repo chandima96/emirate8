@@ -235,6 +235,11 @@ function ApiAccess({ inFeedCount, onNewKey, isAgency, query, onQueryChange, type
             <h3 className="text-sm font-semibold text-ink">Agency team</h3>
             <p className="mt-1 text-xs text-muted">
               Use the same API key to fetch public team members. Each member includes the published properties assigned to them in your agency feed.
+              {feed.limits.teamMembers === 0
+                ? ' Your plan does not include the team API.'
+                : feed.limits.teamMembers != null
+                  ? ` Your plan returns up to ${fmtNumber(feed.limits.teamMembers)} team members.`
+                  : ''}
             </p>
           </div>
           <CopyField id="team-feed-endpoint" label="Team endpoint (GET)" value={new URL(TEAM_FEED_PATH, feed.endpoint).href} />
@@ -278,6 +283,11 @@ function ApiAccess({ inFeedCount, onNewKey, isAgency, query, onQueryChange, type
               Each page, individual property lookup, and team request counts toward the same limit.
               Save the returned data in your database and serve visitors from that saved copy.
               If you receive HTTP 429, wait the number of seconds in the <code>Retry-After</code> header before fetching again.
+            </p>
+            <p>
+              Your plan sets how many properties the API serves (the newest ones in your feed)
+              {isAgency ? ' and how many team members the team endpoint returns' : ''}. Each response includes the limit
+              as <code>meta.planLimit</code>.
             </p>
           </div>
           <div>
@@ -489,6 +499,20 @@ export function PropertyFeed() {
           <div className="meter mt-3">
             <span style={{ width: (published.length ? (inCount / published.length) * 100 : 0) + '%' }} />
           </div>
+          {feed.limits.properties != null && (
+            <p className={'mt-2 text-xs ' + (inCount > feed.limits.properties ? 'text-warn' : 'text-muted')}>
+              Your plan&rsquo;s API serves up to {fmtNumber(feed.limits.properties)} properties.
+              {inCount > feed.limits.properties
+                ? ` Only the newest ${fmtNumber(feed.limits.properties)} of your ${fmtNumber(inCount)} selected properties are served. Remove some, or `
+                : ' '}
+              {inCount > feed.limits.properties && (
+                <Link href="/subscription" className="underline">
+                  upgrade your plan
+                </Link>
+              )}
+              {inCount > feed.limits.properties && '.'}
+            </p>
+          )}
           {inCount < published.length && (
             <button type="button" className="arrow-link mt-2 text-xs" onClick={resetAll}>
               Include all published properties

@@ -21,7 +21,7 @@ import { read, write, writeImmediate, clearAll, hydrate, cache, setAuthenticated
 import { finishListingAutofill, hasPublished } from './listingPublication';
 import { uid, slugify, clone } from './utils';
 import { PLANS, STATUS, LEGACY_STATUS, USD_PEG } from '@/config/reference';
-import { planIdForAudience, demoPlanPrice } from '@/config/plans';
+import { planIdForAudience, demoPlanPrice, effectivePlan } from '@/config/plans';
 import { IMG, PIMG } from '@/config/images';
 import { mediaDisplayURL } from './mediaURL';
 import { profileExtras } from './brokerProfile';
@@ -331,14 +331,11 @@ export function saveUser(user) {
     portfolioDraft: user.portfolioDraft,
     // Developer company profile (members.profile.developer); only sent when the account has one.
     ...(user.developer ? { developer: user.developer } : {}),
-    trial: user.trial,
-    trialEnds: user.trialEnds,
   });
   const patch = {
     name: user.name,
     mobile: user.mobile,
-    plan: user.plan,
-    credentialStatus: user.credentialStatus,
+    // Plan and credential status are server-owned: see changePlanAction and submitCredentials.
     profile,
   };
   accountSaveQueue = accountSaveQueue
@@ -350,14 +347,6 @@ export function saveUser(user) {
     .catch((error) => console.error('[account] Could not save to Supabase:', error));
   write('session', { userId: user.id });
   return user;
-}
-export async function verifyDemoCredentials() {
-  if (!activeUser) throw new Error('Sign in to verify your credentials.');
-  const result = await updateAccountAction({ credentialStatus: 'verified' });
-  if (!result.ok) throw new Error(result.error || 'Could not verify credentials. Please try again.');
-  activeUser = result.user;
-  write('session', { userId: activeUser.id });
-  return activeUser;
 }
 /** Account → Credentials: saves the professional credentials and (re)starts their review. */
 export async function submitCredentials(credentials, extra = {}) {
@@ -655,7 +644,9 @@ export function plan(user = undefined) {
   const audience = user?.type === 'owner' ? 'developer' : user?.type || 'broker';
   const resolvedId = planIdForAudience(user?.plan, audience as 'broker' | 'agency' | 'developer');
   const current = available[resolvedId] || PLANS['broker-bronze'];
-  return user?.membership?.plan === resolvedId ? { ...current, price: user.membership.price } : current;
+  const priced = user?.membership?.plan === resolvedId ? { ...current, price: user.membership.price } : current;
+  // While on the free trial the trial limits and Silver features apply (src/config/plans.ts).
+  return effectivePlan(priced, user);
 }
 
 export function plans(): Record<string, PublicPlan> {
