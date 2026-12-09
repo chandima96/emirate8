@@ -149,3 +149,15 @@ export function offerPrice(promo: PublicPromotion | null | undefined, planId: st
     note: months ? `${aedText(discounted)} for ${span}, then ${aedText(price)} / month` : `${promo.percentOff}% off every month`,
   };
 }
+
+/** The headline figure for an offer: "6" + "months free", or "50%" + "off for 3 months". */
+export function offerFigure(promo: Pick<PublicPromotion, 'kind' | 'percentOff' | 'months'>) {
+  if (promo.kind === 'free_months') {
+    const months = promo.months || 1;
+    return { value: String(months), unit: months === 1 ? 'month free' : 'months free' };
+  }
+  return {
+    value: `${promo.percentOff || 0}%`,
+    unit: promo.months ? `off for ${promo.months} month${promo.months === 1 ? '' : 's'}` : 'off every month',
+  };
+}

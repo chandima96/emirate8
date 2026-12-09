@@ -2226,3 +2226,8 @@ html[data-navigating] body {
   .offer-orb, .offer-rise { animation: none; }
   .offer-plan, .offer-cta { transition: none; }
 }
+
+/* Control Room → Promotions: an offer's share / edit panel opening under it. */
+.offer-expand { animation: offerExpand 0.28s var(--ease-fluid, ease) both; }
+@keyframes offerExpand { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .offer-expand { animation: none; } }

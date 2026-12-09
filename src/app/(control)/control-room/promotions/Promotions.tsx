@@ -683,7 +683,13 @@ export function Promotions() {
     }
   };
 
-  const shared = promotions.find((p) => p.id === sharing) || null;
+  // After saving, the offer stays open on its share panel so its links are ready to copy.
+  const saved = async (promotion: Promotion) => {
+    setEditing(null);
+    setNotice(`Offer ${promotion.code} saved.`);
+    await load();
+    setSharing(promotion.id);
+  };
 
   return (
     <section className="mt-6 space-y-6">
@@ -720,18 +726,14 @@ export function Promotions() {
         </p>
       )}
 
-      {editing && (
+      {/* New offers open at the top; existing offers expand in place below. */}
+      {editing && editing.id == null && (
         <PromotionEditor
-          key={String(editing.id ?? 'new')}
+          key="new"
           initial={editing}
-          claimed={!!promotions.find((p) => p.id === editing.id)?.redemptions}
+          claimed={false}
           onCancel={() => setEditing(null)}
-          onSaved={async (promotion) => {
-            setEditing(null);
-            setNotice(`Offer ${promotion.code} saved.`);
-            await load();
-            setSharing(promotion.id);
-          }}
+          onSaved={saved}
         />
       )}
 
@@ -749,90 +751,104 @@ export function Promotions() {
           </button>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-line bg-white">
-          <table className="w-full min-w-[880px] text-left text-sm">
-            <thead className="border-b border-line text-xs tracking-wide text-muted uppercase">
-              <tr>
-                <th className="px-4 py-3">Offer</th>
-                <th className="px-4 py-3">Applies to</th>
-                <th className="px-4 py-3">Dates</th>
-                <th className="px-4 py-3">Claims</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {promotions.map((promo) => (
-                <tr key={promo.id} className={`border-b border-line/70 last:border-0 ${sharing === promo.id ? 'bg-mist/60' : ''}`}>
-                  <td className="px-4 py-4">
-                    <p className="font-semibold">{promo.title}</p>
-                    <p className="text-xs text-muted">
-                      <span className="font-mono">{promo.code}</span> · {offerSummary(promo)}
-                    </p>
-                  </td>
-                  <td className="px-4 py-4 first-letter:uppercase">{offerScope(promo)}</td>
-                  <td className="px-4 py-4 text-xs text-muted">
-                    {promo.startsAt ? prettyDay(promo.startsAt) : 'Now'} – {promo.endsAt ? prettyDay(promo.endsAt) : 'No end'}
-                  </td>
-                  <td className="px-4 py-4 tabular-nums">
-                    {promo.redemptions.toLocaleString()}
-                    {promo.maxRedemptions ? ` / ${promo.maxRedemptions.toLocaleString()}` : ''}
-                  </td>
-                  <td className="px-4 py-4">
+        <ul className="space-y-3">
+          {promotions.map((promo) => {
+            const isEditing = editing?.id === promo.id;
+            const open = sharing === promo.id || isEditing;
+            const toggle = () => {
+              setEditing(null);
+              setSharing(open ? null : promo.id);
+            };
+            return (
+              <li key={promo.id} className={`rounded-xl border bg-white transition-shadow ${open ? 'border-ink/30 shadow-card' : 'border-line'}`}>
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-3 p-4">
+                  <button
+                    type="button"
+                    className="flex min-w-[240px] flex-1 items-center gap-3 text-left"
+                    aria-expanded={open}
+                    aria-controls={`offer-${promo.id}`}
+                    onClick={toggle}
+                  >
+                    <Icon name="chevron-right" className={`shrink-0 text-muted transition-transform ${open ? 'rotate-90' : ''}`} />
+                    <span className="min-w-0">
+                      <span className="block font-semibold">{promo.title}</span>
+                      <span className="block text-xs text-muted">
+                        <span className="font-mono">{promo.code}</span> · {offerSummary(promo)} · <span className="first-letter:uppercase">{offerScope(promo)}</span>
+                      </span>
+                    </span>
+                  </button>
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted">
+                    <span>
+                      <Icon name="calendar-event" /> {promo.startsAt ? prettyDay(promo.startsAt) : 'Now'} – {promo.endsAt ? prettyDay(promo.endsAt) : 'No end'}
+                    </span>
+                    <span className="tabular-nums">
+                      <Icon name="people" /> {promo.redemptions.toLocaleString()}
+                      {promo.maxRedemptions ? ` / ${promo.maxRedemptions.toLocaleString()}` : ''} claimed
+                    </span>
                     <span className={`badge capitalize ${STATUS_BADGE[promo.status]}`}>{promo.status}</span>
-                  </td>
-                  <td className="px-4 py-4">
-                    <div className="flex justify-end gap-2">
+                  </div>
+                  <div className="ml-auto flex gap-2">
+                    <button className={`btn btn-sm ${sharing === promo.id ? 'btn-dark' : 'btn-outline'}`} onClick={() => {
+                      setEditing(null);
+                      setSharing(sharing === promo.id ? null : promo.id);
+                    }}>
+                      <Icon name="share" /> Share
+                    </button>
+                    <button
+                      className={`btn btn-sm ${isEditing ? 'btn-dark' : 'btn-outline'}`}
+                      onClick={() => {
+                        setSharing(null);
+                        setEditing(isEditing ? null : toDraft(promo));
+                      }}
+                    >
+                      <Icon name="pencil" /> Edit
+                    </button>
+                    <button
+                      className="btn btn-outline btn-sm"
+                      onClick={() =>
+                        act('save-promotion', { ...toDraft(promo), active: !promo.active }, promo.active ? `${promo.code} paused.` : `${promo.code} resumed.`)
+                      }
+                    >
+                      {promo.active ? 'Pause' : 'Resume'}
+                    </button>
+                    {promo.redemptions === 0 && (
                       <button
-                        className={`btn btn-sm ${sharing === promo.id ? 'btn-dark' : 'btn-outline'}`}
+                        className="btn btn-outline btn-sm text-danger"
                         onClick={() => {
-                          setEditing(null);
-                          setSharing(sharing === promo.id ? null : promo.id);
-                        }}
-                      >
-                        <Icon name="share" /> Share
-                      </button>
-                      <button
-                        className="btn btn-outline btn-sm"
-                        onClick={() => {
-                          setSharing(null);
-                          setEditing(toDraft(promo));
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                      >
-                        <Icon name="pencil" /> Edit
-                      </button>
-                      <button
-                        className="btn btn-outline btn-sm"
-                        onClick={() =>
-                          act('save-promotion', { ...toDraft(promo), active: !promo.active }, promo.active ? `${promo.code} paused.` : `${promo.code} resumed.`)
-                        }
-                      >
-                        {promo.active ? 'Pause' : 'Resume'}
-                      </button>
-                      {promo.redemptions === 0 && (
-                        <button
-                          className="btn btn-outline btn-sm text-danger"
-                          onClick={() => {
-                            if (window.confirm(`Delete offer ${promo.code}? Links to it will stop working.`)) {
-                              if (sharing === promo.id) setSharing(null);
-                              void act('delete-promotion', { id: promo.id }, `${promo.code} deleted.`);
+                          if (window.confirm(`Delete offer ${promo.code}? Links to it will stop working.`)) {
+                            if (open) {
+                              setSharing(null);
+                              setEditing(null);
                             }
-                          }}
-                        >
-                          Delete
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                            void act('delete-promotion', { id: promo.id }, `${promo.code} deleted.`);
+                          }
+                        }}
+                      >
+                        Delete
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {open && (
+                  <div id={`offer-${promo.id}`} className="offer-expand border-t border-line bg-paper/60 p-4 sm:p-5">
+                    {isEditing ? (
+                      <PromotionEditor
+                        key={String(promo.id)}
+                        initial={editing!}
+                        claimed={promo.redemptions > 0}
+                        onCancel={() => setEditing(null)}
+                        onSaved={saved}
+                      />
+                    ) : (
+                      <SharePanel key={String(promo.id)} promo={promo} siteUrl={siteUrl} onSent={load} />
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
-
-      {shared && <SharePanel key={String(shared.id)} promo={shared} siteUrl={siteUrl} onSent={load} />}
     </section>
   );
 }

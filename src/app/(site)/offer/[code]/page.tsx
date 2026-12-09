@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { promotionPlans, publicPromotion } from '@/lib/server/promotions';
-import { AUDIENCE_LABEL, PROMO_AUDIENCES, offerScope, offerSummary, promotionSignupHref, type PublicPromotion } from '@/config/promotions';
+import { AUDIENCE_LABEL, PROMO_AUDIENCES, offerFigure, offerScope, offerSummary, promotionSignupHref, type PublicPromotion } from '@/config/promotions';
 import type { AccountPlanAudience } from '@/config/plans';
 import { Icon } from '@/components/ui/Icon';
 
@@ -29,15 +29,6 @@ const aed = (value: number) => `AED ${Math.round(value).toLocaleString('en-AE')}
 function daysLeft(endsAt: string | null) {
   if (!endsAt) return null;
   return Math.max(0, Math.ceil((new Date(endsAt).getTime() - Date.now()) / 864e5));
-}
-
-/** The big figure on the offer card: "6" + "months free", or "50%" + "off". */
-function heroFigure(promo: PublicPromotion) {
-  if (promo.kind === 'free_months') {
-    const months = promo.months || 1;
-    return { value: String(months), unit: months === 1 ? 'month free' : 'months free' };
-  }
-  return { value: `${promo.percentOff}%`, unit: promo.months ? `off for ${promo.months} month${promo.months === 1 ? '' : 's'}` : 'off every month' };
 }
 
 function PlanPrice({ plan, promo }: { plan: OfferPlan; promo: PublicPromotion }) {
@@ -105,7 +96,7 @@ export default async function OfferPage({ params }: Props) {
 
   const plans = await promotionPlans(promo);
   const audiences = (promo.audiences.length ? promo.audiences : PROMO_AUDIENCES).filter((a) => plans.some((p) => p.audience === a));
-  const figure = heroFigure(promo);
+  const figure = offerFigure(promo);
   const remaining = daysLeft(promo.endsAt);
   const ends = promo.endsAt
     ? new Date(promo.endsAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Dubai' })
