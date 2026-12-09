@@ -63,7 +63,6 @@ const PRIV = [
 const NOTIF = [
   ['enquiries', 'New enquiries', 'When a buyer contacts you from your portfolio or a listing.'],
   ['network', 'New network opportunities', 'Matching properties published by other brokers.'],
-  ['selection', 'Selected property updates', 'When a property in your collection changes or becomes unavailable.'],
   ['billing', 'Billing & plan', 'Trial reminders and plan changes.'],
   ['product', 'Product news', 'Occasional updates about new Emirate08 features.'],
 ];
@@ -680,38 +679,13 @@ function DeleteModal({ open, onClose }) {
 
 function Security({ user }) {
   const { toast, confirm } = useFeedback();
-  const [em, setEm] = useState({ email: '', pw: '' });
-  const [emErr, setEmErr] = useState<Record<string, string>>({});
   const [pw, setPw] = useState({ cur: '', n1: '', n2: '' });
   const [pwErr, setPwErr] = useState<Record<string, string>>({});
   const [delOpen, setDelOpen] = useState(false);
   const [s0] = useState(session);
 
-  const emailSubmit = async (e) => {
-    e.preventDefault();
-    const er: Record<string, string> = {};
-    const u = currentUser();
-    if (!RX.email.test(em.email.trim())) er.email = 'Enter a valid email address.';
-    if (!em.pw) er.pw = 'Enter your current password.';
-    setEmErr(er);
-    if (Object.keys(er).length) return;
-    try {
-      const result = await authenticateAction({
-        action: 'change-email',
-        email: em.email.trim(),
-        currentPassword: em.pw,
-      });
-      if (!result.ok) throw new Error(result.error || 'Could not update the email address.');
-      Object.assign(u, result.user);
-      saveUser(u);
-      log('Changed sign-in email', 'envelope');
-      setEm({ email: '', pw: '' });
-      toast('Sign-in email updated.');
-    } catch (error) {
-      setEmErr({ pw: error instanceof Error ? error.message : 'Current password is incorrect.' });
-      focus('s-email-pw');
-    }
-  };
+  // Google sign-ups have no password of their own until they create one; then they can use either.
+  const [googleOnly, setGoogleOnly] = useState(() => user?.authProvider === 'google' && user?.passwordSet !== true);
 
   const pwSubmit = async (e) => {
     e.preventDefault();
@@ -720,18 +694,31 @@ function Security({ user }) {
     if (pw.n1.length < 8 || passwordScore(pw.n1) < 3)
       er.n1 = 'Use 8+ characters with upper and lower case letters and a number.';
     if (pw.n2 !== pw.n1) er.n2 = 'Passwords don’t match.';
-    if (!pw.cur) er.cur = 'Enter your current password.';
+    if (!googleOnly && !pw.cur) er.cur = 'Enter your current password.';
     setPwErr(er);
     if (Object.keys(er).length) return;
     try {
-      const result = await authenticateAction({ action: 'change-password', password: pw.n1, currentPassword: pw.cur });
-      if (!result.ok) throw new Error(result.error || 'Could not update the password.');
-      log('Changed password', 'lock');
+      const result = googleOnly
+        ? await authenticateAction({ action: 'create-password', password: pw.n1 })
+        : await authenticateAction({ action: 'change-password', password: pw.n1, currentPassword: pw.cur });
+      if (!result.ok) throw new Error(result.error || 'Could not save the password.');
+      if (googleOnly) {
+        Object.assign(u, result.user);
+        saveUser(u);
+        setGoogleOnly(false);
+      }
+      log(googleOnly ? 'Created a password' : 'Changed password', 'lock');
       setPw({ cur: '', n1: '', n2: '' });
-      toast('Password updated.');
+      toast(googleOnly ? 'Password created. You can now sign in with your email and password, or with Google.' : 'Password updated.');
     } catch (error) {
-      setPwErr({ cur: error instanceof Error ? error.message : 'Current password is incorrect.' });
-      focus('s-current');
+      const message = error instanceof Error ? error.message : 'Could not save the password.';
+      if (googleOnly) {
+        setPwErr({ n1: message });
+        focus('s-new');
+      } else {
+        setPwErr({ cur: message });
+        focus('s-current');
+      }
     }
   };
 
@@ -765,7 +752,7 @@ function Security({ user }) {
   const reset = async () => {
     const ok = await confirm({
       title: 'Clear workspace data?',
-      body: 'Your listings, saved properties, selections, recent activity and workspace notes will be permanently deleted. Your account and enquiries will remain.',
+      body: 'Your listings, recent activity and workspace notes will be permanently deleted. Your account and enquiries will remain.',
       ok: 'Clear workspace',
       danger: true,
     });
@@ -788,10 +775,6 @@ function Security({ user }) {
     window.location.href = '/';
   };
 
-  const emSet = (k) => (e) => {
-    setEm({ ...em, [k]: e.target.value });
-    if (emErr[k]) setEmErr({ ...emErr, [k]: '' });
-  };
   const pwSet = (k) => (e) => {
     setPw({ ...pw, [k]: e.target.value });
     if (pwErr[k]) setPwErr({ ...pwErr, [k]: '' });
@@ -799,54 +782,27 @@ function Security({ user }) {
 
   return (
     <section className="space-y-4">
-      <form className="card p-5 sm:p-7" noValidate onSubmit={emailSubmit}>
-        <h2 className="h3">Change email</h2>
-        <p className="mt-1 text-[13px] text-muted">Your sign-in email. Confirm with your current password.</p>
-        <div className="mt-6 grid gap-4 sm:grid-cols-2">
-          <Field id="s-email" label="New email" error={emErr.email}>
-            <input
-              id="s-email"
-              type="email"
-              className="input"
-              autoComplete="email"
-              value={em.email}
-              onChange={emSet('email')}
-              {...invalidProps('s-email', emErr.email)}
-            />
-          </Field>
-          <Field id="s-email-pw" label="Current password" error={emErr.pw}>
-            <input
-              id="s-email-pw"
-              type="password"
-              className="input"
-              autoComplete="current-password"
-              value={em.pw}
-              onChange={emSet('pw')}
-              {...invalidProps('s-email-pw', emErr.pw)}
-            />
-          </Field>
-        </div>
-        <div className="mt-6 flex justify-end">
-          <button type="submit" className="btn btn-dark">
-            Update email
-          </button>
-        </div>
-      </form>
       <form className="card p-5 sm:p-7" noValidate onSubmit={pwSubmit}>
-        <h2 className="h3">Change password</h2>
-        <p className="mt-1 text-[13px] text-muted">Passwords are securely managed by the account service.</p>
+        <h2 className="h3">{googleOnly ? 'Create password' : 'Change password'}</h2>
+        <p className="mt-1 text-[13px] text-muted">
+          {googleOnly
+            ? `You sign in with Google. Create a password to also sign in with ${user?.email || 'your email'} and a password. Continue with Google keeps working.`
+            : 'Passwords are securely managed by the account service.'}
+        </p>
         <div className="mt-6 grid gap-4 sm:grid-cols-2">
-          <Field id="s-current" label="Current password" error={pwErr.cur} className="sm:col-span-2">
-            <input
-              id="s-current"
-              type="password"
-              className="input"
-              autoComplete="current-password"
-              value={pw.cur}
-              onChange={pwSet('cur')}
-              {...invalidProps('s-current', pwErr.cur)}
-            />
-          </Field>
+          {!googleOnly && (
+            <Field id="s-current" label="Current password" error={pwErr.cur} className="sm:col-span-2">
+              <input
+                id="s-current"
+                type="password"
+                className="input"
+                autoComplete="current-password"
+                value={pw.cur}
+                onChange={pwSet('cur')}
+                {...invalidProps('s-current', pwErr.cur)}
+              />
+            </Field>
+          )}
           <Field id="s-new" label="New password" error={pwErr.n1}>
             <input
               id="s-new"
@@ -872,7 +828,7 @@ function Security({ user }) {
         </div>
         <div className="mt-6 flex justify-end">
           <button type="submit" className="btn btn-dark">
-            Update password
+            {googleOnly ? 'Create password' : 'Update password'}
           </button>
         </div>
       </form>

@@ -238,10 +238,12 @@ export default function MemberVerificationPage() {
       reason: status === 'rejected' ? rejectionReason.trim() : '',
     };
     const result = await control('update-member', { id: member.id, credentialStatus: status, credentialReview });
-    setBusy(false);
-    if (result.error) return setError(result.error);
-    setNotice(status === 'verified' ? 'Member verification approved.' : 'Member verification rejected.');
-    setMember({ ...member, credentialStatus: status, profile: { ...(member.profile || {}), credentialReview } });
+    if (result.error) {
+      setBusy(false);
+      return setError(result.error);
+    }
+    // Back to the Verifications list, which confirms the decision.
+    router.replace(`/control-room?${new URLSearchParams({ section: 'verification', decision: status })}`);
   };
 
   if (loading) return <main className="min-h-screen bg-paper" aria-busy="true" />;

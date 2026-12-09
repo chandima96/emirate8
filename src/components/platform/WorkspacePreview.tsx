@@ -8,7 +8,6 @@ import { cx } from '@/lib/utils';
 const TABS = [
   ['listings', 'buildings', 'My Listings', 'Organise active, draft, and completed listings in one place.'],
   ['network', 'diagram-3', 'Broker Network', 'Browse property opportunities published by participating brokers.'],
-  ['selected', 'bookmark', 'Selected Properties', 'Save relevant network listings in a private working collection.'],
   [
     'account',
     'person-vcard',
@@ -20,7 +19,6 @@ const SIDE = [
   ['overview', 'Overview'],
   ['listings', 'My Listings'],
   ['network', 'Broker Network'],
-  ['selected', 'Selected'],
   ['account', 'Subscription'],
 ];
 const LISTINGS = [
@@ -201,7 +199,7 @@ export function WorkspacePreview() {
                       <span className="chip">2+ beds</span>
                     </div>
                     <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3">
-                      {NETWORK.map(([src, price, meta, sel, md]) => (
+                      {NETWORK.map(([src, price, meta, , md]) => (
                         <div
                           key={meta}
                           className={cx(
@@ -213,59 +211,9 @@ export function WorkspacePreview() {
                           <div className="p-2.5">
                             <p className="text-xs font-semibold text-ink">{price}</p>
                             <p className="truncate text-2xs text-muted">{meta}</p>
-                            {sel ? (
-                              <span className="mt-2 inline-flex items-center gap-1 text-2xs font-semibold text-ink">
-                                <i className="bi bi-bookmark-check-fill h-3 w-3" aria-hidden="true" />
-                                Selected
-                              </span>
-                            ) : (
-                              <span className="mt-2 inline-flex items-center gap-1 text-2xs text-muted">
-                                <i className="bi bi-bookmark h-3 w-3" aria-hidden="true" />
-                                Select
-                              </span>
-                            )}
                           </div>
                         </div>
                       ))}
-                    </div>
-                  </div>
-                  {/* Selected */}
-                  <div {...pane('selected')}>
-                    <div className="flex items-center justify-between">
-                      <p className="font-display text-[15px] font-semibold text-ink">Selected Properties</p>
-                      <span className="text-2xs text-muted">3 of 50 slots used</span>
-                    </div>
-                    <div className="meter mt-3">
-                      <span style={{ width: '6%' }} />
-                    </div>
-                    <div className="mt-4 space-y-2.5">
-                      <SelectedRow
-                        src={IMG + 'dubai-marina.webp'}
-                        title="Marina Gate Two-Bedroom Residence"
-                        by="Listed by Skyline Crest Realty"
-                        note="Buyer prefers high floor — confirm service charge."
-                      />
-                      <SelectedRow
-                        src={PIMG + 'prop-creek-towers.webp'}
-                        title="Creek Harbour Waterfront One-Bedroom"
-                        by="Listed by Harbourview Properties"
-                        note="Off-plan option for investor client."
-                      />
-                      <div className="flex gap-3 rounded-lg border border-line bg-white p-3 opacity-80">
-                        <img
-                          src={PIMG + 'prop-courtyard-residences.webp'}
-                          alt=""
-                          className="h-14 w-20 shrink-0 rounded object-cover grayscale"
-                          loading="lazy"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="truncate text-xs font-semibold text-ink">Old Town Courtyard Apartment</p>
-                            <span className="badge badge-muted">No longer available</span>
-                          </div>
-                          <p className="text-2xs text-muted">Your notes are kept</p>
-                        </div>
-                      </div>
                     </div>
                   </div>
                   {/* Account */}
@@ -303,13 +251,6 @@ export function WorkspacePreview() {
                           <div className="meter">
                             <span style={{ width: '16%' }} />
                           </div>
-                          <div className="flex justify-between">
-                            <span className="text-muted">Selections</span>
-                            <span>3 / 50</span>
-                          </div>
-                          <div className="meter">
-                            <span style={{ width: '6%' }} />
-                          </div>
                         </div>
                       </div>
                     </div>
@@ -328,21 +269,3 @@ export function WorkspacePreview() {
   );
 }
 
-function SelectedRow({ src, title, by, note }) {
-  return (
-    <div className="flex gap-3 rounded-lg border border-line bg-white p-3">
-      <img src={src} alt="" className="h-14 w-20 shrink-0 rounded object-cover" loading="lazy" />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center justify-between gap-2">
-          <p className="truncate text-xs font-semibold text-ink">{title}</p>
-          <span className="badge badge-ok">Available</span>
-        </div>
-        <p className="text-2xs text-muted">{by}</p>
-        <p className="mt-1.5 rounded bg-paper px-2 py-1 text-2xs text-muted">
-          <i className="bi bi-sticky mr-1 inline h-3 w-3" aria-hidden="true" />
-          {note}
-        </p>
-      </div>
-    </div>
-  );
-}

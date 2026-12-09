@@ -5,7 +5,7 @@ import { creditPeriod } from '@/lib/aiCreditMath';
 import { memberRole } from './roleWorkspace/member';
 
 /** Fields an admin can change in the Plans collection; everything else comes from PLAN_CATALOG. */
-const STORED = ['seats', 'listings', 'selections', 'aiCredits'] as const;
+const STORED = ['seats', 'listings', 'aiCredits'] as const;
 
 /**
  * The plan a member works with right now: the catalogue entry, overridden by the admin-edited Plans

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { MembershipManagement } from './membership-management/MembershipManagement';
+import { Promotions } from './promotions/Promotions';
 import {
   AccountTypeDonutChart,
   ActivityAreaChart,
@@ -165,7 +166,7 @@ export default function ControlRoomPage() {
   const [staff, setStaff] = useState<Staff[]>([]);
   const [properties, setProperties] = useState<Property[]>([]);
   const [section, setSection] = useState<
-    'overview' | 'verification' | 'properties' | 'accounts' | 'membership'
+    'overview' | 'verification' | 'properties' | 'accounts' | 'membership' | 'promotions'
   >('overview');
   const [newMember, setNewMember] = useState({ name: '', email: '', controlRole: 'subadmin' });
   const [error, setError] = useState('');
@@ -197,6 +198,13 @@ export default function ControlRoomPage() {
           }
           setUser(session.user);
           if (session.user.role === 'verifier') setSection('verification');
+          // Returning from a verification review: open the list and confirm the decision.
+          const params = new URLSearchParams(window.location.search);
+          if (params.get('section') === 'verification') setSection('verification');
+          const decision = params.get('decision');
+          if (decision === 'verified') setNotice('Member verification approved.');
+          if (decision === 'rejected') setNotice('Member verification rejected.');
+          if (params.size) window.history.replaceState(null, '', '/control-room');
           await loadDashboard();
         } else {
           router.replace('/login?next=%2Fcontrol-room');
@@ -269,6 +277,7 @@ export default function ControlRoomPage() {
             {tab('verification', 'Verifications', 'person-check')}
             {user.role !== 'verifier' && tab('properties', 'Properties', 'building')}
             {user.role !== 'verifier' && tab('membership', 'Membership management', 'gem')}
+            {user.role !== 'verifier' && tab('promotions', 'Promotions', 'megaphone')}
             {user.role !== 'verifier' && tab('accounts', 'Accounts', 'people')}
           </nav>
           <div className="ml-auto flex items-center gap-3 text-sm">
@@ -292,7 +301,7 @@ export default function ControlRoomPage() {
         </div>
       </header>
       <div className="mx-auto max-w-[1380px] px-5 pb-8 pt-8 sm:px-10 lg:pb-12">
-        {section !== 'membership' && (
+        {section !== 'membership' && section !== 'promotions' && (
           <div>
             <p className="eyebrow">{SECTION_INTROS[section].eyebrow}</p>
             <h1 className="mt-2 font-display text-[28px] font-semibold">{SECTION_INTROS[section].title}</h1>
@@ -314,6 +323,7 @@ export default function ControlRoomPage() {
         )}
 
         {section === 'membership' && user.role !== 'verifier' && <MembershipManagement />}
+        {section === 'promotions' && user.role !== 'verifier' && <Promotions />}
 
         {section === 'overview' && !dashboardLoaded && (
           <div role="status" aria-busy="true">

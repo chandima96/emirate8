@@ -26,6 +26,8 @@ import { FieldError, errProps, SignedInNote, safeNext } from './authShared';
 import { QuickBuyerForm } from './QuickBuyerForm';
 import { MembershipShowcase } from './MembershipShowcase';
 import { StripePayment } from './StripePayment';
+import { promotionAction } from '@/app/actions';
+import { formatAed, normalizePromoCode, offerPrice, offerScope, offerSummary, promotionCovers, type PublicPromotion } from '@/config/promotions';
 
 /*
  * Registration, modelled on how marketplaces such as Zillow handle professionals:
@@ -64,11 +66,15 @@ const TYPE_LABEL = { broker: 'broker', agency: 'agency', developer: 'developer' 
 
 const proType = (t) => (PRO.includes(t) ? t : null);
 
-/** The professional set-up URL, keeping the chosen type and plan. */
-function professionalHref(type, plan) {
+/**
+ * The professional set-up URL, keeping the chosen type, plan and offer code. The code only travels in the
+ * URL (from an /offer/<CODE> link), so a plain sign-up link never picks up an offer seen earlier.
+ */
+function professionalHref(type, plan, promo = '') {
   const params = new URLSearchParams();
   if (proType(type)) params.set('type', type);
   if (plan) params.set('plan', plan);
+  if (promo) params.set('promo', promo);
   const query = params.toString();
   return `/register/professional${query ? `?${query}` : ''}`;
 }
@@ -98,7 +104,9 @@ export function RegisterWizard({ mode = 'signup' }: { mode?: 'signup' | 'profess
   const q = useSearchParams();
   const qType = proType(q.get('type'));
   const qPlan = q.get('plan');
-  const loginNext = mode === 'professional' ? professionalHref(qType, qPlan) : qType ? professionalHref(qType, qPlan) : q.get('next');
+  const qPromo = normalizePromoCode(q.get('promo'));
+  const loginNext =
+    mode === 'professional' || qType || qPromo ? professionalHref(qType, qPlan, qPromo) : q.get('next');
   const professional = mode === 'professional' || !!qType;
   const [art, setArt] = useState<string | null>(null);
   const activeArt = ART.some((a) => a.id === art) ? art : 'default';
@@ -206,12 +214,13 @@ export function RegisterWizard({ mode = 'signup' }: { mode?: 'signup' | 'profess
               <UpgradeFlow
                 qType={qType}
                 qPlan={qPlan}
+                qPromo={qPromo}
                 qCheckout={q.get('checkout')}
                 qSession={q.get('session_id')}
                 next={safeNext(q.get('next'))}
               />
             ) : (
-              <SignupFlow qType={qType} qPlan={qPlan} next={safeNext(q.get('next'))} stay={!!q.get('stay')} />
+              <SignupFlow qType={qType} qPlan={qPlan} qPromo={qPromo} next={safeNext(q.get('next'))} stay={!!q.get('stay')} />
             )
           ) : (
             <div className="min-h-[480px]" />
@@ -266,7 +275,7 @@ function Progress({ names, current }: { names: string[]; current: number }) {
 /* /register — create the account and confirm the email                    */
 /* ======================================================================= */
 
-function SignupFlow({ qType, qPlan, next, stay }) {
+function SignupFlow({ qType, qPlan, qPromo, next, stay }) {
   const router = useRouter();
   const [startUser] = useState(() => currentUser());
   // An older signed-in buyer account that never confirmed its email picks up at the code step.
@@ -274,7 +283,7 @@ function SignupFlow({ qType, qPlan, next, stay }) {
   const [stage, setStage] = useState<'details' | 'verify'>(() => (legacyUnverified ? 'verify' : 'details'));
   // New sign-ups: the code has been emailed here; the account is created once it is confirmed.
   const [pendingEmail, setPendingEmail] = useState('');
-  const proHref = professionalHref(qType, qPlan);
+  const proHref = professionalHref(qType, qPlan, qPromo);
   const names = qType ? [...ACCOUNT_STEPS, ...PRO_STEPS] : ACCOUNT_STEPS;
 
   // Already signed in and confirmed, arriving from a professional link: go straight to the upgrade.
@@ -285,7 +294,12 @@ function SignupFlow({ qType, qPlan, next, stay }) {
   // Everyone registers as a buyer, then picks an account type (buyer → home, professional → set-up).
   const confirmed = () => {
     if (qType) router.push(proHref);
-    else router.push(next ? `/register/professional?${new URLSearchParams({ next })}` : '/register/professional');
+    else {
+      const params = new URLSearchParams();
+      if (qPromo) params.set('promo', qPromo);
+      if (next) params.set('next', next);
+      router.push(`/register/professional${params.size ? `?${params}` : ''}`);
+    }
   };
 
   return (
@@ -308,7 +322,7 @@ function SignupFlow({ qType, qPlan, next, stay }) {
               : undefined
           }
           submitLabel={qType ? 'Create account & continue' : 'Create account'}
-          googleNext={qType ? proHref : next || undefined}
+          googleNext={qType || qPromo ? proHref : next || undefined}
           onSuccess={(email) => {
             setPendingEmail(email);
             setStage('verify');
@@ -556,7 +570,7 @@ function EmailConfirm({
 /* /register/professional — upgrade a confirmed account                    */
 /* ======================================================================= */
 
-function UpgradeFlow({ qType, qPlan, qCheckout, qSession, next }) {
+function UpgradeFlow({ qType, qPlan, qPromo, qCheckout, qSession, next }) {
   const router = useRouter();
   const { ready } = useSession();
   // Start from the light session request (fast) instead of waiting for the whole store to load.
@@ -583,8 +597,10 @@ function UpgradeFlow({ qType, qPlan, qCheckout, qSession, next }) {
 
   // Not signed in: create the account first, then come back here.
   useEffect(() => {
-    if (known && !user) router.replace(`/register?${new URLSearchParams({ type: qType || 'broker', ...(qPlan ? { plan: qPlan } : {}) })}`);
-  }, [known, user, qType, qPlan, router]);
+    if (known && !user) {
+      router.replace(`/register?${new URLSearchParams({ type: qType || 'broker', ...(qPlan ? { plan: qPlan } : {}), ...(qPromo ? { promo: qPromo } : {}) })}`);
+    }
+  }, [known, user, qType, qPlan, qPromo, router]);
 
   // Already a professional (and not just back from paying): nothing to set up, go home.
   const alreadyPro = !!user && user.type !== 'buyer' && !returningFromStripe && !upgradedNow;
@@ -620,6 +636,7 @@ function UpgradeFlow({ qType, qPlan, qCheckout, qSession, next }) {
       user={user}
       qType={qType}
       qPlan={qPlan}
+      qPromo={qPromo}
       cancelled={qCheckout === 'cancelled'}
       onUpgraded={(u) => {
         setUpgradedNow(true);
@@ -762,7 +779,7 @@ function ProSuccess({ paid = false }: { paid?: boolean }) {
       <h2 id="success-title" className="auth-rise h2 mt-8" style={{ '--d': 6 } as React.CSSProperties}>
         {paid ? (
           <>
-            Payment <em className="f font-normal">Completed.</em>
+            Membership <em className="f font-normal">Started.</em>
           </>
         ) : (
           <>
@@ -816,7 +833,7 @@ function initialState(qType, qPlan, pending) {
   return st;
 }
 
-function ProfessionalWizard({ user, qType, qPlan, cancelled, onUpgraded, onPaid, next }) {
+function ProfessionalWizard({ user, qType, qPlan, qPromo, cancelled, onUpgraded, onPaid, next }) {
   const router = useRouter();
   const setArt = useContext(ArtContext);
   const [checkout, setCheckout] = useState<{ clientSecret: string; sessionId: string } | null>(null);
@@ -832,7 +849,6 @@ function ProfessionalWizard({ user, qType, qPlan, cancelled, onUpgraded, onPaid,
         item.audience,
         item.seats ? `${item.seats} seat${item.seats === 1 ? '' : 's'}` : '',
         item.listings ? `${item.listings} active listings` : '',
-        item.selections ? `${item.selections} selections` : '',
       ]
         .filter(Boolean)
         .join(' · '),
@@ -860,6 +876,31 @@ function ProfessionalWizard({ user, qType, qPlan, cancelled, onUpgraded, onPaid,
 
   const selectedPlan = plans()[plan];
   const price = typeof selectedPlan?.price === 'number' && selectedPlan.price > 0 ? selectedPlan.price : null;
+
+  /* ---------- Offer from a promotion link ---------- */
+  const [promoCode, setPromoCode] = useState<string>(qPromo || '');
+  const [offer, setOffer] = useState<PublicPromotion | null>(null);
+  const [offerError, setOfferError] = useState('');
+  useEffect(() => {
+    if (!promoCode) return;
+    let alive = true;
+    promotionAction(promoCode)
+      .then((res) => {
+        if (!alive) return;
+        if (res.ok && res.promotion) setOffer(res.promotion);
+        else setOfferError(res.error || 'This offer code is not valid.');
+      })
+      .catch(() => alive && setOfferError('Could not check this offer code.'));
+    return () => {
+      alive = false;
+    };
+  }, [promoCode]);
+  const removeOffer = () => {
+    setPromoCode('');
+    setOffer(null);
+    setOfferError('');
+  };
+  const offerFits = (id: string) => !!offer && promotionCovers(offer, id);
 
   /* ---------- Draft persistence ---------- */
   useEffect(() => {
@@ -969,7 +1010,13 @@ function ProfessionalWizard({ user, qType, qPlan, cancelled, onUpgraded, onPaid,
     setSubmitError('');
     setShowCancelled(false);
     const creds = type === 'developer' ? { developerName: user.name } : {};
-    const res = await startProfessionalCheckout({ type, plan: plan || `${type}-bronze`, credentials: creds });
+    const chosen = plan || `${type}-bronze`;
+    const res = await startProfessionalCheckout({
+      type,
+      plan: chosen,
+      credentials: creds,
+      promo: offer && offerFits(chosen) ? offer.code : undefined,
+    });
     if (!res.ok) {
       setBusy(false);
       setSubmitError(res.message || 'Could not set up your professional account. Please try again.');
@@ -1045,6 +1092,7 @@ function ProfessionalWizard({ user, qType, qPlan, cancelled, onUpgraded, onPaid,
           originRect={showcase.from}
           targetRect={(id) => formRef.current?.querySelector(`[data-plan="${id}"]`)?.getBoundingClientRect() ?? null}
           audienceLabel={TYPE_LABEL[type] || 'professional'}
+          offer={offer}
           onClose={() => {
             setShowcase(null);
             requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>(`[data-plan="${plan}"]`)?.focus());
@@ -1134,6 +1182,36 @@ function ProfessionalWizard({ user, qType, qPlan, cancelled, onUpgraded, onPaid,
             Choose Your <em className="f font-normal">Membership.</em>
           </h2>
           <p className="mt-2 text-[14px] text-muted">Select the plan that supports your brokerage needs.</p>
+          {(offer || offerError) && (
+            <div
+              className={cx(
+                'mt-5 flex items-start gap-3 rounded-lg border px-4 py-3 text-[13px] leading-[1.55]',
+                offer && offerFits(plan) ? 'border-sage bg-sage/10' : 'border-line bg-white',
+              )}
+              role="status"
+            >
+              <i className={`bi bi-${offer ? 'gift' : 'exclamation-circle'} mt-0.5 h-4 w-4 shrink-0 text-ink`} aria-hidden="true" />
+              <p className="flex-1 text-muted">
+                {offer ? (
+                  <>
+                    <span className="font-semibold text-ink">
+                      {offer.code}: {offerSummary(offer)}
+                    </span>{' '}
+                    {offerFits(plan)
+                      ? 'is applied to this plan at checkout.'
+                      : `applies to ${offerScope(offer)}. Choose an eligible plan to use it.`}
+                  </>
+                ) : (
+                  <>
+                    <span className="font-semibold text-ink">{promoCode}:</span> {offerError}
+                  </>
+                )}
+              </p>
+              <button type="button" className="link shrink-0 text-xs" onClick={removeOffer}>
+                Remove
+              </button>
+            </div>
+          )}
           <div
             className="mt-6 grid gap-3"
             role="radiogroup"
@@ -1155,14 +1233,32 @@ function ProfessionalWizard({ user, qType, qPlan, cancelled, onUpgraded, onPaid,
                 <span className="radio-dot" />
                 <span className="flex-1">
                   <span className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-display text-[16px] font-semibold text-ink">{plans()[p.id].name}</span>
-                    <span className="text-xs font-semibold text-muted">
-                      {plans()[p.id].price == null
-                        ? 'Pricing to be confirmed'
-                        : `AED ${plans()[p.id].price.toLocaleString()} / month`}
+                    <span className="flex items-center gap-2">
+                      <span className="font-display text-[16px] font-semibold text-ink">{plans()[p.id].name}</span>
+                      {offerFits(p.id) && <span className="badge badge-ok">{offerSummary(offer!)}</span>}
                     </span>
+                    {offerPrice(offer, p.id, plans()[p.id].price) ? (
+                      <span className="text-right">
+                        <s className="mr-1.5 text-xs text-muted">AED {plans()[p.id].price.toLocaleString()}</s>
+                        <span className="text-[15px] font-semibold text-sage-ink">
+                          AED {formatAed(offerPrice(offer, p.id, plans()[p.id].price)!.price)}
+                        </span>
+                        <span className="text-xs font-semibold text-muted"> / month</span>
+                      </span>
+                    ) : (
+                      <span className="text-xs font-semibold text-muted">
+                        {plans()[p.id].price == null
+                          ? 'Pricing to be confirmed'
+                          : `AED ${plans()[p.id].price.toLocaleString()} / month`}
+                      </span>
+                    )}
                   </span>
                   <span className="mt-1 block text-[13px] text-muted">{p.desc}</span>
+                  {offerPrice(offer, p.id, plans()[p.id].price) && (
+                    <span className="mt-1 block text-xs font-semibold text-sage-ink">
+                      {offerPrice(offer, p.id, plans()[p.id].price)!.note}
+                    </span>
+                  )}
                 </span>
               </button>
             ))}
@@ -1178,7 +1274,9 @@ function ProfessionalWizard({ user, qType, qPlan, cancelled, onUpgraded, onPaid,
           </button>
           <p className="mt-3 flex items-center gap-2 text-xs text-muted">
             <i className="bi bi-calendar-event h-3.5 w-3.5 text-ink" aria-hidden="true" />
-            {price
+            {offerPrice(offer, plan, price)
+              ? `${offerPrice(offer, plan, price)!.note}, billed monthly through Stripe's secure checkout. Cancel any time.`
+              : price
               ? `Billed monthly at AED ${price.toLocaleString()} through Stripe's secure checkout. Cancel any time.`
               : 'No payment is needed now — our team will confirm your membership rate with you.'}
           </p>

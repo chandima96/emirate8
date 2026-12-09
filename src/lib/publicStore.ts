@@ -127,7 +127,6 @@ export type PublicPlan = {
   audience?: string;
   seats?: number | null;
   listings?: number | null;
-  selections?: number;
   aiCredits?: number;
   suggestedPrice?: number;
   claimsPerMonth?: number | null;

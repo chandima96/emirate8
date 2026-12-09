@@ -160,7 +160,6 @@ function MembershipPlans() {
                   [
                     ['seats', 'Seats'],
                     ['listings', item.roleAudience === 'developer' ? 'Active units' : 'Active listings'],
-                    ['selections', 'Network selections'],
                   ] as const
                 ).map(([key, label]) => (
                   <label className="block text-sm" key={key}>

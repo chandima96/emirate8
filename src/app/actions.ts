@@ -14,6 +14,7 @@ import {
 } from '@/lib/server/pendingRegistration';
 import { createEnquiry, updateEnquiryStatus } from '@/lib/server/enquiries';
 import { joinWaitlist } from '@/lib/server/waitlist';
+import { lookupPromotion } from '@/lib/server/promotions';
 import { actionResult, isRecord, result, type MutationResult } from '@/lib/server/result';
 import { cookieOptions } from '@/lib/server/http';
 
@@ -98,4 +99,9 @@ export async function updateEnquiryStatusAction(id: string, status: string) {
 
 export async function joinWaitlistAction(body: unknown) {
   return run(() => joinWaitlist(body), 'Could not join the waitlist. Please try again.');
+}
+
+/** A live membership offer for the sign-up page (`?promo=`). */
+export async function promotionAction(code: string) {
+  return run(() => lookupPromotion(code), 'Could not check this offer code.');
 }

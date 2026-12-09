@@ -100,6 +100,13 @@ function PaymentForm({ onComplete, onBack }: { onComplete: () => void; onBack: (
   const item = checkout?.lineItems[0];
   const total = checkout?.total.total.amount;
   const interval = checkout?.recurring?.interval || 'month';
+  // What the plan costs, separate from what is due today (AED 0 during the free trial or a free-months offer).
+  const price = item?.unitAmount.amount;
+  const freeToday = !!checkout && checkout.total.total.minorUnitsAmount === 0;
+  const trial = checkout?.recurring?.trial || null;
+  const discounts = checkout?.discountAmounts || item?.discountAmounts || [];
+  const dueNext = checkout?.recurring?.dueNext;
+  const firstCharge = trial ? chargeDate(trial.trialEnd) : null;
 
   const pay = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -130,17 +137,52 @@ function PaymentForm({ onComplete, onBack }: { onComplete: () => void; onBack: (
             <p className="mt-1 text-[13px] text-muted">Billed every {interval} · cancel any time</p>
           </div>
           <div className="shrink-0 text-right">
-            {total ? (
-              <p className="font-display text-[22px] leading-none font-semibold text-ink tabular-nums">{total}</p>
+            {price ? (
+              <p className="font-display text-[22px] leading-none font-semibold text-ink tabular-nums">{price}</p>
             ) : (
               <span className="block h-6 w-24 animate-pulse rounded bg-mist" />
             )}
             <p className="mt-1 text-xs text-muted">per {interval}</p>
           </div>
         </div>
-        <div className="flex items-center justify-between border-t border-line bg-paper/60 px-4 py-2.5 text-[13px] sm:px-5">
-          <span className="text-muted">Due today</span>
-          <span className="font-semibold text-ink tabular-nums">{total || '—'}</span>
+        {(trial || discounts.length > 0) && (
+          <ul className="space-y-2 border-t border-line px-4 py-3 text-[13px] sm:px-5">
+            {trial && (
+              <li className="flex items-start justify-between gap-3">
+                <span className="flex items-center gap-2 text-ink">
+                  <i className="bi bi-gift text-sage-ink" aria-hidden="true" />
+                  First month free
+                </span>
+                <span className="text-right text-muted">{trial.trialPeriodDays} days from approval</span>
+              </li>
+            )}
+            {discounts.map((d) => (
+              <li key={d.displayName} className="flex items-start justify-between gap-3">
+                <span className="flex items-center gap-2 text-ink">
+                  <i className="bi bi-tag text-sage-ink" aria-hidden="true" />
+                  {d.displayName}
+                </span>
+                <span className="text-right text-muted">
+                  {d.percentOff ? `${d.percentOff}% off` : `−${d.amount}`}
+                  {d.recurring?.type === 'repeating' ? ` · ${d.recurring.durationInMonths} months` : d.recurring?.type === 'forever' ? ' · every month' : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="space-y-1.5 border-t border-line bg-paper/60 px-4 py-2.5 text-[13px] sm:px-5">
+          <p className="flex items-center justify-between">
+            <span className="text-muted">Due today</span>
+            <span className="font-semibold text-ink tabular-nums">{total || '—'}</span>
+          </p>
+          {freeToday && dueNext && (
+            <p className="flex items-center justify-between gap-3">
+              <span className="text-muted">Next payment{firstCharge ? ` (about ${firstCharge})` : ''}</span>
+              <span className="text-right font-semibold text-ink tabular-nums">
+                {dueNext.total.minorUnitsAmount === 0 ? `${dueNext.total.amount} · offer continues` : dueNext.total.amount}
+              </span>
+            </p>
+          )}
         </div>
       </div>
 
@@ -184,14 +226,15 @@ function PaymentForm({ onComplete, onBack }: { onComplete: () => void; onBack: (
         ) : (
           <>
             <i className="bi bi-lock" aria-hidden="true" />
-            {total ? `Pay ${total} and subscribe` : 'Pay and subscribe'}
+            {freeToday ? 'Start membership — nothing to pay today' : total ? `Pay ${total} and subscribe` : 'Pay and subscribe'}
           </>
         )}
       </button>
 
       <p className="mt-3 text-center text-xs leading-[1.6] text-muted">
-        By subscribing you authorise Emirate08 to charge this payment method {total ? `${total} ` : ''}every {interval}{' '}
-        until you cancel.
+        {freeToday
+          ? `Your card is saved and nothing is charged today. When the free period ends you'll be charged ${price ? `${price} ` : ''}every ${interval} (less any offer) until you cancel. We'll email you before the first charge.`
+          : `By subscribing you authorise Emirate08 to charge this payment method ${total ? `${total} ` : ''}every ${interval} until you cancel.`}
       </p>
 
       <div className="mt-6 border-t border-line pt-5">
@@ -199,6 +242,13 @@ function PaymentForm({ onComplete, onBack }: { onComplete: () => void; onBack: (
       </div>
     </form>
   );
+}
+
+/** A Stripe timestamp (seconds) as "9 January 2027". The trial end moves to 30 days after approval. */
+function chargeDate(timestamp: number) {
+  const ms = timestamp > 1e12 ? timestamp : timestamp * 1000;
+  const date = new Date(ms);
+  return Number.isFinite(date.getTime()) ? date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : null;
 }
 
 function BackButton({ onBack, disabled = false }: { onBack: () => void; disabled?: boolean }) {

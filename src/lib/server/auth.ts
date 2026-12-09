@@ -140,7 +140,30 @@ export async function authenticate(body: unknown, requestHeaders: Headers) {
     return result({ ok: true });
   }
 
-  if (body.action === 'verify-password' || body.action === 'change-email' || body.action === 'change-password') {
+  // Google sign-ups have no password of their own until they create one here (Account → Security).
+  if (body.action === 'create-password') {
+    const { user: authenticatedUser } = await payload.auth({ headers: requestHeaders });
+    if (!authenticatedUser || authenticatedUser.collection !== 'members') {
+      return result({ error: 'Authentication required.' }, { status: 401 });
+    }
+    const member = (await payload.findByID({ collection: 'members', id: authenticatedUser.id, overrideAccess: true })) as Record<string, any>;
+    const profile = member.profile && typeof member.profile === 'object' ? member.profile : {};
+    if (profile.authProvider !== 'google' || profile.passwordSet === true) {
+      return result({ error: 'Your account already has a password. Use Change password instead.' }, { status: 400 });
+    }
+    if (typeof body.password !== 'string' || body.password.length < 8 || !/[a-z]/.test(body.password) || !/[A-Z]/.test(body.password) || !/\d/.test(body.password)) {
+      return result({ error: 'Use 8+ characters with upper and lower case letters and a number.' }, { status: 400 });
+    }
+    const updated = await payload.update({
+      collection: 'members',
+      id: member.id,
+      overrideAccess: true,
+      data: { password: body.password, profile: { ...profile, passwordSet: true } } as any,
+    });
+    return result({ user: safeMember(updated as Record<string, any>) });
+  }
+
+  if (body.action === 'verify-password' || body.action === 'change-password') {
     const { user: authenticatedUser } = await payload.auth({ headers: requestHeaders });
     if (!authenticatedUser || authenticatedUser.collection !== 'members') {
       return result({ error: 'Authentication required.' }, { status: 401 });
@@ -165,19 +188,6 @@ export async function authenticate(body: unknown, requestHeaders: Headers) {
     }
 
     if (body.action === 'verify-password') return result({ ok: true });
-
-    if (body.action === 'change-email') {
-      if (typeof body.email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) {
-        return result({ error: 'Enter a valid email address.' }, { status: 400 });
-      }
-      const updated = await payload.update({
-        collection: 'members',
-        id: authenticatedUser.id,
-        overrideAccess: true,
-        data: { email: body.email.trim().toLowerCase() },
-      });
-      return result({ user: safeMember(updated as Record<string, any>) });
-    }
 
     if (typeof body.password !== 'string' || body.password.length < 8) {
       return result({ error: 'Use a password with at least 8 characters.' }, { status: 400 });

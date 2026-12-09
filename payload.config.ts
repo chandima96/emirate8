@@ -25,6 +25,7 @@ import { AgencyInvitations } from './src/collections/AgencyInvitations';
 import { AiUsage } from './src/collections/AiUsage';
 import { SeoContent } from './src/collections/SeoContent';
 import { ApiFeeds } from './src/collections/ApiFeeds';
+import { Promotions } from './src/collections/Promotions';
 
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
@@ -82,6 +83,7 @@ export default buildConfig({
     AiUsage,
     SeoContent,
     ApiFeeds,
+    Promotions,
   ],
 
   // ── PostgreSQL on Supabase ─────────────────────────────────

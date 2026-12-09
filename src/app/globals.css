@@ -1731,6 +1731,21 @@ html.is-embed .mkt-shell {
   transition: background-color 0.35s, color 0.35s;
 }
 .ms-card.is-on .ms-badge { background: var(--color-sage-soft); color: var(--color-sage-ink); }
+/* Offer from a promotion link: highlighted badge and price on covered plans. */
+.ms-offer {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--color-mint);
+  color: var(--color-navy);
+  box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--color-mint) 90%, transparent);
+}
+.ms-offer-price { color: var(--color-mint); }
+.ms-card.is-on .ms-offer-price { color: var(--color-sage-ink); }
 .ms-dot {
   position: relative;
   height: 22px;
@@ -2061,4 +2076,153 @@ html[data-navigating] body {
 .rec-swap { animation: recSwap 0.3s ease both; }
 @media (prefers-reduced-motion: reduce) {
   .rec-card-in, .rec-swap { animation: none; }
+}
+
+/* ---------- Offer landing page (/offer/[code]): photo stage + glass panels ---------- */
+.offer-stage {
+  min-height: calc(100svh - var(--header-h));
+  background: var(--color-navy);
+  color: var(--color-white);
+}
+/* The base layer colours every heading with --color-ink; on this dark stage they must be white. */
+.offer-stage h1,
+.offer-stage h2,
+.offer-stage h3,
+.offer-stage h4 {
+  color: var(--color-white);
+}
+.offer-photo {
+  position: absolute;
+  inset: 0;
+  z-index: -3;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 30%;
+  opacity: 0.55;
+}
+/* Navy wash: legible text over the photo, deepening as the page scrolls. */
+.offer-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background:
+    radial-gradient(120% 70% at 80% 0%, transparent 0%, color-mix(in srgb, var(--color-navy) 55%, transparent) 60%),
+    linear-gradient(180deg, color-mix(in srgb, var(--color-navy) 35%, transparent) 0%, color-mix(in srgb, var(--color-navy) 80%, transparent) 45%, var(--color-navy) 85%);
+}
+.offer-orb {
+  position: absolute;
+  z-index: -1;
+  border-radius: 9999px;
+  filter: blur(90px);
+  pointer-events: none;
+  animation: offerDrift 18s ease-in-out infinite alternate;
+}
+.offer-orb-a { top: 8%; right: -6%; width: 420px; height: 420px; background: color-mix(in srgb, var(--color-mint) 45%, transparent); }
+.offer-orb-b { top: 55%; left: -10%; width: 520px; height: 520px; background: color-mix(in srgb, var(--color-sage) 35%, transparent); animation-duration: 24s; }
+@keyframes offerDrift { to { transform: translate3d(-40px, 30px, 0) scale(1.08); } }
+
+.offer-glass {
+  position: relative;
+  background:
+    linear-gradient(145deg, color-mix(in srgb, var(--color-white) 16%, transparent) 0%, color-mix(in srgb, var(--color-white) 5%, transparent) 100%);
+  border: 1px solid color-mix(in srgb, var(--color-white) 22%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--color-white) 30%, transparent),
+    0 30px 80px -30px color-mix(in srgb, black 55%, transparent);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .offer-glass { background: color-mix(in srgb, var(--color-navy) 88%, var(--color-white)); }
+}
+/* Ticket highlight along the top edge. */
+.offer-ticket::before {
+  content: '';
+  position: absolute;
+  inset: 0 24px auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-mint) 80%, transparent), transparent);
+}
+.offer-figure { font-size: clamp(84px, 12vw, 132px); letter-spacing: -0.04em; background: linear-gradient(180deg, var(--color-white) 30%, color-mix(in srgb, var(--color-mint) 85%, var(--color-white))); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.offer-perforation {
+  height: 1px;
+  background-image: linear-gradient(90deg, color-mix(in srgb, var(--color-white) 35%, transparent) 50%, transparent 50%);
+  background-size: 10px 1px;
+}
+.offer-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--color-white) 25%, transparent);
+  background: color-mix(in srgb, var(--color-white) 10%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  padding: 0.4rem 0.9rem;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-white);
+}
+.offer-code {
+  border-radius: 10px;
+  border: 1px dashed color-mix(in srgb, var(--color-mint) 70%, transparent);
+  background: color-mix(in srgb, var(--color-mint) 12%, transparent);
+  padding: 0.3rem 0.7rem;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--color-white);
+}
+.offer-cta, .offer-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 52px;
+  border-radius: 9999px;
+  padding: 0 1.6rem;
+  font-size: 15px;
+  font-weight: 600;
+  transition: transform 0.2s var(--ease-fluid, ease), background-color 0.2s, box-shadow 0.2s;
+}
+.offer-cta {
+  background: var(--color-white);
+  color: var(--color-navy);
+  box-shadow: 0 14px 40px -14px color-mix(in srgb, var(--color-mint) 80%, transparent);
+}
+.offer-cta:hover { transform: translateY(-1px); box-shadow: 0 18px 48px -14px color-mix(in srgb, var(--color-mint) 95%, transparent); }
+.offer-ghost {
+  border: 1px solid color-mix(in srgb, var(--color-white) 30%, transparent);
+  background: color-mix(in srgb, var(--color-white) 6%, transparent);
+  color: var(--color-white);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.offer-ghost:hover { background: color-mix(in srgb, var(--color-white) 14%, transparent); }
+.offer-cta:focus-visible, .offer-ghost:focus-visible, .offer-plan:focus-visible { outline: 2px solid var(--color-mint); outline-offset: 3px; }
+
+.offer-plan { transition: transform 0.3s var(--ease-fluid, ease), border-color 0.3s; }
+.offer-plan:hover { transform: translateY(-4px); border-color: color-mix(in srgb, var(--color-white) 40%, transparent); }
+.offer-plan.is-featured { border-color: color-mix(in srgb, var(--color-mint) 60%, transparent); }
+/* Faint photo tint inside each plan card. */
+.offer-plan-art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.12;
+  mix-blend-mode: luminosity;
+  transition: opacity 0.4s;
+}
+.offer-plan:hover .offer-plan-art { opacity: 0.2; }
+
+.offer-rise { animation: offerRise 0.8s var(--ease-fluid, ease) both; }
+@keyframes offerRise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .offer-orb, .offer-rise { animation: none; }
+  .offer-plan, .offer-cta { transition: none; }
 }

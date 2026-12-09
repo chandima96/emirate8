@@ -283,7 +283,6 @@ export const loadPublicData = unstable_cache(async () => {
         audience: plan.audience || '',
         seats: plan.seats ?? null,
         listings: plan.listings ?? null,
-        selections: plan.selections ?? 0,
         aiCredits: plan.aiCredits ?? PLAN_CATALOG[plan.slug].aiCredits,
         // Catalogue-only limits (not editable in Control Room).
         suggestedPrice: PLAN_CATALOG[plan.slug].suggestedPrice,

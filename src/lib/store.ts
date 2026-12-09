@@ -485,7 +485,7 @@ function newAccountProfile(name) {
     legalName: name,
     credentials: {},
     trial: false,
-    notifications: { enquiries: true, network: true, selection: true, billing: true, product: false },
+    notifications: { enquiries: true, network: true, billing: true, product: false },
     privacy: {
       showPhone: true,
       showEmail: true,
@@ -521,9 +521,9 @@ async function afterUpgrade(serverUser, credentials) {
  * Saves the professional details and starts payment. Resolves with `{ url }` to send the browser to
  * Stripe Checkout, or `{ user }` when the plan needs no payment and the account was upgraded directly.
  */
-export async function startProfessionalCheckout({ type, plan, credentials }) {
+export async function startProfessionalCheckout({ type, plan, credentials, promo = undefined }) {
   try {
-    const result = await startProfessionalCheckoutAction({ accountType: type, plan, credentials });
+    const result = await startProfessionalCheckoutAction({ accountType: type, plan, credentials, ...(promo ? { promo } : {}) });
     if (!result.ok) return { ok: false, field: result.field || 'form', message: result.error };
     if (result.clientSecret) return { ok: true, clientSecret: result.clientSecret, sessionId: result.sessionId };
     if (result.url) return { ok: true, url: result.url };
@@ -605,11 +605,9 @@ export function data(user = undefined) {
   if (!user) return null;
   var d = read('data:' + user.id, null);
   if (!d) {
-    d = { listings: [], selected: [], activity: [] };
+    d = { listings: [], activity: [] };
     write('data:' + user.id, d);
   }
-  const savedSelection = read('selected:' + user.id, null);
-  if (Array.isArray(savedSelection)) d.selected = savedSelection;
   d.listings.forEach(normalize);
   return d;
 }
@@ -867,12 +865,12 @@ export function network(id = undefined) {
     return (
       NETWORK.filter(function (n) {
         return n.id === id;
-      })[0] || (data()?.selected || []).find(function (item) { return item.id === id && item.listing; })?.listing || null
+      })[0] || null
     );
   return NETWORK.slice();
 }
 export function counts(user = undefined) {
-  var d = data(user) || { listings: [], selected: [] };
+  var d = data(user) || { listings: [] };
   var by = function (s) {
     return d.listings.filter(function (l) {
       return l.status === s;
@@ -892,7 +890,6 @@ export function counts(user = undefined) {
     network: NETWORK.filter(function (n) {
       return n.available;
     }).length,
-    selected: d.selected.length,
     enquiries: inbox(user).filter(function (q) {
       return q.status !== 'replied';
     }).length,

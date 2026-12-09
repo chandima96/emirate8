@@ -136,7 +136,7 @@ export function NetworkDetail({ id }) {
       {!n.available && (
         <div className="mt-4 flex items-center gap-2 rounded-lg border border-line bg-mist px-4 py-3 text-[13px]">
           <Icon name="slash-circle" className="h-4 w-4" />
-          This listing is no longer available. It stays visible here because it’s in your Selected Properties.
+          This listing is no longer available.
         </div>
       )}
       <div className="mt-4 flex flex-wrap items-start justify-between gap-4">

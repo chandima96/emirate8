@@ -28,7 +28,6 @@ export function Subscription() {
   const fmtLimit = (n) => (n == null ? 'Unlimited' : fmtNumber(n));
   const usage = [
     ['Published listings', c.published, p.listings],
-    ['Selected properties', c.selected, p.selections],
     ['User seats', 1, p.seats],
   ];
   const trialPackage = TRIAL_LIMITS[roleAudience];
@@ -37,12 +36,6 @@ export function Subscription() {
     const np = plans()[id];
     if (!np || np.roleAudience !== roleAudience) return;
     const now = counts();
-    if (np.selections && now.selected > np.selections) {
-      toast('Remove some selected properties first — ' + np.name + ' allows ' + np.selections + '.', {
-        icon: 'exclamation-circle',
-      });
-      return;
-    }
     if (np.listings && now.published > np.listings) {
       toast('Unpublish some listings first — ' + np.name + ' allows ' + np.listings + ' active.', {
         icon: 'exclamation-circle',
@@ -91,7 +84,6 @@ export function Subscription() {
     { label: 'Best for', values: availablePlans.map((item) => item.audience || roleAudience) },
     { label: 'User seats', values: availablePlans.map((item) => item.seats == null ? 'Flexible' : fmtNumber(item.seats)) },
     { label: 'Active listings', values: availablePlans.map((item) => item.listings == null ? 'Flexible' : fmtNumber(item.listings)) },
-    { label: 'Network selections', values: availablePlans.map((item) => item.selections == null ? 'Flexible' : fmtNumber(item.selections)) },
     { label: 'AI credits / month', values: availablePlans.map((item) => (item.aiCredits == null ? '—' : fmtNumber(item.aiCredits))) },
     ...(roleAudience === 'developer'
       ? []
@@ -207,7 +199,6 @@ export function Subscription() {
           {onTrial && trialPackage && (
             <p className="mt-5 rounded-lg bg-sage-soft px-4 py-3 text-xs leading-[1.55] text-sage-ink">
               Free trial package: {fmtLimit(trialPackage.listings)} {roleAudience === 'developer' ? 'units' : 'listings'}
-              {trialPackage.selections ? ' · ' + fmtNumber(trialPackage.selections) + ' network selections' : ''}
               {' · '}
               {fmtNumber(trialPackage.aiCredits)} AI credits
               {trialPackage.claimsPerMonth ? ' · ' + trialPackage.claimsPerMonth + ' representation requests' : ''}. Your
@@ -215,8 +206,7 @@ export function Subscription() {
             </p>
           )}
           <p className="mt-5 border-t border-line pt-4 text-xs text-muted">
-            Limits are provisional until confirmed by Emirate08. Selected properties that become unavailable still use a
-            slot until you remove them.
+            Limits are provisional until confirmed by Emirate08.
           </p>
         </section>
       </div>

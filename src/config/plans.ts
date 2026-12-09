@@ -11,7 +11,6 @@ export type AccountPlan = {
   suggestedPrice: number;
   seats: number | null;
   listings: number | null;
-  selections: number;
   /** Monthly AI credits for the account (shared by every seat). */
   aiCredits: number;
   /** Developer representation requests a broker may send per month (null = unlimited, 0 = not used). */
@@ -32,47 +31,47 @@ export type AccountPlan = {
 export const PLAN_CATALOG: Record<string, AccountPlan> = {
   'broker-bronze': {
     id: 'broker-bronze', name: 'Bronze', roleAudience: 'broker', audience: 'For independent brokers getting started.',
-    price: null, suggestedPrice: 149, seats: 1, listings: 25, aiCredits: 1000, selections: 50, claimsPerMonth: 5, developerFollows: 3, feedProperties: 50, feedTeamMembers: 0, sortOrder: 1,
-    features: ['1 user seat', '25 active listings', '50 network selections', '5 developer representation requests / month', 'Follow 3 developers', 'Public broker profile', 'Broker network access', 'Enquiry inbox', 'Email support', 'API pull: 50 properties', '1,000 AI credits / month'],
+    price: null, suggestedPrice: 149, seats: 1, listings: 25, aiCredits: 1000, claimsPerMonth: 5, developerFollows: 3, feedProperties: 50, feedTeamMembers: 0, sortOrder: 1,
+    features: ['1 user seat', '25 active listings', '5 developer representation requests / month', 'Follow 3 developers', 'Public broker profile', 'Broker network access', 'Enquiry inbox', 'Email support', 'API pull: 50 properties', '1,000 AI credits / month'],
   },
   'broker-silver': {
     id: 'broker-silver', name: 'Silver', roleAudience: 'broker', audience: 'For active brokers growing their portfolio.',
-    price: null, suggestedPrice: 349, seats: 1, listings: 100, aiCredits: 3000, selections: 300, claimsPerMonth: 25, developerFollows: 15, feedProperties: 250, feedTeamMembers: 0, sortOrder: 2, highlighted: true,
-    features: ['1 user seat', '100 active listings', '300 network selections', '25 developer representation requests / month', 'Follow 15 developers', 'Enhanced broker profile', 'Broker network access', 'Enquiry inbox', 'Priority email support', 'API pull: 250 properties', '3,000 AI credits / month'],
+    price: null, suggestedPrice: 349, seats: 1, listings: 100, aiCredits: 3000, claimsPerMonth: 25, developerFollows: 15, feedProperties: 250, feedTeamMembers: 0, sortOrder: 2, highlighted: true,
+    features: ['1 user seat', '100 active listings', '25 developer representation requests / month', 'Follow 15 developers', 'Enhanced broker profile', 'Broker network access', 'Enquiry inbox', 'Priority email support', 'API pull: 250 properties', '3,000 AI credits / month'],
   },
   'broker-gold': {
     id: 'broker-gold', name: 'Gold', roleAudience: 'broker', audience: 'For established brokers with larger portfolios.',
-    price: null, suggestedPrice: 699, seats: 1, listings: 300, aiCredits: 8000, selections: 1000, claimsPerMonth: null, developerFollows: null, feedProperties: 1000, feedTeamMembers: 0, sortOrder: 3,
-    features: ['1 user seat', '300 active listings', '1,000 network selections', 'Unlimited developer representation requests', 'Follow unlimited developers', 'Featured broker profile', 'Broker network access', 'Enquiry inbox', 'Priority support and onboarding call', 'API pull: 1,000 properties', '8,000 AI credits / month'],
+    price: null, suggestedPrice: 699, seats: 1, listings: 300, aiCredits: 8000, claimsPerMonth: null, developerFollows: null, feedProperties: 1000, feedTeamMembers: 0, sortOrder: 3,
+    features: ['1 user seat', '300 active listings', 'Unlimited developer representation requests', 'Follow unlimited developers', 'Featured broker profile', 'Broker network access', 'Enquiry inbox', 'Priority support and onboarding call', 'API pull: 1,000 properties', '8,000 AI credits / month'],
   },
   'agency-bronze': {
     id: 'agency-bronze', name: 'Bronze', roleAudience: 'agency', audience: 'For small agency teams.',
-    price: null, suggestedPrice: 499, seats: 3, listings: 75, aiCredits: 3000, selections: 150, claimsPerMonth: 15, developerFollows: null, feedProperties: 150, feedTeamMembers: 3, sortOrder: 1,
-    features: ['Up to 3 team seats', '75 active listings (shared)', '150 network selections', '15 developer representation requests / month', 'Agency profile', 'Team invitations', 'Broker verification', 'Email support', 'API pull: 150 properties', 'Team API: 3 team members', '3,000 AI credits / month'],
+    price: null, suggestedPrice: 499, seats: 3, listings: 75, aiCredits: 3000, claimsPerMonth: 15, developerFollows: null, feedProperties: 150, feedTeamMembers: 3, sortOrder: 1,
+    features: ['Up to 3 team seats', '75 active listings (shared)', '15 developer representation requests / month', 'Agency profile', 'Team invitations', 'Broker verification', 'Email support', 'API pull: 150 properties', 'Team API: 3 team members', '3,000 AI credits / month'],
   },
   'agency-silver': {
     id: 'agency-silver', name: 'Silver', roleAudience: 'agency', audience: 'For growing real estate agencies.',
-    price: null, suggestedPrice: 999, seats: 10, listings: 250, aiCredits: 8000, selections: 500, claimsPerMonth: 60, developerFollows: null, feedProperties: 500, feedTeamMembers: 10, sortOrder: 2, highlighted: true,
-    features: ['Up to 10 team seats', '250 active listings (shared)', '500 network selections', '60 developer representation requests / month', 'Agency profile', 'Team invitations', 'Broker verification', 'Shared listing management', 'Manager role', 'Priority email support', 'API pull: 500 properties', 'Team API: 10 team members', '8,000 AI credits / month'],
+    price: null, suggestedPrice: 999, seats: 10, listings: 250, aiCredits: 8000, claimsPerMonth: 60, developerFollows: null, feedProperties: 500, feedTeamMembers: 10, sortOrder: 2, highlighted: true,
+    features: ['Up to 10 team seats', '250 active listings (shared)', '60 developer representation requests / month', 'Agency profile', 'Team invitations', 'Broker verification', 'Shared listing management', 'Manager role', 'Priority email support', 'API pull: 500 properties', 'Team API: 10 team members', '8,000 AI credits / month'],
   },
   'agency-gold': {
     id: 'agency-gold', name: 'Gold', roleAudience: 'agency', audience: 'For established agencies with larger teams.',
-    price: null, suggestedPrice: 1999, seats: 25, extraSeatPrice: 79, listings: 750, aiCredits: 25000, selections: 2000, claimsPerMonth: null, developerFollows: null, feedProperties: 2000, feedTeamMembers: 25, sortOrder: 3,
-    features: ['25 team seats (extra seats AED 79 / month)', '750 active listings (shared)', '2,000 network selections', 'Unlimited developer representation requests', 'Featured agency profile', 'Team invitations', 'Broker verification', 'Shared listing management', 'Manager role', 'Dedicated account manager', 'API pull: 2,000 properties', 'Team API: 25 team members', '25,000 AI credits / month'],
+    price: null, suggestedPrice: 1999, seats: 25, extraSeatPrice: 79, listings: 750, aiCredits: 25000, claimsPerMonth: null, developerFollows: null, feedProperties: 2000, feedTeamMembers: 25, sortOrder: 3,
+    features: ['25 team seats (extra seats AED 79 / month)', '750 active listings (shared)', 'Unlimited developer representation requests', 'Featured agency profile', 'Team invitations', 'Broker verification', 'Shared listing management', 'Manager role', 'Dedicated account manager', 'API pull: 2,000 properties', 'Team API: 25 team members', '25,000 AI credits / month'],
   },
   'developer-bronze': {
     id: 'developer-bronze', name: 'Bronze', roleAudience: 'developer', audience: 'For developers publishing their first projects.',
-    price: null, suggestedPrice: 999, seats: 3, listings: 100, aiCredits: 3000, selections: 0, claimsPerMonth: 0, developerFollows: 0, feedProperties: 0, feedTeamMembers: 0, sortOrder: 1,
+    price: null, suggestedPrice: 999, seats: 3, listings: 100, aiCredits: 3000, claimsPerMonth: 0, developerFollows: 0, feedProperties: 0, feedTeamMembers: 0, sortOrder: 1,
     features: ['3 team seats', '100 active units', 'Up to 5 brokers per property', 'Owner-direct listings', 'Broker representation requests', 'Developer profile', 'Email support', '3,000 AI credits / month'],
   },
   'developer-silver': {
     id: 'developer-silver', name: 'Silver', roleAudience: 'developer', audience: 'For developers with growing project inventory.',
-    price: null, suggestedPrice: 2499, seats: 8, listings: 400, aiCredits: 8000, selections: 0, claimsPerMonth: 0, developerFollows: 0, feedProperties: 0, feedTeamMembers: 0, sortOrder: 2, highlighted: true,
+    price: null, suggestedPrice: 2499, seats: 8, listings: 400, aiCredits: 8000, claimsPerMonth: 0, developerFollows: 0, feedProperties: 0, feedTeamMembers: 0, sortOrder: 2, highlighted: true,
     features: ['8 team seats', '400 active units', 'Up to 5 brokers per property', 'Owner-direct listings', 'Broker representation requests', 'Broker notifications', 'Enhanced developer profile', 'Priority email support', '8,000 AI credits / month'],
   },
   'developer-gold': {
     id: 'developer-gold', name: 'Gold', roleAudience: 'developer', audience: 'For developers with extensive portfolios.',
-    price: null, suggestedPrice: 4999, seats: 20, listings: 1500, aiCredits: 25000, selections: 0, claimsPerMonth: 0, developerFollows: 0, feedProperties: 0, feedTeamMembers: 0, sortOrder: 3,
+    price: null, suggestedPrice: 4999, seats: 20, listings: 1500, aiCredits: 25000, claimsPerMonth: 0, developerFollows: 0, feedProperties: 0, feedTeamMembers: 0, sortOrder: 3,
     features: ['20 team seats', '1,500 active units', 'Up to 5 brokers per property', 'Owner-direct listings', 'Broker representation requests', 'Broker notifications', 'Featured developer profile', 'Dedicated account manager', '25,000 AI credits / month'],
   },
 };
@@ -110,13 +109,13 @@ export const TRIAL_DAYS = 30;
 
 export type PlanLimits = Pick<
   AccountPlan,
-  'seats' | 'listings' | 'selections' | 'aiCredits' | 'claimsPerMonth' | 'developerFollows' | 'feedProperties' | 'feedTeamMembers'
+  'seats' | 'listings' | 'aiCredits' | 'claimsPerMonth' | 'developerFollows' | 'feedProperties' | 'feedTeamMembers'
 >;
 
 export const TRIAL_LIMITS: Record<AccountPlanAudience, PlanLimits> = {
-  broker: { seats: 1, listings: 30, selections: 100, aiCredits: 1500, claimsPerMonth: 10, developerFollows: 15, feedProperties: 100, feedTeamMembers: 0 },
-  agency: { seats: 5, listings: 75, selections: 200, aiCredits: 4000, claimsPerMonth: 20, developerFollows: null, feedProperties: 200, feedTeamMembers: 5 },
-  developer: { seats: 3, listings: 50, selections: 0, aiCredits: 4000, claimsPerMonth: 0, developerFollows: 0, feedProperties: 0, feedTeamMembers: 0 },
+  broker: { seats: 1, listings: 30, aiCredits: 1500, claimsPerMonth: 10, developerFollows: 15, feedProperties: 100, feedTeamMembers: 0 },
+  agency: { seats: 5, listings: 75, aiCredits: 4000, claimsPerMonth: 20, developerFollows: null, feedProperties: 200, feedTeamMembers: 5 },
+  developer: { seats: 3, listings: 50, aiCredits: 4000, claimsPerMonth: 0, developerFollows: 0, feedProperties: 0, feedTeamMembers: 0 },
 };
 
 /** The onboarding steps shown on the workspace overview during the trial. */

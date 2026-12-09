@@ -5,6 +5,7 @@ import { generatePayloadCookie } from 'payload/shared';
 import configPromise from '@payload-config';
 import { cookieOptions } from '@/lib/server/http';
 import { encodeTicket, googlePassword, proSignupCookie } from '@/lib/server/proSignup';
+import { signInWithoutPassword } from '@/lib/server/googleSignIn';
 
 const STATE_COOKIE = 'e08-google-oauth-state';
 
@@ -127,7 +128,7 @@ export async function GET(request: Request) {
             googleSubject: String(profile.sub),
             emailVerified: true,
             trial: false,
-            notifications: { enquiries: true, network: true, selection: true, billing: true, product: false },
+            notifications: { enquiries: true, network: true, billing: true, product: false },
             privacy: { showPhone: true, showEmail: true, showWhatsapp: true, showBrn: true, showLanguages: true, showExperience: true, showTransactions: true },
             prefs: { language: 'English', currency: 'AED', contact: 'email' },
           },
@@ -139,12 +140,13 @@ export async function GET(request: Request) {
       });
     }
 
-    const loggedIn = await payload.login({
-      collection: 'members',
-      data: { email, password },
-      overrideAccess: true,
-    });
-    if (!loggedIn.token) return redirectWithError(origin, 'google-login-failed', professional);
+    // Accounts that created their own password (Account → Security) no longer match the Google-derived one;
+    // the Google identity was checked above, so they are signed in without it.
+    const ownPassword = member?.profile?.passwordSet === true;
+    const sessionToken = ownPassword
+      ? await signInWithoutPassword(payload, members as any, member!.id)
+      : (await payload.login({ collection: 'members', data: { email, password }, overrideAccess: true })).token;
+    if (!sessionToken) return redirectWithError(origin, 'google-login-failed', professional);
 
     // A brand-new account picks its account type first (buyer → home, professionals → set-up).
     const next = stateData.next || '/';
@@ -159,7 +161,7 @@ export async function GET(request: Request) {
           returnCookieAsObject: true,
           collectionAuthConfig: members.auth,
           cookiePrefix: config.cookiePrefix || 'payload',
-          token: loggedIn.token,
+          token: sessionToken,
         }),
       ),
     );

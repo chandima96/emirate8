@@ -9,6 +9,7 @@ import { result, isRecord } from './result';
 import { getStripe } from './stripe';
 import { isEmailVerified } from './emailVerification';
 import { checkoutTrialDays } from './trial';
+import { checkoutPromotion, recordPromotionRedemption } from './promotions';
 import { paymentReceiptEmail, professionalWelcomeEmail } from './emailTemplates';
 import {
   applyProfessionalUpgrade,
@@ -128,22 +129,29 @@ export async function startProfessionalCheckout(body: unknown, requestHeaders: H
   const upgrade = readProfessionalUpgrade(body, member.name);
   if ('error' in upgrade) return result({ error: upgrade.error }, { status: 400 });
   const plan = await planDetails(payload, upgrade.plan);
+  const promoCode = isRecord(body) ? body.promo : undefined;
+  const trialDays = checkoutTrialDays(member);
+  const stripe = plan.price ? getStripe() : null;
+  // Offer from Control Room → Promotions (a `?promo=` sign-up link). Applied as a Stripe coupon.
+  const offer = await checkoutPromotion(payload, promoCode, upgrade.plan, trialDays, stripe);
+  if ('error' in offer) return result({ error: offer.error, field: 'promo' }, { status: 400 });
 
   if (!plan.price) {
-    const updated = await applyProfessionalUpgrade(payload, member, upgrade);
+    // No online payment: the offer is kept on the account for the team to honour when billing is arranged.
+    const updated = await applyProfessionalUpgrade(payload, member, upgrade, offer.promo ? { profile: { promotion: { code: offer.promo.code, appliedAt: new Date().toISOString() } } } : {});
+    if (offer.promo) await recordPromotionRedemption(payload, offer.promo.code);
     await sendWelcome(payload, updated, upgrade, null);
     return result({ user: toAppUser(updated) });
   }
 
-  const stripe = getStripe();
   if (!stripe) return result({ error: 'Online payments are not available right now. Please try again later.' }, { status: 503 });
 
   const site = siteUrl(requestHeaders);
-  const trialDays = checkoutTrialDays(member);
+  const promoQuery = offer.promo ? `&promo=${encodeURIComponent(offer.promo.code)}` : '';
   // With a publishable key the payment form is built in our own UI with Stripe Elements (Checkout Sessions
   // `ui_mode: 'elements'`); otherwise fall back to Stripe's hosted page.
   const embedded = !!process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim();
-  const metadata = { memberId: String(member.id), accountType: upgrade.type, plan: upgrade.plan };
+  const metadata = { memberId: String(member.id), accountType: upgrade.type, plan: upgrade.plan, ...(offer.promo ? { promo: offer.promo.code } : {}) };
   const session = await stripe.checkout.sessions.create({
     mode: 'subscription',
     client_reference_id: String(member.id),
@@ -160,6 +168,7 @@ export async function startProfessionalCheckout(body: unknown, requestHeaders: H
       },
     ],
     metadata,
+    ...(offer.coupon ? { discounts: [{ coupon: offer.coupon }] } : {}),
     // First month free (packages.md §4): the card is saved now and first charged when the trial ends.
     // The trial end moves to 30 days after credential approval (see trial.ts).
     subscription_data: { metadata, ...(trialDays ? { trial_period_days: trialDays } : {}) },
@@ -167,11 +176,11 @@ export async function startProfessionalCheckout(body: unknown, requestHeaders: H
       ? {
           ui_mode: 'elements' as const,
           // Cards finish in-page; only methods that need a bank redirect (e.g. 3-D Secure) come back here.
-          return_url: `${site}/register/professional?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+          return_url: `${site}/register/professional?checkout=success&session_id={CHECKOUT_SESSION_ID}${promoQuery}`,
         }
       : {
-          success_url: `${site}/register/professional?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
-          cancel_url: `${site}/register/professional?checkout=cancelled`,
+          success_url: `${site}/register/professional?checkout=success&session_id={CHECKOUT_SESSION_ID}${promoQuery}`,
+          cancel_url: `${site}/register/professional?checkout=cancelled${promoQuery}`,
         }),
   });
 
@@ -238,6 +247,7 @@ export async function fulfilCheckoutSession(payload: Payload, session: Stripe.Ch
   const updated = await applyProfessionalUpgrade(payload, member, upgrade, {
     membershipStatus: amount > 0 ? 'active' : 'trialing',
     profile: {
+      ...(session.metadata?.promo ? { promotion: { code: session.metadata.promo, appliedAt: new Date().toISOString() } } : {}),
       billing: {
         provider: 'stripe',
         customerId: typeof session.customer === 'string' ? session.customer : session.customer?.id || null,
@@ -246,6 +256,7 @@ export async function fulfilCheckoutSession(payload: Payload, session: Stripe.Ch
       },
     },
   });
+  if (session.metadata?.promo) await recordPromotionRedemption(payload, session.metadata.promo);
   await sendWelcome(payload, updated, upgrade, amount || null);
   if (amount > 0) await sendReceipt(payload, updated, {
     plan: upgrade.plan,

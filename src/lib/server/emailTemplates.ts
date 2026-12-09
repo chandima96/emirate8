@@ -229,3 +229,48 @@ export function contactMessageEmail({ name, email, topic, message, page }: { nam
     }),
   };
 }
+
+/** Membership offer sent from Control Room → Promotions. `body` is plain text written by the team. */
+export function promotionEmail({
+  name,
+  subject,
+  body,
+  headline,
+  summary,
+  link,
+  endsAt,
+}: {
+  name?: string;
+  subject: string;
+  body: string;
+  headline: string;
+  summary: string;
+  link: string;
+  endsAt: Date | null;
+}) {
+  const first = escapeHtml((name || '').trim().split(/\s+/)[0] || 'there');
+  const until = endsAt
+    ? `Offer ends ${endsAt.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Dubai' })}.`
+    : '';
+  const paragraphs = body
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:${MUTED};">${escapeHtml(p).replace(/\n/g, '<br>')}</p>`)
+    .join('');
+  return {
+    subject,
+    text: [`Hi ${first},`, '', headline, summary, '', body.trim(), '', `Claim the offer: ${link}`, ...(until ? ['', until] : [])].join('\n'),
+    html: layout({
+      preheader: `${summary} — ${headline}`,
+      footer: 'You received this email because you signed up for Emirate08 updates. Reply to this email to stop receiving offers.',
+      body: `
+        <p style="margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#4F6B57;">${escapeHtml(summary)}</p>
+        <h1 style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-size:24px;font-weight:600;">${escapeHtml(headline)}</h1>
+        <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:${MUTED};">Hi ${first},</p>
+        ${paragraphs}
+        <a href="${escapeHtml(link)}" style="display:inline-block;margin:8px 0 0;background:${INK};color:#FFFFFF;text-decoration:none;font-size:15px;font-weight:600;padding:13px 22px;border-radius:8px;">Claim the offer &rarr;</a>
+        ${until ? `<p style="margin:20px 0 0;font-size:12px;line-height:1.6;color:${MUTED};">${escapeHtml(until)}</p>` : ''}`,
+    }),
+  };
+}

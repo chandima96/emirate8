@@ -160,7 +160,7 @@ export function AppShell({ children }) {
     const href = notificationHref(item);
     if (href) router.push(href);
   };
-  const c = allowed ? counts(user) : { listings: 0, selected: 0, network: 0, enquiries: 0 };
+  const c = allowed ? counts(user) : { listings: 0, network: 0, enquiries: 0 };
   const p = allowed ? plan(user) : null;
   const feedUser = allowed && canUseFeedAccount(role, user?.agency?.agencyRole);
   const published = feedUser ? network().filter((n) => n.available) : [];

@@ -166,7 +166,6 @@ export async function GET(request: Request) {
   const key = `data:${context.user.id}`;
   const workspace = state[key];
   state[key] = {
-    selected: [],
     activity: [],
     ...(workspace && typeof workspace === 'object' && !Array.isArray(workspace) ? workspace : {}),
     listings: properties.docs.map(listingFromProperty),

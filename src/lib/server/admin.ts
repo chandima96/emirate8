@@ -7,6 +7,7 @@ import { getPayload } from 'payload';
 import { generateExpiredPayloadCookie, generatePayloadCookie } from 'payload/shared';
 import { result, isRecord } from './result';
 import { generateTemporaryPassword, sendNewMemberCredentials, smtpFailureHint } from './mailer';
+import { PROMOTION_ACTIONS, promotionsControlRequest } from './promotions';
 
 const controlUsers = (user: any) =>
   Boolean(user && user.collection === 'users' && ['admin', 'subadmin', 'verifier'].includes(user.role));
@@ -224,6 +225,11 @@ export async function adminRequest(body: unknown, headers: Headers) {
     }) });
   }
 
+  if (PROMOTION_ACTIONS.includes(String(body.action))) {
+    if (verifierUser(current)) return result({ error: 'Promotions require admin access.' }, { status: 403 });
+    return promotionsControlRequest(payload, body, current);
+  }
+
   if (body.action === 'membership-plans' || body.action === 'save-membership-plan') {
     if (verifierUser(current)) return result({ error: 'Membership management requires admin access.' }, { status: 403 });
     if (body.action === 'save-membership-plan') {
@@ -232,13 +238,13 @@ export async function adminRequest(body: unknown, headers: Headers) {
       if (body.price !== null && (typeof body.price !== 'number' || !Number.isFinite(body.price) || body.price < 0 || Math.abs(Math.round(body.price * 100) - body.price * 100) > 0.000001)) {
         return result({ error: 'Enter a valid price with at most two decimal places.' }, { status: 400 });
       }
-      for (const field of ['seats', 'listings', 'selections']) {
+      for (const field of ['seats', 'listings']) {
         if (body[field] !== null && (!Number.isSafeInteger(body[field]) || body[field] < 0)) return result({ error: 'Limits must be non-negative whole numbers or blank for unlimited.' }, { status: 400 });
       }
       if (!Number.isSafeInteger(body.aiCredits) || body.aiCredits < 0) return result({ error: 'AI credits must be a non-negative whole number.' }, { status: 400 });
       if (typeof body.audience !== 'string' || typeof body.features !== 'string' || body.features.length > 20000) return result({ error: 'Invalid package details.' }, { status: 400 });
       const data = { name: base.name, slug: base.id, roleAudience: base.roleAudience, sortOrder: base.sortOrder, price: body.price,
-        seats: body.seats, listings: body.listings, selections: body.selections, aiCredits: body.aiCredits, audience: body.audience.trim(),
+        seats: body.seats, listings: body.listings, aiCredits: body.aiCredits, audience: body.audience.trim(),
         features: body.features.split('\n').map((feature: string) => ({ feature: feature.trim() })).filter((item: any) => item.feature), highlighted: base.highlighted || false };
       const existing = await payload.find({ collection: 'plans', where: { slug: { equals: base.id } }, limit: 1, overrideAccess: true });
       if (existing.docs[0]) await payload.update({ collection: 'plans', id: existing.docs[0].id, data, overrideAccess: true });

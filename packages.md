@@ -26,7 +26,6 @@ network reach and visibility.
 | Who it's for | Getting started | Active, growing portfolio | Established, high volume |
 | User seats | 1 | 1 | 1 |
 | Active listings | 25 | 100 | 300 |
-| Network selections | 50 | 300 | 1,000 |
 | Developer representation requests (claims) / month | 5 | 25 | Unlimited |
 | Developers you can follow (project alerts) | 3 | 15 | Unlimited |
 | Featured listing slots † | — | 3 | 10 |
@@ -46,7 +45,7 @@ network reach and visibility.
 ## 2. Agency packages
 
 For agencies managing a team of brokers. The tiers scale seats, a shared listing pool
-and management tools. Listings, selections and AI credits are shared across all seats.
+and management tools. Listings and AI credits are shared across all seats.
 
 | | **Bronze** | **Silver** ★ | **Gold** |
 |---|---|---|---|
@@ -54,7 +53,6 @@ and management tools. Listings, selections and AI credits are shared across all 
 | Who it's for | Small teams | Growing agencies | Established agencies |
 | Team seats | 3 | 10 | 25 (+ AED 79 / extra seat †) |
 | Active listings (shared pool) | 75 | 250 | 750 |
-| Network selections (shared) | 150 | 500 | 2,000 |
 | Developer representation requests / month | 15 | 60 | Unlimited |
 | Featured listing slots † | 2 | 8 | 25 |
 | AI credits / month (shared) | 3,000 | 8,000 | 25,000 |
@@ -76,8 +74,7 @@ and management tools. Listings, selections and AI credits are shared across all 
 ## 3. Developer packages
 
 For developers publishing project inventory and working with the broker network.
-Developers don't use network selections; the tiers scale project inventory, seats
-and broker reach.
+The tiers scale project inventory, seats and broker reach.
 
 | | **Bronze** | **Silver** ★ | **Gold** |
 |---|---|---|---|
@@ -127,7 +124,6 @@ and broker reach.
 | Active listings / units | 30 | 75 | 50 units |
 | API pull: properties | 100 | 200 | — |
 | API pull: team members | — | 5 | — |
-| Network selections | 100 | 200 | — |
 | Representation requests | 10 | 20 | Unlimited approvals |
 | Featured slots | 1 (7 days) | 2 (7 days each) | 1 featured project (7 days) |
 | AI credits (for the trial) | 1,500 | 4,000 | 4,000 |
@@ -156,14 +152,14 @@ Not built yet. Easiest route: Stripe coupons and promotion codes.
 
 **Plans** — [src/config/plans.ts](src/config/plans.ts)
 - `PLAN_CATALOG` holds the limits above, including `claimsPerMonth`, `developerFollows`, `extraSeatPrice` and `suggestedPrice`. Every Gold plan has concrete numbers.
-- Seats, listings, selections and AI credits can be changed per plan in Control Room → Membership Management. Requests per month and developer follows are set in code.
+- Seats, listings and AI credits can be changed per plan in Control Room → Membership Management. Requests per month and developer follows are set in code.
 - `suggestedPrice` is the Stripe test-mode demo price (when `NEXT_PUBLIC_STRIPE_DEMO_PRICES=true` and no price is set).
 - To put the new limits in the database, run `npm run seed:plans`. Prices already set in Control Room are kept.
 
 **Limits enforced on the server** ([src/lib/server/planLimits.ts](src/lib/server/planLimits.ts))
 - Agency team seats (invitations), developer units, AI credits: plan or trial limits.
 - Broker representation requests per month and developers followed: new checks.
-- Listing and selection counts are checked in the workspace UI, as before.
+- Listing counts are checked in the workspace UI, as before.
 
 **Free trial** ([src/lib/server/trial.ts](src/lib/server/trial.ts))
 - Starts when a member upgrades to a professional account (one per account). Trial limits and Silver features apply right away.
@@ -182,5 +178,12 @@ Not built yet. Easiest route: Stripe coupons and promotion codes.
 - Only the Control Room can verify or reject credentials. Members can only submit them for review.
 - Plan changes go through the server. With a Stripe subscription, the subscription price changes too (no proration during the trial). Without one, members can change plan only during the trial or to a plan with no price; otherwise the team arranges it. Moving to a lower plan is refused if the agency's team or the developer's units are over the new limit.
 - Dashboards show the setup checklist during the trial.
+
+**Promotions** ([src/lib/server/promotions.ts](src/lib/server/promotions.ts), Control Room → Promotions)
+- Create and edit offers: free months or a percentage off, for any or chosen account types and plan tiers, with start / end dates and a claim limit. Templates: "6 months free, any plan", "6 months free for agencies", "50% off Silver".
+- Each offer has a landing page, `/offer/<CODE>`. Share it as a direct link, or with UTM tags for email, Google Ads and Meta Ads (copy buttons and suggested ad text in the Share panel).
+- Email: send to waitlist sign-ups, buyer accounts opted in to product news, and/or a pasted list. "Send test to me" first.
+- The link carries `?promo=<CODE>` through sign-up. At checkout the offer becomes a Stripe coupon. Free months include the 30-day trial; a percentage covers the stated number of paid months after the trial.
+- Claimed offers keep their code and can be paused but not deleted. Run `npm run migrate` to create the `promotions` table.
 
 **Stripe setup needed:** add `customer.subscription.trial_will_end` to the webhook's events.

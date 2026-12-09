@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom';
 import type { PublicPlan } from '@/lib/publicStore';
 import { cx } from '@/lib/utils';
+import { formatAed, offerPrice, type PublicPromotion } from '@/config/promotions';
 
 /*
  * Full-screen membership showcase for the registration wizard's membership step.
@@ -27,6 +28,8 @@ type Props = {
   /** Where the overlay shrinks back to (the compact card of the chosen plan). */
   targetRect: (id: string) => DOMRect | null;
   audienceLabel: string;
+  /** Offer from a promotion link: covered plans show the offer price instead of the list price. */
+  offer?: PublicPromotion | null;
 };
 
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
@@ -49,16 +52,15 @@ const insetFor = (r: DOMRect | null, radius = 12) => {
 /** Plain-language label for a quantity that may be "unlimited" (null). */
 const qty = (n: number | null | undefined, open: string) => (n == null ? open : n.toLocaleString());
 
-type Metric = { key: 'seats' | 'listings' | 'selections' | 'aiCredits'; label: string; open: string };
+type Metric = { key: 'seats' | 'listings' | 'aiCredits'; label: string; open: string };
 
 function metricsFor(audience: string, list: PublicPlan[]): Metric[] {
   const all: Metric[] = [
     { key: 'seats', label: 'Team seats', open: 'Configurable' },
     { key: 'listings', label: audience === 'developer' ? 'Active properties' : 'Active listings', open: 'Flexible' },
-    { key: 'selections', label: 'Network selections', open: 'Unlimited' },
     { key: 'aiCredits', label: 'AI credits / month', open: 'Unlimited' },
   ];
-  // Hide a metric when no tier uses it (developers have no network selections).
+  // Hide a metric when no tier uses it.
   return all.filter((m) => list.some((p) => p[m.key] == null || Number(p[m.key]) > 0));
 }
 
@@ -67,7 +69,7 @@ const isQuantity = (f: string) => /\d|seat|configurable|flexible/i.test(f);
 
 /* ----------------------------------------------------------------------- */
 
-export function MembershipShowcase({ plans, selected, onSelect, onClose, originRect, targetRect, audienceLabel }: Props) {
+export function MembershipShowcase({ plans, selected, onSelect, onClose, originRect, targetRect, audienceLabel, offer = null }: Props) {
   const shellRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -253,6 +255,7 @@ export function MembershipShowcase({ plans, selected, onSelect, onClose, originR
             const prev = plans[i - 1];
             const extras = (p.features || []).filter((f) => !isQuantity(f) && !(prev?.features || []).includes(f));
             const on = p.id === selected;
+            const deal = offerPrice(offer, p.id, p.price);
             return (
               <div
                 key={p.id}
@@ -280,8 +283,24 @@ export function MembershipShowcase({ plans, selected, onSelect, onClose, originR
                 </div>
                 <p className="ms-sub mt-3 min-h-[42px] text-[13px] leading-[1.55]">{p.audience}</p>
 
-                <div className="mt-4 flex items-baseline gap-1.5">
-                  {typeof p.price === 'number' && p.price > 0 ? (
+                {deal && (
+                  <p className="ms-offer mt-3">
+                    <i className="bi bi-gift" aria-hidden="true" /> {deal.label}
+                  </p>
+                )}
+                <div className="mt-4 flex flex-wrap items-baseline gap-1.5">
+                  {deal ? (
+                    <>
+                      <span className="ms-sub text-[13px] font-semibold">AED</span>
+                      <span className="ms-offer-price font-display text-[38px] leading-none font-semibold tracking-tight">
+                        {Number.isInteger(deal.price) ? <CountUp value={deal.price} run={mounted} delay={380 + i * 90} /> : formatAed(deal.price)}
+                      </span>
+                      <span className="ms-sub text-[13px]">/ month</span>
+                      <s className="ms-sub ml-1 text-[14px]" aria-label={`was AED ${deal.was.toLocaleString()}`}>
+                        AED {deal.was.toLocaleString()}
+                      </s>
+                    </>
+                  ) : typeof p.price === 'number' && p.price > 0 ? (
                     <>
                       <span className="ms-sub text-[13px] font-semibold">AED</span>
                       <span className="font-display text-[38px] leading-none font-semibold tracking-tight">
@@ -293,6 +312,7 @@ export function MembershipShowcase({ plans, selected, onSelect, onClose, originR
                     <span className="font-display text-[19px] leading-[38px] font-semibold">Rate confirmed with you</span>
                   )}
                 </div>
+                {deal && <p className="ms-sub mt-1.5 text-[12px]">{deal.note}</p>}
 
                 {/* Metric bars */}
                 <ul className="mt-5 space-y-3.5">
@@ -369,7 +389,9 @@ export function MembershipShowcase({ plans, selected, onSelect, onClose, originR
                 {current?.name} <span className="font-normal text-white/60">· {audienceLabel} membership</span>
               </p>
               <p className="truncate text-[12px] text-white/55">
-                {typeof current?.price === 'number' && current.price > 0
+                {offerPrice(offer, current?.id || '', current?.price)
+                  ? `${offerPrice(offer, current?.id || '', current?.price)!.note} · cancel any time`
+                  : typeof current?.price === 'number' && current.price > 0
                   ? `First month free, then AED ${current.price.toLocaleString()} / month · cancel any time`
                   : 'First month free — our team confirms your rate'}
               </p>

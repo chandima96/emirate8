@@ -15,7 +15,7 @@ import { PLAN_CATALOG, trialState } from '@/config/plans';
 /** Profile fields the browser can never set: trial, billing, sign-in identity, email verification and review. */
 const SERVER_OWNED_PROFILE_KEYS = [
   'trial', 'trialEnds', 'trialStartedAt', 'trialUsed', 'cancelled', 'billing', 'pendingUpgrade',
-  'emailVerified', 'emailVerifiedAt', 'authProvider', 'googleSubject', 'credentialReview',
+  'emailVerified', 'emailVerifiedAt', 'authProvider', 'googleSubject', 'credentialReview', 'passwordSet', 'promotion',
 ];
 
 export function toAppUser(member: Record<string, any>) {
