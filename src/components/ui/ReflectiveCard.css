@@ -11,6 +11,18 @@
   -webkit-user-select: none;
 }
 
+/*
+ * Start hidden in the server HTML so the flat, pre-WebGL plate never flashes before the intro.
+ * The client writes these properties inline (which wins) once the renderer takes over.
+ * Skipped without JS or with reduced motion, where the intro never runs.
+ */
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  .reflective-card[data-intro] {
+    --rc-presence: 0;
+    --rc-lift: 14px;
+  }
+}
+
 .reflective-card__body {
   position: relative;
   box-sizing: border-box;

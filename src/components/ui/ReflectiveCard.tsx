@@ -1124,7 +1124,13 @@ const ReflectiveCard = ({
   } as unknown as CSSProperties;
 
   return (
-    <div {...rest} ref={rootRef} className={`reflective-card ${className}`.trim()} style={{ ...cardStyle, ...style }}>
+    <div
+      {...rest}
+      ref={rootRef}
+      className={`reflective-card ${className}`.trim()}
+      data-intro={intro ? '' : undefined}
+      style={{ ...cardStyle, ...style }}
+    >
       <div ref={bodyRef} className="reflective-card__body">
         <canvas ref={canvasRef} className="reflective-card__canvas" aria-hidden="true" />
         <div className="reflective-card__content">
