@@ -7,7 +7,7 @@ import { useFeedback } from '@/components/providers/FeedbackProvider';
 import { useStoreVersion } from '@/hooks/useStore';
 import { counts, currentUser, fmtDate, fmtNumber, log, plan, plans, setCurrentUser } from '@/lib/store';
 import { cancelTrialAction, changePlanAction } from '@/app/actions';
-import { TRIAL_DAYS, TRIAL_LIMITS, trialState } from '@/config/plans';
+import { TRIAL_DAYS, TRIAL_LIMITS, planFeatureRows, trialState } from '@/config/plans';
 import { trialLeft } from './shared';
 import { useAiCredits } from '@/components/ai/AiCredits';
 
@@ -78,7 +78,6 @@ export function Subscription() {
     toast('Trial cancelled. You won’t be charged and access continues until the trial ends.');
   };
 
-  const featureNames = [...new Set(availablePlans.flatMap((item) => item.features || []))];
   const comparisonRows = [
     { label: 'Monthly price', values: availablePlans.map((item) => item.price == null ? 'To be confirmed' : `AED ${item.price.toLocaleString()}`) },
     { label: 'Best for', values: availablePlans.map((item) => item.audience || roleAudience) },
@@ -93,7 +92,7 @@ export function Subscription() {
           { label: 'API pull (properties)', values: availablePlans.map((item) => fmtLimit(item.feedProperties)) },
           ...(roleAudience === 'agency' ? [{ label: 'Team API (team members)', values: availablePlans.map((item) => fmtLimit(item.feedTeamMembers)) }] : []),
         ]),
-    ...featureNames.filter((feature) => !/\d/.test(feature)).map((feature) => ({ label: feature, values: availablePlans.map((item) => (item.features || []).includes(feature)) })),
+    ...planFeatureRows(availablePlans),
   ];
 
   return (

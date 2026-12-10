@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import type { PublicPlan } from '@/lib/publicStore';
 import { cx } from '@/lib/utils';
 import { formatAed, offerPrice, type PublicPromotion } from '@/config/promotions';
+import { planFeatureRows, planLimitRows } from '@/config/plans';
 
 /*
  * Full-screen membership showcase for the registration wizard's membership step.
@@ -440,7 +441,7 @@ function Compare({
     return () => io.disconnect();
   }, []);
 
-  const features = [...new Set(plans.flatMap((p) => (p.features || []).filter((f) => !isQuantity(f))))];
+  const rows = [...planLimitRows(plans), ...planFeatureRows(plans)];
   const col = plans.findIndex((p) => p.id === selected);
 
   return (
@@ -474,20 +475,25 @@ function Compare({
                 ))}
               </tr>
             ))}
-            {features.map((f, r) => (
-              <tr key={f} style={{ '--r': metrics.length + r } as React.CSSProperties}>
-                <th scope="row">{f}</th>
-                {plans.map((p) => (
-                  <td key={p.id} className={cx(p.id === selected && 'is-on')}>
-                    {(p.features || []).includes(f) ? (
-                      <i className="bi bi-check2 text-[16px] text-sage" aria-label="Included" />
-                    ) : (
-                      <span className="text-white/25" aria-label="Not included">
-                        —
-                      </span>
-                    )}
-                  </td>
-                ))}
+            {rows.map((row, r) => (
+              <tr key={row.label} style={{ '--r': metrics.length + r } as React.CSSProperties}>
+                <th scope="row">{row.label}</th>
+                {plans.map((p, i) => {
+                  const v = row.values[i];
+                  return (
+                    <td key={p.id} className={cx(p.id === selected && 'is-on')}>
+                      {v === true ? (
+                        <i className="bi bi-check2 text-[16px] text-sage" aria-label="Included" />
+                      ) : v === false ? (
+                        <span className="text-white/25" aria-label="Not included">
+                          —
+                        </span>
+                      ) : (
+                        v
+                      )}
+                    </td>
+                  );
+                })}
               </tr>
             ))}
           </tbody>

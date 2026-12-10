@@ -76,6 +76,80 @@ export const PLAN_CATALOG: Record<string, AccountPlan> = {
   },
 };
 
+/* ---------------------------------------------------------------------------------------------
+ * Plan comparison rows.
+ *
+ * Feature lists name a tier's version of a feature ("Public broker profile", "Enhanced broker
+ * profile", "Featured broker profile"), so comparing raw strings makes higher tiers look like they
+ * lose features. Tiered features are grouped into one row that shows each tier's level, and
+ * quantities are left to the numeric limit rows.
+ * ------------------------------------------------------------------------------------------- */
+
+export type ComparisonRow = { label: string; values: (string | boolean)[] };
+
+type ComparablePlan = {
+  features?: string[];
+  claimsPerMonth?: number | null;
+  developerFollows?: number | null;
+  feedProperties?: number | null;
+  feedTeamMembers?: number | null;
+};
+
+const FEATURE_GROUPS: { label: string; test: RegExp; level: (f: string) => string }[] = [
+  {
+    label: 'Profile',
+    test: /\bprofile$/i,
+    level: (f) => f.replace(/\s*(broker|agency|developer)?\s*profile$/i, '').trim() || 'Standard',
+  },
+  {
+    label: 'Support',
+    test: /\bsupport\b|account manager/i,
+    level: (f) => {
+      const s = f.replace(/\s+support\b/i, '').trim();
+      return s.charAt(0).toUpperCase() + s.slice(1);
+    },
+  },
+];
+
+/** Features already shown as a number in the limit rows. */
+const isQuantityFeature = (f: string) => /\d|seat|unlimited|configurable|flexible/i.test(f);
+
+const fmtLimit = (n: number | null | undefined) => (n == null ? 'Unlimited' : n.toLocaleString());
+
+/** Numeric limit rows beyond seats / listings / AI credits; a row is hidden when no tier uses it. */
+export function planLimitRows(plans: ComparablePlan[]): ComparisonRow[] {
+  const rows: { label: string; key: keyof ComparablePlan }[] = [
+    { label: 'Developer representation requests / month', key: 'claimsPerMonth' },
+    { label: 'Developers you can follow', key: 'developerFollows' },
+    { label: 'API pull (properties)', key: 'feedProperties' },
+    { label: 'Team API (team members)', key: 'feedTeamMembers' },
+  ];
+  return rows
+    .filter(({ key }) => plans.some((p) => p[key] === null || Number(p[key]) > 0))
+    .map(({ label, key }) => ({ label, values: plans.map((p) => fmtLimit(p[key] as number | null | undefined)) }));
+}
+
+/** Feature rows: grouped tier levels first, then plain included / not-included features. */
+export function planFeatureRows(plans: ComparablePlan[]): ComparisonRow[] {
+  const all = [...new Set(plans.flatMap((p) => p.features || []))].filter((f) => !isQuantityFeature(f));
+  const rows: ComparisonRow[] = [];
+  for (const g of FEATURE_GROUPS) {
+    if (!all.some((f) => g.test.test(f))) continue;
+    rows.push({
+      label: g.label,
+      values: plans.map((p) => {
+        const f = (p.features || []).find((x) => g.test.test(x));
+        return f ? g.level(f) : false;
+      }),
+    });
+  }
+  for (const f of all) {
+    if (FEATURE_GROUPS.some((g) => g.test.test(f))) continue;
+    rows.push({ label: f, values: plans.map((p) => (p.features || []).includes(f)) });
+  }
+  return rows;
+}
+
 const LEGACY_PLAN_IDS: Record<string, Record<string, string>> = {
   broker: { starter: 'broker-bronze' },
   agency: { team: 'agency-silver', enterprise: 'agency-gold' },
