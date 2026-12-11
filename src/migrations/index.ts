@@ -1,4 +1,5 @@
 import * as promotions from './20261209_000000_promotions';
+import * as promotionEmailDesign from './20261211_000000_promotion_email_design';
 import * as brokerAgencyMemberships from './20261130_000001_broker_agency_memberships';
 import * as feedRequestWindows from './20261130_000000_feed_request_windows';
 import * as aiCredits from './20261118_000000_ai_credits';
@@ -105,4 +106,5 @@ export const migrations = [
   { up: feedRequestWindows.up, down: feedRequestWindows.down, name: '20261130_000000_feed_request_windows' },
   { up: brokerAgencyMemberships.up, down: brokerAgencyMemberships.down, name: '20261130_000001_broker_agency_memberships' },
   { up: promotions.up, down: promotions.down, name: '20261209_000000_promotions' },
+  { up: promotionEmailDesign.up, down: promotionEmailDesign.down, name: '20261211_000000_promotion_email_design' },
 ];

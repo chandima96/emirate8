@@ -1,48 +1,10 @@
 import 'server-only';
 
-/* Branded account emails. Table layout and inline styles so they render in every mail client. */
+/* Branded account emails. The shared shell lives in lib/emailLayout.ts. */
 
-const INK = '#16231F';
-const MUTED = '#5F6B67';
-const LINE = '#E3E7E5';
-const PAPER = '#F6F7F5';
-const SAGE = '#A9C0AF';
+import { INK, LINE, MUTED, PAPER, SAGE, escapeHtml, layout, siteUrl } from '@/lib/emailLayout';
 
-function escapeHtml(value: string) {
-  return value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-}
-
-function siteUrl() {
-  return (process.env.NEXT_PUBLIC_SITE_URL || 'https://emirate08.ae').replace(/\/$/, '');
-}
-
-const ACCOUNT_FOOTER = 'You received this email because an Emirate08 account was created with this address.';
-
-function layout({ preheader, body, footer = ACCOUNT_FOOTER }: { preheader: string; body: string; footer?: string }) {
-  return `<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Emirate08</title></head>
-<body style="margin:0;padding:0;background:${PAPER};">
-<span style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(preheader)}</span>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${PAPER};padding:32px 16px;">
-  <tr><td align="center">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;">
-      <tr><td style="padding:0 4px 20px;font-family:Georgia,'Times New Roman',serif;font-size:20px;font-weight:600;color:${INK};">
-        Emirate<span style="font-style:italic;font-weight:400;">08</span>
-      </td></tr>
-      <tr><td style="background:#FFFFFF;border:1px solid ${LINE};border-radius:12px;padding:32px 28px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:${INK};">
-        ${body}
-      </td></tr>
-      <tr><td style="padding:20px 4px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:${MUTED};">
-        ${escapeHtml(footer)}<br>
-        <a href="${siteUrl()}" style="color:${MUTED};">${siteUrl().replace(/^https?:\/\//, '')}</a>
-      </td></tr>
-    </table>
-  </td></tr>
-</table>
-</body>
-</html>`;
-}
+export { promotionEmail } from '@/lib/promotionEmail';
 
 export function confirmationCodeEmail({ name, code }: { name: string; code: string }) {
   const first = escapeHtml((name || '').trim().split(/\s+/)[0] || 'there');
@@ -226,51 +188,6 @@ export function contactMessageEmail({ name, email, topic, message, page }: { nam
           ${page ? row('Page', escapeHtml(page)) : ''}
         </table>
         <div style="padding:16px 18px;border-radius:10px;background:${PAPER};border:1px solid ${LINE};font-size:14px;line-height:1.65;color:${INK};white-space:pre-wrap;">${escapeHtml(message)}</div>`,
-    }),
-  };
-}
-
-/** Membership offer sent from Control Room → Promotions. `body` is plain text written by the team. */
-export function promotionEmail({
-  name,
-  subject,
-  body,
-  headline,
-  summary,
-  link,
-  endsAt,
-}: {
-  name?: string;
-  subject: string;
-  body: string;
-  headline: string;
-  summary: string;
-  link: string;
-  endsAt: Date | null;
-}) {
-  const first = escapeHtml((name || '').trim().split(/\s+/)[0] || 'there');
-  const until = endsAt
-    ? `Offer ends ${endsAt.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Dubai' })}.`
-    : '';
-  const paragraphs = body
-    .split(/\n{2,}/)
-    .map((p) => p.trim())
-    .filter(Boolean)
-    .map((p) => `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:${MUTED};">${escapeHtml(p).replace(/\n/g, '<br>')}</p>`)
-    .join('');
-  return {
-    subject,
-    text: [`Hi ${first},`, '', headline, summary, '', body.trim(), '', `Claim the offer: ${link}`, ...(until ? ['', until] : [])].join('\n'),
-    html: layout({
-      preheader: `${summary} — ${headline}`,
-      footer: 'You received this email because you signed up for Emirate08 updates. Reply to this email to stop receiving offers.',
-      body: `
-        <p style="margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#4F6B57;">${escapeHtml(summary)}</p>
-        <h1 style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-size:24px;font-weight:600;">${escapeHtml(headline)}</h1>
-        <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:${MUTED};">Hi ${first},</p>
-        ${paragraphs}
-        <a href="${escapeHtml(link)}" style="display:inline-block;margin:8px 0 0;background:${INK};color:#FFFFFF;text-decoration:none;font-size:15px;font-weight:600;padding:13px 22px;border-radius:8px;">Claim the offer &rarr;</a>
-        ${until ? `<p style="margin:20px 0 0;font-size:12px;line-height:1.6;color:${MUTED};">${escapeHtml(until)}</p>` : ''}`,
     }),
   };
 }

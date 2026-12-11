@@ -41,6 +41,7 @@ export const Promotions: CollectionConfig = {
     { name: 'campaign', type: 'text', admin: { description: 'utm_campaign for the shared links.' } },
     { name: 'emailSubject', type: 'text' },
     { name: 'emailBody', type: 'textarea' },
+    { name: 'emailDesign', type: 'json', admin: { description: 'Email look: preheader, button label, highlights, theme (see lib/promotionEmail.ts).' } },
     { name: 'emailsSent', type: 'number', defaultValue: 0 },
     { name: 'lastEmailedAt', type: 'date' },
     { name: 'createdBy', type: 'text' },

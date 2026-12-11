@@ -17,6 +17,7 @@ import {
 import { SITE_URL } from '@/lib/siteUrl';
 import { PLAN_CATALOG, demoPlanPrice } from '@/config/plans';
 import { promotionEmail } from './emailTemplates';
+import { readEmailDesign } from '@/lib/promotionEmail';
 import { result } from './result';
 import { getStripe } from './stripe';
 
@@ -172,6 +173,7 @@ function controlRoomPromotion(doc: PromotionDoc) {
     campaign: doc.campaign || '',
     emailSubject: doc.emailSubject || '',
     emailBody: doc.emailBody || '',
+    emailDesign: readEmailDesign(doc.emailDesign),
     emailsSent: doc.emailsSent || 0,
     lastEmailedAt: doc.lastEmailedAt || null,
     createdAt: doc.createdAt,
@@ -210,6 +212,7 @@ function readPromotion(body: Record<string, any>) {
     data: {
       code, title, description, kind: body.kind, percentOff, months,
       audiences, tiers, startsAt, endsAt, maxRedemptions, active: body.active !== false, campaign, emailSubject, emailBody,
+      emailDesign: readEmailDesign(body.emailDesign),
     },
   };
 }
@@ -307,7 +310,10 @@ export async function promotionsControlRequest(payload: Payload, body: Record<st
             body: message,
             headline: promo.title,
             summary: offerSummary(promo),
+            scope: offerScope(promo),
+            code: promo.code,
             link,
+            design: readEmailDesign(doc.emailDesign),
             endsAt: promo.endsAt ? new Date(promo.endsAt) : null,
           }),
         });

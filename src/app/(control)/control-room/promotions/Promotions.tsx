@@ -15,6 +15,8 @@ import {
   type PublicPromotion,
 } from '@/config/promotions';
 import type { AccountPlanAudience } from '@/config/plans';
+import { DEFAULT_EMAIL_DESIGN, readEmailDesign, type PromotionEmailDesign } from '@/lib/promotionEmail';
+import { EmailPreview, EmailStudio, type EmailSource } from './EmailStudio';
 
 type Promotion = PublicPromotion & {
   id: string | number;
@@ -26,6 +28,7 @@ type Promotion = PublicPromotion & {
   campaign: string;
   emailSubject: string;
   emailBody: string;
+  emailDesign: PromotionEmailDesign;
   emailsSent: number;
   lastEmailedAt: string | null;
 };
@@ -47,6 +50,7 @@ type Draft = {
   campaign: string;
   emailSubject: string;
   emailBody: string;
+  emailDesign: PromotionEmailDesign;
 };
 
 const EMPTY: Draft = {
@@ -65,6 +69,7 @@ const EMPTY: Draft = {
   campaign: '',
   emailSubject: '',
   emailBody: '',
+  emailDesign: DEFAULT_EMAIL_DESIGN,
 };
 
 /* One-click starting points for common offers. */
@@ -147,6 +152,7 @@ function toDraft(promo: Promotion): Draft {
     campaign: promo.campaign,
     emailSubject: promo.emailSubject,
     emailBody: promo.emailBody,
+    emailDesign: readEmailDesign(promo.emailDesign),
   };
 }
 
@@ -169,6 +175,23 @@ function defaultEmail(draft: Draft) {
   return {
     subject: `${offerSummary(promo)}: ${draft.title}`.slice(0, 150),
     body: `${draft.description || draft.title}\n\nThe offer applies to ${offerScope(promo)}. Create your account, choose your plan and the offer is applied automatically at checkout.`,
+  };
+}
+
+function emailSource(
+  promo: PublicPromotion,
+  values: { subject: string; body: string; design: PromotionEmailDesign },
+  siteUrl: string,
+  campaign?: string,
+): EmailSource {
+  return {
+    ...values,
+    headline: promo.title,
+    summary: offerSummary(promo),
+    scope: offerScope(promo),
+    code: promo.code,
+    link: promotionLink(siteUrl || (typeof window !== 'undefined' ? window.location.origin : ''), promo.code, 'email', campaign),
+    endsAt: promo.endsAt ? `${promo.endsAt.slice(0, 10)}T23:59:59+04:00` : null,
   };
 }
 
@@ -244,11 +267,13 @@ function Toggle<T extends string>({
 function PromotionEditor({
   initial,
   claimed,
+  siteUrl,
   onSaved,
   onCancel,
 }: {
   initial: Draft;
   claimed: boolean;
+  siteUrl: string;
   onSaved: (promotion: Promotion) => void;
   onCancel: () => void;
 }) {
@@ -395,23 +420,19 @@ function PromotionEditor({
           </label>
         </div>
 
-        <div className="space-y-3 border-t border-line pt-5 text-sm lg:col-span-2">
-          <p className="font-semibold">Email</p>
-          <input
-            className="input"
-            placeholder={defaultEmail(draft).subject}
-            value={draft.emailSubject}
-            maxLength={150}
-            onChange={(e) => set({ emailSubject: e.target.value })}
+        <div className="border-t border-line pt-5 lg:col-span-2">
+          <EmailStudio
+            source={emailSource(preview, { subject: draft.emailSubject, body: draft.emailBody, design: draft.emailDesign }, siteUrl, draft.campaign || undefined)}
+            defaults={defaultEmail(draft)}
+            onChange={({ subject, body, design }) =>
+              setDraft((d) => ({
+                ...d,
+                ...(subject !== undefined ? { emailSubject: subject } : {}),
+                ...(body !== undefined ? { emailBody: body } : {}),
+                ...(design ? { emailDesign: { ...d.emailDesign, ...design } } : {}),
+              }))
+            }
           />
-          <textarea
-            className="input min-h-[120px]"
-            placeholder={defaultEmail(draft).body}
-            value={draft.emailBody}
-            maxLength={5000}
-            onChange={(e) => set({ emailBody: e.target.value })}
-          />
-          <p className="text-xs text-muted">Leave blank to use the suggestion. The email adds a “Claim the offer” button with the tracked link.</p>
         </div>
       </div>
 
@@ -451,7 +472,7 @@ function AdLine({ label, text, max }: { label: string; text: string; max: number
   );
 }
 
-function SharePanel({ promo, siteUrl, onSent }: { promo: Promotion; siteUrl: string; onSent: () => void }) {
+function SharePanel({ promo, siteUrl, onSent, onEdit }: { promo: Promotion; siteUrl: string; onSent: () => void; onEdit: () => void }) {
   const campaign = promo.campaign || undefined;
   const links = [
     { channel: 'link' as const, label: 'Direct link', icon: 'link-45deg', hint: 'WhatsApp, social posts, anywhere.' },
@@ -575,11 +596,25 @@ function SharePanel({ promo, siteUrl, onSent }: { promo: Promotion; siteUrl: str
               {promo.emailsSent ? `Sent ${promo.emailsSent.toLocaleString()} so far · last ${prettyDay(promo.lastEmailedAt)}` : 'Not sent yet.'}
             </p>
           </div>
-          <button type="button" className="btn btn-outline btn-sm" disabled={!!sending} onClick={() => send(true)}>
-            <Icon name="send" /> {sending === 'test' ? 'Sending…' : 'Send test to me'}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn btn-outline btn-sm" onClick={onEdit}>
+              <Icon name="pencil" /> Edit email
+            </button>
+            <button type="button" className="btn btn-outline btn-sm" disabled={!!sending} onClick={() => send(true)}>
+              <Icon name="send" /> {sending === 'test' ? 'Sending…' : 'Send test to me'}
+            </button>
+          </div>
         </div>
-        {promo.emailBody && <p className="mt-4 rounded-lg bg-mist px-4 py-3 text-sm whitespace-pre-wrap text-muted">{promo.emailBody}</p>}
+        {promo.emailSubject && promo.emailBody ? (
+          <div className="mt-4">
+            <EmailPreview
+              compact
+              source={emailSource(promo, { subject: promo.emailSubject, body: promo.emailBody, design: readEmailDesign(promo.emailDesign) }, siteUrl, promo.campaign || undefined)}
+            />
+          </div>
+        ) : (
+          <p className="mt-4 rounded-lg bg-mist px-4 py-3 text-sm text-muted">Write the email before sending it.</p>
+        )}
         <div className="mt-5 grid gap-5 lg:grid-cols-2">
           <div className="space-y-2 text-sm">
             <p className="font-semibold">Audiences</p>
@@ -732,6 +767,7 @@ export function Promotions() {
           key="new"
           initial={editing}
           claimed={false}
+          siteUrl={siteUrl}
           onCancel={() => setEditing(null)}
           onSaved={saved}
         />
@@ -836,11 +872,21 @@ export function Promotions() {
                         key={String(promo.id)}
                         initial={editing!}
                         claimed={promo.redemptions > 0}
+                        siteUrl={siteUrl}
                         onCancel={() => setEditing(null)}
                         onSaved={saved}
                       />
                     ) : (
-                      <SharePanel key={String(promo.id)} promo={promo} siteUrl={siteUrl} onSent={load} />
+                      <SharePanel
+                        key={String(promo.id)}
+                        promo={promo}
+                        siteUrl={siteUrl}
+                        onSent={load}
+                        onEdit={() => {
+                          setSharing(null);
+                          setEditing(toDraft(promo));
+                        }}
+                      />
                     )}
                   </div>
                 )}

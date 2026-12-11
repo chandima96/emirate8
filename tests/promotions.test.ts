@@ -78,3 +78,29 @@ test('covered plans show the offer price; others keep the list price', () => {
   assert.equal(offerPrice(offer({}), 'agency-gold', 1999)?.price, 0);
   assert.equal(offerPrice(offer({}), 'agency-gold', 1999)?.note, 'Free for 6 months, then AED 1,999 / month');
 });
+
+test('offer email merges tags, formats the message and honours the design', async () => {
+  const { promotionEmail, readEmailDesign } = await import('../src/lib/promotionEmail');
+  const email = promotionEmail({
+    name: 'Sara Ahmed',
+    subject: '{{first_name}}, {{offer}} with {{code}}',
+    body: 'Hello **there**.\n\n- One\n- Two',
+    headline: 'Join Emirate08',
+    summary: '6 months free',
+    scope: 'any plan for agencies',
+    code: 'AGENCY6',
+    link: 'https://emirate08.ae/offer/AGENCY6',
+    endsAt: null,
+    design: { ctaLabel: 'Start free', highlights: ['Unlimited listings'], theme: 'sand', preheader: 'Hi {{first_name}}' },
+  });
+  assert.equal(email.subject, 'Sara, 6 months free with AGENCY6');
+  assert.equal(email.preheader, 'Hi Sara');
+  assert.match(email.html, /<strong[^>]*>there<\/strong>/);
+  assert.match(email.html, /<ul[^>]*><li[^>]*>One<\/li><li[^>]*>Two<\/li><\/ul>/);
+  assert.match(email.html, /Start free &rarr;/);
+  assert.match(email.html, /Unlimited listings/);
+  assert.match(email.text, /Start free: https:\/\/emirate08\.ae\/offer\/AGENCY6/);
+  assert.doesNotMatch(promotionEmail({ ...{ subject: 's', body: '<script>x</script>', headline: 'h', summary: 's', link: 'https://x.ae', endsAt: null } }).html, /<script>/);
+  assert.deepEqual(readEmailDesign({ theme: 'neon', highlights: ['', 'a'] }).theme, 'ink');
+  assert.deepEqual(readEmailDesign({ highlights: ['', 'a'] }).highlights, ['a']);
+});
