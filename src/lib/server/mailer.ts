@@ -145,8 +145,96 @@ function messageBody(to: string, from: string, name: string, temporaryPassword: 
   ].join('\r\n');
 }
 
+function multipartMessage({ to, from, subject, text, html }: { to: string; from: string; subject: string; text: string; html: string }) {
+  const boundary = `emirate08_${randomBytes(12).toString('hex')}`;
+  const escapeDots = (value: string) => value.split('\r\n').map((line) => (line.startsWith('.') ? `.${line}` : line)).join('\r\n');
+  return [
+    `From: Emirate08 <${from}>`,
+    `To: ${to}`,
+    `Subject: ${subject.replace(/[\r\n]+/g, ' ')}`,
+    'MIME-Version: 1.0',
+    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    '',
+    `--${boundary}`,
+    'Content-Type: text/plain; charset=UTF-8',
+    'Content-Transfer-Encoding: 8bit',
+    '',
+    escapeDots(text),
+    `--${boundary}`,
+    'Content-Type: text/html; charset=UTF-8',
+    'Content-Transfer-Encoding: 8bit',
+    '',
+    escapeDots(html),
+    `--${boundary}--`,
+  ].join('\r\n');
+}
+
+function credentialRejectionBody({ to, from, name, reason, fields, appUrl }: { to: string; from: string; name: string; reason: string; fields: string[]; appUrl: string }) {
+  const subject = 'Action needed: your Emirate08 verification';
+  const actionUrl = `${appUrl}/account`;
+  const text = [
+    `Hello ${name},`,
+    '',
+    'Our verification team reviewed your credentials and could not approve them yet.',
+    '',
+    'Reason from the verifier:',
+    reason,
+    ...(fields.length ? ['', `Fields to review: ${fields.join(', ')}`] : []),
+    '',
+    `Update and resubmit your details: ${actionUrl}`,
+    '',
+    'Emirate08',
+  ].join('\r\n');
+  const safeName = htmlEscape(name);
+  const safeReason = htmlEscape(reason).replace(/\r?\n/g, '<br>');
+  const safeFields = fields.map(htmlEscape).join(', ');
+  const html = `<!doctype html>
+<html lang="en"><body style="margin:0;padding:0;background:#f2f4f0;font-family:Arial,Helvetica,sans-serif;color:#172627;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">Your verification needs a correction before it can be approved.</div>
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f2f4f0;border-collapse:collapse">
+    <tr><td align="center" style="padding:32px 14px">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="width:100%;max-width:600px;border-collapse:separate;border-spacing:0;background:#ffffff;border:1px solid #e1e6df;border-radius:16px;overflow:hidden">
+        <tr><td style="padding:28px 34px;background:#142326">
+          <div style="font-size:20px;line-height:1.2;font-weight:700;letter-spacing:2px;color:#ffffff">EMIRATE<span style="color:#b6c9b3">08</span></div>
+          <div style="margin-top:9px;font-size:12px;line-height:1.5;letter-spacing:.5px;color:#d1ddd5">REAL ESTATE, MADE CLEAR</div>
+        </td></tr>
+        <tr><td style="padding:34px 34px 12px">
+          <p style="margin:0 0 10px;font-size:12px;line-height:1.5;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#a4453a">Verification update</p>
+          <h1 style="margin:0;font-size:27px;line-height:1.25;font-weight:700;color:#172627">Your verification needs a correction</h1>
+          <p style="margin:17px 0 0;font-size:15px;line-height:1.7;color:#586663">Hello ${safeName},<br>Our verification team reviewed your credentials and couldn’t approve them yet. Please review the note below, update your details and resubmit.</p>
+        </td></tr>
+        <tr><td style="padding:18px 34px 8px">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:separate;border-spacing:0;background:#fbf3f1;border:1px solid #efd6d1;border-radius:12px">
+            <tr><td style="padding:18px 20px 8px;font-size:11px;line-height:1.4;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#a4453a">Reason from the verifier</td></tr>
+            <tr><td style="padding:5px 20px 16px;font-size:14px;line-height:1.65;color:#172627">${safeReason}${safeFields ? `<br><br><strong style="color:#65726d">Fields to review</strong><br>${safeFields}` : ''}</td></tr>
+          </table>
+        </td></tr>
+        <tr><td style="padding:20px 34px 10px">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tr><td align="center" bgcolor="#173b36" style="border-radius:8px">
+            <a href="${htmlEscape(actionUrl)}" style="display:inline-block;padding:14px 23px;border:1px solid #173b36;border-radius:8px;color:#ffffff;font-size:14px;line-height:1.2;font-weight:700;text-decoration:none">Update and resubmit</a>
+          </td></tr></table>
+        </td></tr>
+        <tr><td style="padding:18px 34px;border-top:1px solid #e8ece7;background:#fbfcfa">
+          <p style="margin:0;font-size:12px;line-height:1.6;color:#7b8781">Emirate08 · Real estate workspace<br>This is an automated account email. Please don’t reply directly.</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body></html>`;
+  return multipartMessage({ to, from, subject, text, html });
+}
+
+export async function sendCredentialRejection({ to, name, reason, fields = [] }: { to: string; name: string; reason: string; fields?: string[] }) {
+  const config = smtpConfig();
+  await deliver(config, to, credentialRejectionBody({ to, from: config.from, name, reason, fields, appUrl: config.appUrl }));
+}
+
 export async function sendNewMemberCredentials({ to, name, temporaryPassword, agencyName, invitationToken }: { to: string; name: string; temporaryPassword?: string; agencyName?: string; invitationToken?: string }) {
   const config = smtpConfig();
+  await deliver(config, to, messageBody(to, config.from, name, temporaryPassword, config.appUrl, agencyName, invitationToken));
+}
+
+async function deliver(config: SmtpConfig, to: string, message: string) {
   const initialSocket = config.secure
     ? connectTLS({ host: config.host, port: config.port, servername: config.host })
     : connectTCP({ host: config.host, port: config.port });
@@ -180,7 +268,7 @@ export async function sendNewMemberCredentials({ to, name, temporaryPassword, ag
     await command(socket, buffer, `MAIL FROM:<${config.from}>`);
     await command(socket, buffer, `RCPT TO:<${to}>`);
     await command(socket, buffer, 'DATA');
-    socket.write(`${messageBody(to, config.from, name, temporaryPassword, config.appUrl, agencyName, invitationToken)}\r\n.\r\n`);
+    socket.write(`${message}\r\n.\r\n`);
     await response(socket, buffer);
     await command(socket, buffer, 'QUIT');
   } finally {

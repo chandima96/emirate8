@@ -6,7 +6,7 @@ import configPromise from '@payload-config';
 import { getPayload } from 'payload';
 import { generateExpiredPayloadCookie, generatePayloadCookie } from 'payload/shared';
 import { result, isRecord } from './result';
-import { generateTemporaryPassword, sendNewMemberCredentials, smtpFailureHint } from './mailer';
+import { generateTemporaryPassword, sendCredentialRejection, sendNewMemberCredentials, smtpFailureHint } from './mailer';
 import { PROMOTION_ACTIONS, promotionsControlRequest } from './promotions';
 
 const controlUsers = (user: any) =>
@@ -31,6 +31,36 @@ function controlUser(user: any) {
     role: controlRole(user),
     mustChangePassword: user.mustChangePassword === true,
   };
+}
+
+const CREDENTIAL_FIELD_LABELS: Record<string, string> = { fullName: 'Full Name', brn: 'RERA BRN', expiry: 'RERA Expire Date' };
+
+/** Tells a member their credentials were rejected: an in-app notification plus an email. Never fails the review. */
+async function notifyCredentialRejection(payload: any, member: Record<string, any>, review: { checks?: Record<string, boolean>; reason?: string; reviewedAt?: string }) {
+  const reason = review.reason || 'Your credentials could not be verified.';
+  const fields = Object.entries(review.checks || {})
+    .filter(([, passed]) => passed !== true)
+    .map(([key]) => CREDENTIAL_FIELD_LABELS[key] || key);
+  const [notification, email] = await Promise.allSettled([
+    payload.create({
+      collection: 'notifications',
+      data: {
+        recipient: member.id,
+        type: 'general',
+        title: 'Verification needs a correction',
+        message: fields.length ? `${reason} — Fields to review: ${fields.join(', ')}` : reason,
+        read: false,
+        delivery: 'in_app',
+        eventKey: `credential-review:${member.id}:${review.reviewedAt || Date.now()}`,
+      },
+      overrideAccess: true,
+    }),
+    member.email
+      ? sendCredentialRejection({ to: member.email, name: member.name || member.email, reason, fields })
+      : Promise.reject(new Error('Member has no email address.')),
+  ]);
+  if (notification.status === 'rejected') console.error('[control-room] Rejection notification failed:', notification.reason);
+  if (email.status === 'rejected') console.error('[control-room] Rejection email failed:', email.reason);
 }
 
 const ANALYTICS_DAYS = 90;
@@ -414,6 +444,9 @@ export async function adminRequest(body: unknown, headers: Headers) {
     if (!Object.keys(data).length) return result({ error: 'No valid member changes were supplied.' }, { status: 400 });
     const member = await payload.update({ collection: 'members', id: body.id, overrideAccess: true, data });
     if (trialProfile) await syncStripeTrialEnd(member as Record<string, any>);
+    if (data.credentialStatus === 'rejected' && data.profile?.credentialReview) {
+      await notifyCredentialRejection(payload, member as Record<string, any>, data.profile.credentialReview);
+    }
     return result({
       member: { id: member.id, credentialStatus: member.credentialStatus, adminAccess: member.adminAccess },
     });
