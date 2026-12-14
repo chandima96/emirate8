@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from '@/components/providers/SessionProvider';
+import { useAgencyWorkspace, type AgencyInvitation, type AgencyTeamMember } from '@/components/providers/AgencyWorkspaceProvider';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { Icon } from '@/components/ui/Icon';
 import { Badge } from '@/components/ui/badge';
@@ -16,28 +16,11 @@ import {
   DashboardMetrics,
   PanelHeader,
   RecentListings,
-  type DashboardListing,
 } from './DashboardPanels';
 import { AgencyDashboardSkeleton } from './PageSkeletons';
 import { TrialChecklist } from './TrialChecklist';
 
-type TeamMember = { id: string | number; name: string; email: string; photo?: string; agencyRole: string };
-type Invitation = {
-  id: string | number;
-  name?: string;
-  email: string;
-  status: string;
-  role: string;
-  expiresAt?: string;
-};
-type AgencyData = {
-  properties: DashboardListing[];
-  team: TeamMember[];
-  invitations: Invitation[];
-  notifications: { id: string | number; title: string; message: string; read: boolean; createdAt: string }[];
-};
-
-function TeamPanel({ members, invitations }: { members: TeamMember[]; invitations: Invitation[] }) {
+function TeamPanel({ members, invitations }: { members: AgencyTeamMember[]; invitations: AgencyInvitation[] }) {
   return (
     <Card>
       <PanelHeader title="Agency team" href="/agency-team" action="Manage team" />
@@ -94,34 +77,7 @@ function TeamPanel({ members, invitations }: { members: TeamMember[]; invitation
 }
 
 function AgencyOverview({ user }: { user: ReturnType<typeof useSession>['user'] }) {
-  const [data, setData] = useState<AgencyData | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch('/api/role-workspace?agencyDashboard=1', {
-      credentials: 'same-origin',
-      cache: 'no-store',
-      signal: controller.signal,
-    })
-      .then((response) => {
-        if (!response.ok) throw new Error('Agency dashboard unavailable');
-        return response.json() as Promise<AgencyData>;
-      })
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        const now = Date.now();
-        const invitations = result.invitations.filter(
-          (item) => item.status === 'pending' && (!item.expiresAt || Date.parse(item.expiresAt) > now),
-        );
-        setData({ ...result, invitations });
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setFailed(true);
-      });
-    return () => controller.abort();
-  }, [attempt]);
+  const { data, failed, reload } = useAgencyWorkspace();
 
   if (!data && !failed) return <AgencyDashboardSkeleton />;
 
@@ -142,7 +98,7 @@ function AgencyOverview({ user }: { user: ReturnType<typeof useSession>['user'] 
     <TrialChecklist user={user} audience="agency" />
     </>
   );
-  if (failed)
+  if (!data)
     return (
       <div className="mx-auto max-w-[1240px] space-y-5">
         {header}
@@ -152,10 +108,7 @@ function AgencyOverview({ user }: { user: ReturnType<typeof useSession>['user'] 
             <Button
               type="button"
               variant="outline"
-              onClick={() => {
-                setFailed(false);
-                setAttempt((value) => value + 1);
-              }}
+              onClick={reload}
             >
               Try again
             </Button>
@@ -163,7 +116,8 @@ function AgencyOverview({ user }: { user: ReturnType<typeof useSession>['user'] 
         </Card>
       </div>
     );
-  const { properties, team, invitations: pending, notifications } = data;
+  const { properties, team, invitations, notifications, loadedAt } = data;
+  const pending = invitations.filter((item) => item.status === 'pending' && (!item.expiresAt || Date.parse(item.expiresAt) > loadedAt));
   const openEnquiries = inbox(user).filter((item) => item.status !== 'replied').length;
   const unread = notifications.filter((item) => !item.read).length;
 

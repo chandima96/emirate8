@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Icon } from '@/components/ui/Icon';
 import { useFeedback } from '@/components/providers/FeedbackProvider';
+import { useAgencyWorkspace } from '@/components/providers/AgencyWorkspaceProvider';
 import { useStoreVersion } from '@/hooks/useStore';
 import {
   agencies,
@@ -44,7 +45,7 @@ import {
 import { BrokerPublicProfile } from './BrokerPublicProfile';
 import { AiAutofill, type AiSummary } from './AiAutofill';
 import {
-  featOrder, featuredListings, initDraft, isActivePortfolioListing, isDirty,
+  agencyPortfolioListings, featOrder, featuredListings, initDraft, isActivePortfolioListing, isDirty,
   persistDraft, portfolioSectionCompletion, portfolioSlugIssue,
 } from './builder/draft';
 import { TagInput } from './builder/TagInput';
@@ -159,17 +160,13 @@ export function BrokerProfileBuilder() {
   };
   const LABEL = (k: string) => (isA && LABELS_AGENCY[k]) || LABELS[k] || k;
   const currentAgency = user?.agency?.agencyRole === 'agency_broker' && user.agency.name ? { id: user.agency.agencyId, name: user.agency.name } : null;
-  /* agency: team, invitations and agency + team listings from the workspace API */
-  const [ws, setWs] = useState<{ loaded: boolean; team: any[]; invitations: any[]; properties: any[] }>({ loaded: false, team: [], invitations: [], properties: [] });
-  const loadWs = () =>
-    fetch('/api/role-workspace?agencyDashboard=1', { credentials: 'same-origin', cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
-      // A failed request still ends the loading state (the Team section then shows its empty state).
-      .then((d) => setWs(d ? { loaded: true, team: (d.team || []).filter((m: any) => m.agencyRole === 'agency_broker'), invitations: (d.invitations || []).filter((x: any) => x.status === 'pending'), properties: d.properties || [] } : (w) => ({ ...w, loaded: true })))
-      .catch(() => setWs((w) => ({ ...w, loaded: true })));
-  useEffect(() => {
-    if (isA) loadWs();
-  }, [isA]);
+  const { data: workspace, portfolioTeam, failed: workspaceFailed, reload: loadWs } = useAgencyWorkspace();
+  const ws = {
+    loaded: !!workspace || workspaceFailed,
+    team: portfolioTeam,
+    invitations: (workspace?.invitations || []).filter((item) => item.status === 'pending'),
+    properties: workspace?.properties || [],
+  };
   const agencyList = agencies();
   const dirty = isDirty(D);
   const published = currentUser().portfolio || {};
@@ -1336,7 +1333,7 @@ export function BrokerProfileBuilder() {
   /* listings: featured switches apply to listings immediately (same as before); order lives in the draft */
   /* agency: its own listings plus the team's, from the workspace API (own ones stay editable locally) */
   const ownListings: any[] = isA
-    ? [...data().listings, ...ws.properties].filter((l, i, all) => all.findIndex((x) => String(x.id) === String(l.id)) === i).map((l) => ({ ...l, display: l.display || {} }))
+    ? agencyPortfolioListings(data().listings, ws.properties).map((l) => ({ ...l, display: l.display || {} }))
     : data().listings;
   const isOwn = (l: any) => data().listings.some((x) => String(x.id) === String(l.id));
   const agentOf = (l: any) => {

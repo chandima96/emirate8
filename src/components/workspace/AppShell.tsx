@@ -9,7 +9,8 @@ import { Wordmark } from '@/components/layout/Wordmark';
 import { Icon } from '@/components/ui/Icon';
 import { BrokerRegistrationPanel } from '@/components/auth/BrokerRegistrationPanel';
 import { WorkspacePageSkeleton } from './PageSkeletons';
-import { BrokerCompletionBanner } from './BrokerCompletionBanner';
+import { PortfolioCompletionBanner } from './PortfolioCompletionBanner';
+import { AgencyWorkspaceProvider } from '@/components/providers/AgencyWorkspaceProvider';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { useSession } from '@/components/providers/SessionProvider';
 import { UserAvatar } from '@/components/ui/UserAvatar';
@@ -444,8 +445,17 @@ export function AppShell({ children }) {
         </div>
       </header>
       <main id="main" className="px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-        {allowed && role === 'broker' && <BrokerCompletionBanner key={pathname} user={user} />}
-        {allowed ? children : <WorkspacePageSkeleton pathname={pathname} role={role} />}
+        {!allowed ? <WorkspacePageSkeleton pathname={pathname} role={role} /> : role === 'agency' ? (
+          <AgencyWorkspaceProvider key={JSON.stringify([user.id, user.agency?.agencyId || user.agencyId])}>
+            <PortfolioCompletionBanner user={user} agency />
+            {children}
+          </AgencyWorkspaceProvider>
+        ) : (
+          <>
+            {role === 'broker' && <PortfolioCompletionBanner user={user} />}
+            {children}
+          </>
+        )}
       </main>
     </div>
   );

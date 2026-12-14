@@ -4,6 +4,7 @@ import { userMessage } from '@/lib/userError';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from '@/components/providers/SessionProvider';
+import { useAgencyWorkspace } from '@/components/providers/AgencyWorkspaceProvider';
 import { useFeedback } from '@/components/providers/FeedbackProvider';
 import { Icon } from '@/components/ui/Icon';
 import { PropertyCard } from '@/components/property/PropertyCard';
@@ -158,7 +159,7 @@ export function DeveloperDashboard() {
 export function AgencyTeamDashboard() {
   const { user } = useSession();
   const { toast, confirm } = useFeedback();
-  const [data, setData] = useState<any>(null);
+  const { data, failed, reload: load } = useAgencyWorkspace();
   const [form, setForm] = useState({ name: '', email: '', role: 'agency_broker' });
   const [search, setSearch] = useState('');
   const [matches, setMatches] = useState<any[]>([]);
@@ -166,11 +167,9 @@ export function AgencyTeamDashboard() {
   const brokerSearchRequest = useRef(0);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const loading = data === null && !message;
+  const loading = data === null && !failed && !message;
   const members = data?.team || [];
   const invitations = (data?.invitations || []).filter((item: any) => item.status === 'pending');
-  const load = () => loadWorkspace('?agencyTeam=1').then(setData).catch((error) => setMessage(userMessage(error)));
-  useEffect(() => { void load(); }, []);
 
   const invite = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -260,7 +259,7 @@ export function AgencyTeamDashboard() {
           <select className="select" value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })}><option value="agency_broker">Broker</option><option value="agency_manager">Manager</option><option value="agency_viewer">Viewer</option></select>
           <button className="btn btn-dark" disabled={busy}>{busy ? 'Sending…' : 'Send invite'}</button>
         </form>
-        {message && <p className="mt-3 text-sm text-muted" role="status">{message}</p>}
+        {(message || failed) && <p className="mt-3 text-sm text-muted" role="status">{message || 'Could not load the agency team.'}</p>}
       </section>
 
       <section className="card p-5 sm:p-6">

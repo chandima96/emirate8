@@ -969,27 +969,49 @@
   }
 }
 .broker-completion {
-  border: 1px solid color-mix(in srgb, var(--mint) 65%, var(--navy));
-  background: radial-gradient(ellipse at top left, color-mix(in srgb, var(--mint) 23%, var(--navy)), transparent 62%), var(--navy);
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--navy) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--mint) 58%, var(--navy));
+  background: linear-gradient(110deg, color-mix(in srgb, var(--mint) 16%, var(--navy)), var(--navy) 50%, var(--ink-2));
+  box-shadow: 0 0 16px color-mix(in srgb, var(--mint) 24%, transparent), 0 4px 16px color-mix(in srgb, var(--navy) 12%, transparent);
 }
+.broker-completion__emblem {
+  filter: drop-shadow(0 2px 2px var(--navy)) drop-shadow(0 0 8px color-mix(in srgb, var(--mint) 34%, transparent));
+}
+.broker-completion::before,
 .broker-completion[data-incomplete='true']::after {
   content: '';
   position: absolute;
-  inset: 0;
+  z-index: -1;
   pointer-events: none;
-  border-radius: inherit;
-  box-shadow: 0 0 0 1px var(--mint), 0 0 18px color-mix(in srgb, var(--mint) 58%, transparent);
-  opacity: .6;
+}
+.broker-completion::before {
+  inset: -24% -30%;
+  background:
+    radial-gradient(ellipse 49% 120% at 40% -18%, transparent 65%, color-mix(in srgb, var(--mint) 8%, transparent) 84%, color-mix(in srgb, var(--mint) 37%, transparent) 94%, transparent 100%),
+    radial-gradient(ellipse 53% 135% at 77% 140%, transparent 65%, color-mix(in srgb, var(--sky) 26%, transparent) 84%, color-mix(in srgb, var(--violet) 16%, transparent) 90%, transparent 100%);
+}
+.broker-completion[data-incomplete='true']::after {
+  bottom: 0;
+  left: 25%;
+  width: 50%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--mint) 40%, var(--white) 53%, var(--sky) 65%, transparent);
+  filter: drop-shadow(0 -1px 4px var(--mint));
 }
 @media (prefers-reduced-motion: no-preference) {
+  .broker-completion[data-incomplete='true']::before {
+    animation: brokerCompletionFlow 7s ease-in-out infinite alternate;
+  }
   .broker-completion[data-incomplete='true']::after {
-    animation: brokerCompletionGlow 2.4s ease-in-out 2;
+    animation: brokerCompletionEdge 7s ease-in-out infinite alternate;
   }
 }
-@keyframes brokerCompletionGlow {
-  0%, 100% { opacity: .6; }
-  50% { opacity: 1; }
+@keyframes brokerCompletionFlow {
+  from { transform: translate(-15%, 6%) rotate(-2deg); }
+  to { transform: translate(16%, -6%) rotate(2deg); }
+}
+@keyframes brokerCompletionEdge {
+  from { transform: translateX(-72%); }
+  to { transform: translateX(72%); }
 }
 
 @keyframes megaIn {

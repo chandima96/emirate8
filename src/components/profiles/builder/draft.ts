@@ -14,7 +14,18 @@ export function isActivePortfolioListing(listing: { status?: string; display?: {
   return listing.status === 'published' && listing.display?.visible !== false;
 }
 
-/** The broker dashboard and editor measure the same sections against the current draft. */
+/** Local edits take precedence over the agency dashboard's copy of the same listing. */
+export function agencyPortfolioListings(local: any[], agency: any[]) {
+  const seen = new Set<string>();
+  return [...local, ...agency].filter((listing) => {
+    const id = String(listing.id);
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
+
+/** Sections follow the order in the corresponding portfolio editor. */
 export function portfolioSectionCompletion(
   profile: Record<string, any>,
   user: { id: string | number; credentialStatus?: string },
@@ -23,15 +34,18 @@ export function portfolioSectionCompletion(
 ): Record<string, boolean> {
   const hasText = (value: unknown) => Boolean(String(value ?? '').trim());
   const agency = agencyTeam !== undefined;
+  const reviews = profile.reviewSources?.length > 0;
   return {
     identity: hasText(profile.displayName) && (agency || hasText(profile.title)) && hasText(profile.headline) && hasText(profile.intro) && !!profile.photo,
     about: hasText(profile.bio) && profile.specialties?.length > 0,
     areas: profile.areas?.length > 0,
     credentials: user.credentialStatus === 'verified',
     contact: hasText(profile.publicEmail) || hasText(profile.publicPhone),
-    reviews: profile.reviewSources?.length > 0,
-    portfolio: hasActiveListing,
-    ...(agency && { team: agencyTeam.some((member) => member.verified && member.isPublic && profile.teamMeta?.[String(member.id)]?.visible !== false) }),
+    ...(agency ? {
+      portfolio: hasActiveListing,
+      team: agencyTeam.some((member) => member.verified && member.isPublic && profile.teamMeta?.[String(member.id)]?.visible !== false),
+      reviews,
+    } : { reviews, portfolio: hasActiveListing }),
     visibility: profile.isPublic !== false && (agency || !portfolioSlugIssue(profile.slug || '', user.id)),
   };
 }
