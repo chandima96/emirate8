@@ -5,6 +5,7 @@ import { getPayload } from 'payload';
 import { result, isRecord } from './result';
 import { authenticate } from './auth';
 import { confirmationCodeEmail } from './emailTemplates';
+import { pendingInvitationsFor, summarizeInvitation } from './agencyInvitations';
 
 /*
  * Email sign-up without creating the account up front.
@@ -153,7 +154,7 @@ export async function completeRegistration(code: unknown, requestHeaders: Header
     return response;
   }
 
-  return authenticate(
+  const registered = await authenticate(
     {
       action: 'register',
       name: pending.name,
@@ -165,4 +166,15 @@ export async function completeRegistration(code: unknown, requestHeaders: Header
     },
     requestHeaders,
   );
+  if (registered.status >= 400) return registered;
+
+  // The email is now confirmed, so it is safe to say which agencies invited it. The person then joins or declines.
+  try {
+    const payload = await getPayload({ config: await configPromise });
+    const invitations = (await pendingInvitationsFor(payload, pending.email)).map(summarizeInvitation);
+    if (invitations.length) registered.data = { ...registered.data, invitations };
+  } catch (error) {
+    console.error('[signup] Looking up agency invitations failed:', error);
+  }
+  return registered;
 }

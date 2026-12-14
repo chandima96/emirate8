@@ -6,6 +6,7 @@ import configPromise from '@payload-config';
 import { cookieOptions } from '@/lib/server/http';
 import { encodeTicket, googlePassword, proSignupCookie } from '@/lib/server/proSignup';
 import { signInWithoutPassword } from '@/lib/server/googleSignIn';
+import { pendingInvitationsFor } from '@/lib/server/agencyInvitations';
 
 const STATE_COOKIE = 'e08-google-oauth-state';
 
@@ -149,9 +150,12 @@ export async function GET(request: Request) {
     if (!sessionToken) return redirectWithError(origin, 'google-login-failed', professional);
 
     // A brand-new account picks its account type first (buyer → home, professionals → set-up).
+    // If an agency invited this email, it first chooses to join that agency or decline.
+    const invitation = createdAccount ? (await pendingInvitationsFor(payload, email))[0] : null;
     const next = stateData.next || '/';
-    const destination =
-      createdAccount && !next.startsWith('/register/professional')
+    const destination = invitation
+      ? `/agency-invite?token=${encodeURIComponent(invitation.token)}`
+      : createdAccount && !next.startsWith('/register/professional')
         ? `/register/professional${next !== '/' ? `?${new URLSearchParams({ next })}` : ''}`
         : next;
     const response = NextResponse.redirect(`${origin}${destination}`);

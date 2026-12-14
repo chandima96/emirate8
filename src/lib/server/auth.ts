@@ -8,7 +8,7 @@ import { getPayload } from 'payload';
 import { PLAN_CATALOG } from '@/config/plans';
 import { googlePassword, ticketFromHeaders } from './proSignup';
 
-function safeMember(user: Record<string, any>) {
+export function safeMember(user: Record<string, any>) {
   const profile = user.profile && typeof user.profile === 'object' ? user.profile : {};
   return {
     ...profile,

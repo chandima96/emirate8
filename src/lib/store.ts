@@ -24,6 +24,7 @@ import { PLANS, STATUS, LEGACY_STATUS, USD_PEG } from '@/config/reference';
 import { planIdForAudience, demoPlanPrice, effectivePlan } from '@/config/plans';
 import { IMG, PIMG } from '@/config/images';
 import { mediaDisplayURL } from './mediaURL';
+import { resetAiCredits } from './aiCreditsStore';
 import { profileExtras } from './brokerProfile';
 import {
   setPublicData,
@@ -179,11 +180,14 @@ let lastPublicRefreshAt = 0;
 
 export function setCurrentUser(user) {
   activeUser = user || null;
+  // Plan or trial changes alter the AI-credit allowance shown in Profile, Listings and Subscription.
+  resetAiCredits();
   if (!activeUser) setAuthenticated(false);
 }
 
 async function activateUser(user) {
   activeUser = user || null;
+  resetAiCredits();
   if (!activeUser) {
     setAuthenticated(false);
     return;
@@ -404,6 +408,7 @@ export function signIn(userId, remember) {
 export function signOut() {
   authenticateAction({ action: 'logout' }).catch(() => undefined);
   activeUser = null;
+  resetAiCredits({ reload: false });
   setAuthenticated(false);
 }
 
@@ -474,7 +479,8 @@ export async function completeRegistration(code) {
       return { ok: false, expired: !!result.expired, message: result.error || 'Could not confirm your email.' };
     await activateUser(result.user);
     write('session', { userId: result.user.id });
-    return { ok: true, user: currentUser() };
+    // Agencies that invited this (now confirmed) email; the sign-up asks the person to join or decline each.
+    return { ok: true, user: currentUser(), invitations: Array.isArray(result.invitations) ? result.invitations : [] };
   } catch (error) {
     return { ok: false, message: error?.message || 'Could not reach the server.' };
   }

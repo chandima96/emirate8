@@ -3,53 +3,19 @@
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { Icon } from '@/components/ui/Icon';
+import { aiCreditsFailed, aiCreditsSnapshot, refreshAiCredits, subscribeAiCredits, type AiCredits } from '@/lib/aiCreditsStore';
 import './ai-credits.css';
 
-/* AI-credit balance shared by every AI widget on the page (listing autofill, profile autofill, translation).
- * Loaded once from /api/ai-credits; AI routes return `credits` with each answer, which updates every view. */
+/* AI-credit balance UI. The shared balance lives in src/lib/aiCreditsStore.ts, which store.ts resets
+ * whenever the signed-in user or their plan changes. */
 
-export type AiCredits = { allowance: number; used: number; remaining: number; resetsAt: string; shared: boolean; enforced: boolean };
-
-let state: AiCredits | null = null;
-/** True once a load finished without a balance (signed out, network error): stop showing the placeholder. */
-let failed = false;
-let loading: Promise<void> | null = null;
-const listeners = new Set<() => void>();
-const emit = () => listeners.forEach((fn) => fn());
-
-export function setAiCredits(next: unknown) {
-  if (!next || typeof next !== 'object' || typeof (next as AiCredits).remaining !== 'number') return;
-  state = next as AiCredits;
-  failed = false;
-  emit();
-}
-
-export function refreshAiCredits() {
-  loading ||= fetch('/api/ai-credits', { credentials: 'same-origin', cache: 'no-store' })
-    .then((r) => (r.ok ? r.json() : null))
-    .then((json) => setAiCredits(json?.credits))
-    .catch(() => {})
-    .finally(() => {
-      loading = null;
-      if (!state && !failed) { failed = true; emit(); }
-    });
-  return loading;
-}
-
-/** Read an AI route's JSON reply and pick up the balance it carries (success, 402 and other errors alike). */
-export async function readAiResponse(response: Response) {
-  const json = await response.json().catch(() => ({}));
-  setAiCredits(json?.credits);
-  return json;
-}
-
-const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+export { setAiCredits, refreshAiCredits, readAiResponse, resetAiCredits, type AiCredits } from '@/lib/aiCreditsStore';
 
 export function useAiCredits() {
-  const credits = useSyncExternalStore(subscribe, () => state, () => null);
-  const loadFailed = useSyncExternalStore(subscribe, () => failed, () => false);
+  const credits = useSyncExternalStore(subscribeAiCredits, aiCreditsSnapshot, () => null);
+  const loadFailed = useSyncExternalStore(subscribeAiCredits, aiCreditsFailed, () => false);
   useEffect(() => {
-    if (!state) refreshAiCredits();
+    if (!aiCreditsSnapshot()) refreshAiCredits();
   }, []);
   return {
     credits,

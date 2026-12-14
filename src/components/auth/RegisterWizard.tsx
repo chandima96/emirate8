@@ -292,8 +292,10 @@ function SignupFlow({ qType, qPlan, qPromo, next, stay }) {
   }, [qType, startUser, proHref, router]);
 
   // Everyone registers as a buyer, then picks an account type (buyer → home, professional → set-up).
-  const confirmed = () => {
-    if (qType) router.push(proHref);
+  // Someone who joined an inviting agency at sign-up already has their role, so they go to the workspace.
+  const confirmed = (joinedAgency?: string) => {
+    if (joinedAgency) window.location.assign('/dashboard');
+    else if (qType) router.push(proHref);
     else {
       const params = new URLSearchParams();
       if (qPromo) params.set('promo', qPromo);
@@ -363,7 +365,7 @@ function EmailConfirm({
   email: signupEmail = '',
   onBack,
 }: {
-  onConfirmed: () => void;
+  onConfirmed: (joinedAgency?: string) => void;
   signup?: boolean;
   email?: string;
   onBack?: () => void;
@@ -379,6 +381,8 @@ function EmailConfirm({
   const refs = useRef<Array<HTMLInputElement | null>>([]);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const sentOnce = useRef(false);
+  // After the code is confirmed: agencies that invited this email, to join or decline.
+  const [invitations, setInvitations] = useState<AgencyInvitation[]>([]);
 
   const send = async (manual = false) => {
     setSending(true);
@@ -436,6 +440,11 @@ function EmailConfirm({
       refs.current[0]?.focus();
       return;
     }
+    const invitations = 'invitations' in result && Array.isArray(result.invitations) ? (result.invitations as AgencyInvitation[]) : [];
+    if (invitations.length) {
+      setInvitations(invitations);
+      return;
+    }
     setDone(true);
   };
 
@@ -468,6 +477,17 @@ function EmailConfirm({
   }, [done]);
 
   if (done) return null;
+  if (invitations.length) {
+    return (
+      <InvitationChoice
+        invitations={invitations}
+        onFinished={(joinedAgency) => {
+          if (joinedAgency) onConfirmed(joinedAgency);
+          else setDone(true);
+        }}
+      />
+    );
+  }
 
   return (
     <div>
@@ -1353,5 +1373,74 @@ function ProfessionalWizard({ user, qType, qPlan, qPromo, cancelled, onUpgraded,
         </div>
       </form>
     </section>
+  );
+}
+
+/* ======================================================================= */
+/* Agency invitations — shown once the new account's email is confirmed     */
+/* ======================================================================= */
+
+type AgencyInvitation = { id: string | number; agencyName: string; roleLabel: string };
+
+/**
+ * The confirmed email has pending agency invitations. Each one is joined or declined; joining one makes the
+ * account that agency's member, so the rest are left for later (they stay in the inbox and notifications).
+ */
+function InvitationChoice({ invitations, onFinished }: { invitations: AgencyInvitation[]; onFinished: (joinedAgency?: string) => void }) {
+  const { toast } = useFeedback();
+  const [index, setIndex] = useState(0);
+  const [busy, setBusy] = useState<'' | 'join' | 'decline'>('');
+  const [error, setError] = useState('');
+  const invitation = invitations[index];
+
+  const act = async (choice: 'join' | 'decline') => {
+    setBusy(choice);
+    setError('');
+    const response = await fetch('/api/role-workspace', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ action: choice === 'join' ? 'accept-team-invite' : 'decline-team-invite', invitationId: invitation.id }),
+    }).catch(() => null);
+    const result = response ? await response.json().catch(() => ({})) : {};
+    setBusy('');
+    if (!response?.ok) {
+      setError(result.error || 'Could not update this invitation. Please try again.');
+      return;
+    }
+    if (choice === 'join') {
+      toast(`You've joined ${invitation.agencyName}.`, { icon: 'check-circle' });
+      onFinished(invitation.agencyName);
+      return;
+    }
+    if (index + 1 < invitations.length) setIndex(index + 1);
+    else onFinished();
+  };
+
+  return (
+    <div>
+      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-mist text-ink">
+        <i className="bi bi-envelope-paper h-5 w-5" aria-hidden="true" />
+      </span>
+      <h2 className="h2 mt-6 text-[26px] lg:text-[30px]" tabIndex={-1} data-step-heading>
+        You&apos;re <em className="f font-normal">Invited.</em>
+      </h2>
+      <p className="mt-3 text-[14px] leading-6 text-muted">
+        Your email is confirmed. <strong className="text-ink">{invitation.agencyName}</strong> has invited you to join its team as{' '}
+        <strong className="text-ink">{invitation.roleLabel}</strong>.
+      </p>
+      <p className="mt-2 text-[13px] leading-5 text-muted">
+        Join to work in the agency&apos;s workspace, or decline and continue with your own account. We&apos;ll let the agency know.
+      </p>
+      {error && <p className="mt-4 rounded-lg border border-danger/20 bg-danger-soft px-3.5 py-2.5 text-[13px] leading-5 text-danger" role="alert">{error}</p>}
+      <div className="mt-8 flex flex-col gap-3 border-t border-line pt-5 sm:flex-row-reverse">
+        <button type="button" className="auth-press btn btn-dark btn-lg sm:flex-1" disabled={!!busy} aria-busy={busy === 'join'} onClick={() => act('join')}>
+          {busy === 'join' ? 'Joining…' : `Join ${invitation.agencyName}`}
+        </button>
+        <button type="button" className="auth-press btn btn-outline btn-lg sm:flex-1" disabled={!!busy} aria-busy={busy === 'decline'} onClick={() => act('decline')}>
+          {busy === 'decline' ? 'Declining…' : 'Decline invitation'}
+        </button>
+      </div>
+    </div>
   );
 }

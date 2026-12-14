@@ -60,20 +60,24 @@ function htmlEscape(value: string) {
   return value.replace(/[&<>'"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' })[character] || character);
 }
 
-function messageBody(to: string, from: string, name: string, temporaryPassword: string | undefined, appUrl: string, agencyName?: string, invitationToken?: string) {
-  const subject = agencyName ? `Your ${agencyName} team account is ready` : 'Your Emirate08 account is ready';
+function messageBody(to: string, from: string, name: string, temporaryPassword: string | undefined, appUrl: string, agencyName?: string, invitationToken?: string, newAccount = false) {
+  const subject = agencyName ? (invitationToken ? `You're invited to join ${agencyName} on Emirate08` : `Your ${agencyName} team account is ready`) : 'Your Emirate08 account is ready';
   const loginUrl = invitationToken ? `${appUrl}/agency-invite?token=${encodeURIComponent(invitationToken)}` : `${appUrl}/login?next=%2Fdashboard`;
   const text = [
     `Hello ${name},`,
     '',
     agencyName ? `You have been invited to join ${agencyName} on Emirate08.` : 'An Emirate08 account has been created for you by an administrator.',
     '',
-    `Username: ${to}`,
-    ...(temporaryPassword ? [`Temporary password: ${temporaryPassword}`] : ['You already have an account. Sign in to accept this invitation.']),
+    `${newAccount ? 'Email' : 'Username'}: ${to}`,
+    ...(temporaryPassword
+      ? [`Temporary password: ${temporaryPassword}`]
+      : newAccount
+        ? ['Open the link below to choose your password and create your account. The link expires in 7 days.']
+        : ['You already have an account. Sign in to accept this invitation.']),
     '',
-    `Sign in: ${loginUrl}`,
+    `${newAccount ? 'Accept invitation' : 'Sign in'}: ${loginUrl}`,
     '',
-    temporaryPassword ? 'Please sign in and change this temporary password immediately.' : 'Sign in to accept this invitation and join the agency team.',
+    temporaryPassword ? 'Please sign in and change this temporary password immediately.' : newAccount ? 'You can also decline the invitation from the same link.' : 'Sign in to accept this invitation and join the agency team.',
     '',
     'Emirate08',
   ].join('\r\n');
@@ -103,8 +107,8 @@ function messageBody(to: string, from: string, name: string, temporaryPassword: 
         </td></tr>
         <tr><td style="padding:18px 34px 8px">
           <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:separate;border-spacing:0;background:#f6f8f4;border:1px solid #e1e7df;border-radius:12px">
-            <tr><td style="padding:18px 20px 8px;font-size:11px;line-height:1.4;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#718175">${temporaryPassword ? 'Your temporary sign-in details' : 'Your account email'}</td></tr>
-            <tr><td style="padding:5px 20px 16px;font-size:14px;line-height:1.65;color:#172627"><strong style="color:#65726d">Email</strong><br><span style="overflow-wrap:anywhere">${safeEmail}</span>${temporaryPassword ? `<br><br><strong style="color:#65726d">Temporary password</strong><br><span style="display:inline-block;margin-top:5px;padding:9px 12px;border:1px solid #dce4db;border-radius:7px;background:#ffffff;font-family:Consolas,Monaco,monospace;font-size:16px;letter-spacing:.5px">${safePassword}</span>` : '<br><span style="color:#65726d">Use your existing password to sign in.</span>'}</td></tr>
+            <tr><td style="padding:18px 20px 8px;font-size:11px;line-height:1.4;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#718175">${temporaryPassword ? 'Your temporary sign-in details' : newAccount ? 'Invitation for' : 'Your account email'}</td></tr>
+            <tr><td style="padding:5px 20px 16px;font-size:14px;line-height:1.65;color:#172627"><strong style="color:#65726d">Email</strong><br><span style="overflow-wrap:anywhere">${safeEmail}</span>${temporaryPassword ? `<br><br><strong style="color:#65726d">Temporary password</strong><br><span style="display:inline-block;margin-top:5px;padding:9px 12px;border:1px solid #dce4db;border-radius:7px;background:#ffffff;font-family:Consolas,Monaco,monospace;font-size:16px;letter-spacing:.5px">${safePassword}</span>` : newAccount ? '<br><span style="color:#65726d">You’ll choose your own password when you accept.</span>' : '<br><span style="color:#65726d">Use your existing password to sign in.</span>'}</td></tr>
           </table>
         </td></tr>
         <tr><td style="padding:20px 34px 10px">
@@ -113,7 +117,7 @@ function messageBody(to: string, from: string, name: string, temporaryPassword: 
           </td></tr></table>
         </td></tr>
         <tr><td style="padding:12px 34px 30px">
-          <p style="margin:0;font-size:13px;line-height:1.7;color:#687571">${temporaryPassword ? 'For your security, change your temporary password as soon as you sign in.' : 'Sign in with your existing account to accept and join the team.'} If you weren’t expecting this email, you can ignore it or contact your agency.</p>
+          <p style="margin:0;font-size:13px;line-height:1.7;color:#687571">${temporaryPassword ? 'For your security, change your temporary password as soon as you sign in.' : newAccount ? 'The link expires in 7 days. You can also decline the invitation from the same page.' : 'Sign in with your existing account to accept and join the team.'} If you weren’t expecting this email, you can ignore it or contact your agency.</p>
         </td></tr>
         <tr><td style="padding:18px 34px;border-top:1px solid #e8ece7;background:#fbfcfa">
           <p style="margin:0;font-size:12px;line-height:1.6;color:#7b8781">Emirate08 · Real estate workspace<br>This is an automated account email. Please don’t reply directly.</p>
@@ -287,9 +291,9 @@ export async function sendCredentialRejection({ to, name, reason, fields = [] }:
   await deliver(config, to, credentialRejectionBody({ to, from: config.from, name, reason, fields, appUrl: config.appUrl }));
 }
 
-export async function sendNewMemberCredentials({ to, name, temporaryPassword, agencyName, invitationToken }: { to: string; name: string; temporaryPassword?: string; agencyName?: string; invitationToken?: string }) {
+export async function sendNewMemberCredentials({ to, name, temporaryPassword, agencyName, invitationToken, newAccount = false }: { to: string; name: string; temporaryPassword?: string; agencyName?: string; invitationToken?: string; newAccount?: boolean }) {
   const config = smtpConfig();
-  await deliver(config, to, messageBody(to, config.from, name, temporaryPassword, config.appUrl, agencyName, invitationToken));
+  await deliver(config, to, messageBody(to, config.from, name, temporaryPassword, config.appUrl, agencyName, invitationToken, newAccount));
 }
 
 async function deliver(config: SmtpConfig, to: string, message: string) {

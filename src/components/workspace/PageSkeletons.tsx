@@ -376,7 +376,8 @@ function ControlSidebarBones() {
 }
 
 /** Full /control-room shell while the session resolves: sidebar, top bar, page title and the overview bento. */
-export function ControlRoomSkeleton() {
+/** Control Room frame (sidebar + top bar) while loading; `children` replaces the overview body bones. */
+export function ControlRoomSkeleton({ children }: { children?: React.ReactNode } = {}) {
   return (
     <div className="flex min-h-screen bg-paper" role="status" aria-busy="true">
       <span className="sr-only">Loading Control Room…</span>
@@ -391,8 +392,12 @@ export function ControlRoomSkeleton() {
             <Bone className="h-8 w-28 rounded-full" />
           </div>
           <div className="mx-auto max-w-[1440px] px-5 py-8 sm:px-8">
-            <ControlPageHeaderBones />
-            <ControlRoomOverviewBones animate={false} />
+            {children ?? (
+              <>
+                <ControlPageHeaderBones />
+                <ControlRoomOverviewBones animate={false} />
+              </>
+            )}
           </div>
         </div>
       </div>

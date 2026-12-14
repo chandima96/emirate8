@@ -1,12 +1,12 @@
 import 'server-only';
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
-import { generateTemporaryPassword, sendNewMemberCredentials, smtpFailureHint } from '@/lib/server/mailer';
+import { sendNewMemberCredentials, smtpFailureHint } from '@/lib/server/mailer';
 import { syncMemberBroker } from '@/lib/server/member-brokers';
+import { declineInvitation, invitationByToken, joinInvitationAsNewMember, pendingInvitationsFor } from '@/lib/server/agencyInvitations';
 import { agencyRosterWhere, brokerAgencies } from '../brokerMemberships';
 import { invalidateCmsCache } from '@/lib/payloadCacheHooks';
 import { removeTeamMember } from '@/lib/server/agencyTeam';
-import { planIdForAudience } from '@/config/plans';
 import { memberPlan, limitLabel } from '@/lib/server/planLimits';
 import type { MemberContext } from '../memberContext';
 import { agencyId, memberRole } from './member';
@@ -47,7 +47,9 @@ export async function inviteTeam({ payload, member }: MemberContext, body: Recor
   if (existingMember) {
     const affiliations = await brokerAgencies(payload, existingMember);
     const alreadyOnTeam = affiliations.some((agency) => String(agency.id) === String(currentAgencyId));
-    if (memberRole(existingMember) !== 'broker' || alreadyOnTeam || (invitation.role !== 'agency_broker' && affiliations.length)) {
+    // Brokers and buyer accounts can be invited; a buyer becomes the invited role when they accept.
+    const eligible = ['broker', 'buyer'].includes(memberRole(existingMember));
+    if (!eligible || alreadyOnTeam || (invitation.role !== 'agency_broker' && affiliations.length)) {
       await payload.delete({ collection: 'agency-invitations', id: invitation.id, overrideAccess: true });
       return NextResponse.json({ error: 'This account is already on your team or is ineligible for the selected role.' }, { status: 409 });
     }
@@ -72,36 +74,27 @@ export async function inviteTeam({ payload, member }: MemberContext, body: Recor
       }
     }
     const message = emailDelivery.status === 'rejected'
-      ? 'Invitation sent to the broker\'s notifications. Email delivery failed.'
+      ? 'Invitation sent to their notifications. Email delivery failed.'
       : notification.status === 'rejected'
-        ? 'Invitation emailed to the broker. In-app delivery failed.'
+        ? 'Invitation emailed. In-app delivery failed.'
         : 'Invitation sent by email and in-app notification.';
     return NextResponse.json({ ok: true, invitation, linkedExistingBroker: true, message }, { status: 201 });
   }
-  const temporaryPassword = generateTemporaryPassword();
-  let created: any;
-  let createdBroker: any;
-  let inviteStage = 'create member account';
+  // New person: no account is created now. The emailed link lets them choose their own password and join,
+  // and registering on the site with this email shows the invitation too.
   try {
-    created = await payload.create({ collection: 'members', overrideAccess: true, data: {
-      name: (typeof body.name === 'string' && body.name.trim()) || email.split('@')[0], email,
-      password: temporaryPassword, accountType: invitation.role === 'agency_broker' ? 'broker' : 'agency',
-      profile: { ...(invitation.role === 'agency_broker' ? { agencyBrokerOnboarding: true } : {}), agency: { agencyId: currentAgencyId, agencyRole: invitation.role, name: agencyDoc?.name || '' } },
-      credentialStatus: 'pending', plan: invitation.role === 'agency_broker' ? 'broker-bronze' : planIdForAudience(member.plan, 'agency'), mustChangePassword: true,
-    } as any });
-    if (invitation.role === 'agency_broker') createdBroker = await syncMemberBroker(payload, created);
-    inviteStage = 'send invitation email';
-    await sendNewMemberCredentials({ to: email, name: created.name, temporaryPassword, agencyName: agencyDoc?.name || 'the agency' });
-    inviteStage = 'mark invitation accepted';
-    await payload.update({ collection: 'agency-invitations', id: invitation.id, data: { status: 'accepted' }, overrideAccess: true });
-    return NextResponse.json({ ok: true, invitation, member: { id: created.id } }, { status: 201 });
+    await sendNewMemberCredentials({
+      to: email,
+      name: invitation.name || email.split('@')[0],
+      agencyName: agencyDoc?.name || 'the agency',
+      invitationToken: invitation.token,
+      newAccount: true,
+    });
+    return NextResponse.json({ ok: true, invitation, message: 'Invitation sent. They will choose their own password when they accept.' }, { status: 201 });
   } catch (error) {
-    console.error(`[agency-team] New member invitation failed during ${inviteStage}:`, error instanceof Error ? error.stack || error.message : error);
-    if (createdBroker?.id) await payload.delete({ collection: 'brokers', id: createdBroker.id, overrideAccess: true }).catch(() => undefined);
-    if (created?.id) await payload.delete({ collection: 'members', id: created.id, overrideAccess: true }).catch(() => undefined);
+    console.error('[agency-team] Invitation email failed:', error instanceof Error ? error.stack || error.message : error);
     await payload.delete({ collection: 'agency-invitations', id: invitation.id, overrideAccess: true }).catch(() => undefined);
-    const mailFailed = created?.id != null;
-    return NextResponse.json({ error: mailFailed ? `The account was not created because ${smtpFailureHint(error).toLowerCase()}` : (error instanceof Error ? error.message : 'Could not create invitation.') }, { status: 400 });
+    return NextResponse.json({ error: `The invitation was not sent because ${smtpFailureHint(error).toLowerCase()}` }, { status: 400 });
   }
 }
 
@@ -119,12 +112,39 @@ export async function removeMember({ payload, member }: MemberContext, body: Rec
   return NextResponse.json(removed);
 }
 
-export async function acceptTeamInvite({ payload, member }: MemberContext, body: Record<string, any>) {
-  const token = typeof body.token === 'string' ? body.token : '';
-  const invitationResult = await payload.find({ collection: 'agency-invitations', where: { and: [{ token: { equals: token } }, { status: { equals: 'pending' } }] }, limit: 1, overrideAccess: true });
-  const invitation: any = invitationResult.docs[0];
-  if (!invitation || (invitation.expiresAt && new Date(invitation.expiresAt) < new Date()) || String(invitation.email).toLowerCase() !== String(member.email).toLowerCase()) {
+/**
+ * The invitation a signed-in member is acting on: by `token` (the emailed link proves the address) or by
+ * `invitationId` (only for an account whose email is confirmed). It must be pending, unexpired and for this email.
+ */
+async function memberInvitation({ payload, member }: MemberContext, body: Record<string, any>) {
+  let invitation: any = null;
+  if (typeof body.token === 'string' && body.token) {
+    invitation = await invitationByToken(payload, body.token);
+  } else if (body.invitationId != null && member.profile?.emailVerified === true) {
+    invitation = (await pendingInvitationsFor(payload, member.email)).find((item) => String(item.id) === String(body.invitationId)) || null;
+  }
+  if (!invitation || String(invitation.email).toLowerCase() !== String(member.email).toLowerCase()) return null;
+  return invitation;
+}
+
+export async function declineTeamInvite(context: MemberContext, body: Record<string, any>) {
+  const invitation = await memberInvitation(context, body);
+  if (!invitation) return NextResponse.json({ error: 'This invitation is invalid, expired or belongs to another email.' }, { status: 400 });
+  await declineInvitation(context.payload, invitation);
+  return NextResponse.json({ ok: true });
+}
+
+export async function acceptTeamInvite(context: MemberContext, body: Record<string, any>) {
+  const { payload, member } = context;
+  const invitation: any = await memberInvitation(context, body);
+  if (!invitation) {
     return NextResponse.json({ error: 'This invitation is invalid, expired or belongs to another email.' }, { status: 400 });
+  }
+  // A buyer account (e.g. someone who signed up with Google before opening the link) becomes the invited role.
+  if (member.accountType === 'buyer') {
+    const joined = await joinInvitationAsNewMember(payload, member, invitation);
+    if (!joined.ok) return NextResponse.json({ error: joined.error }, { status: 409 });
+    return NextResponse.json({ ok: true });
   }
   if (memberRole(member) !== 'broker') return NextResponse.json({ error: 'A broker account is required.' }, { status: 403 });
   if (invitation.role === 'agency_broker') {

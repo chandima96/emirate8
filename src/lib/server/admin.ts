@@ -352,10 +352,18 @@ export async function adminRequest(body: unknown, headers: Headers) {
 
   if (body.action === 'member') {
     if (body.id == null || !/^\d+$/.test(String(body.id))) return result({ error: 'Member id is required.' }, { status: 400 });
-    const matches = await payload.find({ collection: 'members', where: { id: { equals: body.id } }, limit: 1, depth: 0, overrideAccess: true });
+    const [matches, pending] = await Promise.all([
+      payload.find({ collection: 'members', where: { id: { equals: body.id } }, limit: 1, depth: 0, overrideAccess: true }),
+      // Same count as the dashboard, for the Verifications badge in the sidebar.
+      payload.count({
+        collection: 'members',
+        where: { and: [{ credentialStatus: { equals: 'pending' } }, { adminCreated: { not_equals: true } }] },
+        overrideAccess: true,
+      }),
+    ]);
     const member = matches.docs[0];
-    if (!member) return result({ error: 'This member could not be found.' }, { status: 404 });
-    return result({ member: serializeControlMember(member) });
+    if (!member) return result({ error: 'This member could not be found.', pendingMembers: pending.totalDocs }, { status: 404 });
+    return result({ member: serializeControlMember(member), pendingMembers: pending.totalDocs });
   }
 
   if (body.action === 'dashboard') {

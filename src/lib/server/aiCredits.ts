@@ -5,6 +5,7 @@ import { getPayload } from 'payload';
 import { PLAN_CATALOG, planIdForAudience } from '@/config/plans';
 import type { AiFeature } from '@/collections/AiUsage';
 import { memberPlan } from './planLimits';
+import { isAgencyAdmin, memberAgencyId } from './agencyTeam';
 
 /* AI credits: 1 credit = 1,000 input-token equivalents (≈ US$0.001 on Claude Haiku 4.5).
  * Balances are never stored: each account's monthly allowance minus the credits in its `ai-usage`
@@ -27,16 +28,25 @@ const audienceOf = (accountType: string): Audience => (accountType === 'owner' ?
 async function resolvePool(payload: Awaited<ReturnType<typeof payloadClient>>, memberId: number | string) {
   const member: any = await payload.findByID({ collection: 'members', id: memberId, depth: 0, overrideAccess: true });
   let pool: any = member;
-  const agencyId = member.profile?.agency?.agencyId || member.profile?.agencyId;
-  if (agencyId && member.accountType === 'agency' && !['agency_admin', 'agency_broker'].includes(member.profile?.agency?.agencyRole)) {
-    const owner = await payload.find({
+  const agencyId = memberAgencyId(member);
+  const rawAgencyId = member.profile?.agency?.agencyId ?? member.profile?.agencyId;
+  // Managers and viewers spend the agency's credits. Team brokers keep their own broker plan, and the
+  // agency account (role `agency_admin`, or no role on older accounts) is its own pool.
+  if (agencyId && member.accountType === 'agency' && !isAgencyAdmin(member) && member.profile?.agency?.agencyRole !== 'agency_broker') {
+    const roster = await payload.find({
       collection: 'members',
-      where: { and: [{ 'profile.agency.agencyId': { equals: agencyId } }, { 'profile.agency.agencyRole': { equals: 'agency_admin' } }] },
-      limit: 1,
+      where: {
+        and: [
+          { accountType: { equals: 'agency' } },
+          { or: [{ 'profile.agency.agencyId': { equals: rawAgencyId } }, { 'profile.agencyId': { equals: rawAgencyId } }] },
+        ],
+      },
+      limit: 100,
       depth: 0,
       overrideAccess: true,
     });
-    if (owner.docs[0]) pool = owner.docs[0];
+    const owner = (roster.docs as any[]).find((doc) => isAgencyAdmin(doc) && memberAgencyId(doc) === agencyId);
+    if (owner) pool = owner;
   }
   const audience = audienceOf(pool.profile?.agency?.agencyRole === 'agency_broker' ? 'broker' : pool.accountType);
   const planId = planIdForAudience(pool.plan, audience);

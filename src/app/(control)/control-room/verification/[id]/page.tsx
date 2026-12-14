@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { Icon } from '@/components/ui/Icon';
-import { Wordmark } from '@/components/layout/Wordmark';
+import { Bone, ControlPageHeaderBones, ControlRoomSkeleton } from '@/components/workspace/PageSkeletons';
+import { ControlShell, sectionUrl } from '../../ControlShell';
+import type { ControlSection } from '../../ControlSidebar';
 
 type Member = {
   id: string | number;
@@ -102,39 +104,27 @@ function EvidenceView({ value }: { value: any }) {
   return <ZoomableDocument value={value} image />;
 }
 
-/** Placeholder with the page's real layout so the review screen never flashes blank while loading. */
+/** Control Room frame with the review's own layout, so the screen never flashes blank or jumps while loading. */
 function VerificationSkeleton() {
-  const bar = 'animate-pulse rounded-md bg-ink/10';
   return (
-    <main className="min-h-screen bg-paper px-5 py-8 lg:px-10" aria-busy="true" aria-label="Loading verification">
-      <div className="mx-auto max-w-[1500px]">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <Wordmark href="/control-room" label="Emirate08 Control Room" />
-          <div className={`${bar} h-10 w-48`} />
+    <ControlRoomSkeleton>
+      <ControlPageHeaderBones />
+      <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(360px,.8fr)]">
+        <div className="rounded-2xl border border-line bg-white p-5 sm:p-6">
+          <Bone className="h-3 w-32" />
+          <Bone className="mt-3 h-7 w-60" />
+          <Bone className="mt-6 h-24 w-full" />
+          <Bone className="mt-3 h-[420px] w-full" />
         </div>
-        <header className="mt-12 space-y-3">
-          <div className={`${bar} h-3 w-36`} />
-          <div className={`${bar} h-9 w-80 max-w-full`} />
-          <div className={`${bar} h-4 w-96 max-w-full`} />
-        </header>
-        <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(380px,.8fr)]">
-          <section className="rounded-2xl border border-line bg-white p-5 shadow-sm sm:p-7">
-            <div className={`${bar} h-3 w-32`} />
-            <div className={`${bar} mt-3 h-7 w-60`} />
-            <div className={`${bar} mt-6 h-24 w-full`} />
-            <div className={`${bar} mt-3 h-[420px] w-full`} />
-          </section>
-          <section className="rounded-2xl border border-line bg-white p-5 shadow-sm sm:p-7">
-            <div className={`${bar} h-3 w-32`} />
-            <div className={`${bar} mt-3 h-7 w-52`} />
-            {[0, 1, 2].map((row) => (
-              <div key={row} className={`${bar} mt-5 h-16 w-full`} />
-            ))}
-            <div className={`${bar} mt-6 h-11 w-full`} />
-          </section>
+        <div className="rounded-2xl border border-line bg-white p-5 sm:p-6">
+          <Bone className="h-3 w-32" />
+          <Bone className="mt-3 h-7 w-52" />
+          {[0, 1, 2].map((row) => (
+            <Bone key={row} className="mt-5 h-16 w-full" />
+          ))}
         </div>
       </div>
-    </main>
+    </ControlRoomSkeleton>
   );
 }
 
@@ -258,6 +248,8 @@ export default function MemberVerificationPage() {
   const router = useRouter();
   const params = useParams<{ id: string }>();
   const [member, setMember] = useState<Member | null>(null);
+  const [user, setUser] = useState<{ name?: string; email?: string; role: string } | null>(null);
+  const [pendingMembers, setPendingMembers] = useState<number | undefined>();
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -267,13 +259,16 @@ export default function MemberVerificationPage() {
 
   useEffect(() => {
     void (async () => {
-      // One lightweight request: the member action also enforces Control Room auth.
-      const response = await fetch('/api/admin', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({ action: 'member', id: params.id }),
-      });
+      // The member action enforces Control Room auth; the session gives the sidebar its user.
+      const [response, session] = await Promise.all([
+        fetch('/api/admin', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ action: 'member', id: params.id }),
+        }),
+        control('session').catch(() => ({})),
+      ]);
       if (response.status === 401) {
         router.replace(`/login?next=${encodeURIComponent(`/control-room/verification/${params.id}`)}`);
         return;
@@ -282,7 +277,13 @@ export default function MemberVerificationPage() {
         router.replace('/control-room');
         return;
       }
+      if (session.user?.mustChangePassword) {
+        router.replace(`/change-password?next=${encodeURIComponent(`/control-room/verification/${params.id}`)}`);
+        return;
+      }
       const data = await response.json().catch(() => ({ error: 'The server returned an invalid response.' }));
+      setUser(session.user || { role: 'admin' });
+      if (typeof data.pendingMembers === 'number') setPendingMembers(data.pendingMembers);
       const found: Member | undefined = data.member;
       if (!found) setError(data.error || 'This member could not be found.');
       else {
@@ -322,18 +323,33 @@ export default function MemberVerificationPage() {
     router.replace(`/control-room?${new URLSearchParams({ section: 'verification', decision: status })}`);
   };
 
-  if (loading) return <VerificationSkeleton />;
+  if (loading || !user) return <VerificationSkeleton />;
+
+  const backToList = () => router.push(sectionUrl('verification'));
+  const navigate = (key: ControlSection) => router.push(sectionUrl(key));
+  const signOut = async () => {
+    await control('logout');
+    // Hard navigation clears the protected control-room session before entering the public site.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.href = '/';
+  };
+  const shell = { user, section: 'verification' as const, pendingCount: pendingMembers, onNavigate: navigate, onSignOut: signOut };
+  const errorBanner = error && (
+    <p className="mt-5 flex items-start gap-2 rounded-xl border border-danger/20 bg-danger-soft px-4 py-3 text-sm text-danger" role="alert">
+      <Icon name="exclamation-octagon" className="mt-0.5" /> {error}
+    </p>
+  );
+
   if (!member) {
     return (
-      <main className="min-h-screen bg-paper px-5 py-8">
-        <div className="mx-auto max-w-5xl">
-          <Wordmark href="/control-room" label="Emirate08 Control Room" />
-          <p className="mt-12 text-danger">{error || 'Member not found.'}</p>
-          <button className="btn btn-outline mt-5" onClick={() => router.push('/control-room?section=verification')}>
-            Back to Control Room
-          </button>
-        </div>
-      </main>
+      <ControlShell {...shell} crumbs={[{ label: 'Verifications', href: sectionUrl('verification') }, { label: 'Not found' }]}>
+        <p className="eyebrow text-sage-deep">Verification review</p>
+        <h1 className="mt-2 font-display text-[30px] font-semibold leading-tight">Member not found</h1>
+        {errorBanner || <p className="mt-2 text-sm text-muted">This member could not be found.</p>}
+        <button className="btn btn-outline mt-6" onClick={backToList}>
+          <Icon name="arrow-left" /> Back to verifications
+        </button>
+      </ControlShell>
     );
   }
 
@@ -341,110 +357,110 @@ export default function MemberVerificationPage() {
   const checks = reviewingBroker ? brokerChecks(member) : memberChecks(member);
 
   return (
-    <main className="min-h-screen bg-paper px-5 py-8 lg:px-10">
-      <div className="mx-auto max-w-[1500px]">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <Wordmark href="/control-room" label="Emirate08 Control Room" />
-          <button className="btn btn-outline" onClick={() => router.push('/control-room?section=verification')}>
-            <Icon name="arrow-left" /> Back to verifications
-          </button>
+    <ControlShell {...shell} crumbs={[{ label: 'Verifications', href: sectionUrl('verification') }, { label: member.name || 'Review' }]}>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <p className="eyebrow text-sage-deep">Verification review</p>
+          <h1 className="mt-2 font-display text-[30px] font-semibold leading-tight">{member.name}&apos;s evidence</h1>
+          <p className="mt-2 text-sm text-muted">Compare the submitted registration values with the uploaded evidence.</p>
         </div>
-
-        <header className="mt-12 flex flex-wrap items-end justify-between gap-5">
-          <div>
-            <p className="eyebrow text-sage-deep">Verification review</p>
-            <h1 className="mt-2 font-display text-4xl font-semibold">{member.name}&apos;s evidence</h1>
-            <p className="mt-3 text-sm text-muted">Compare the submitted registration values with the uploaded evidence.</p>
-          </div>
+        <div className="flex items-center gap-3">
           <span className={`badge ${member.credentialStatus === 'verified' ? 'badge-ok' : member.credentialStatus === 'rejected' ? 'badge-danger' : 'badge-warn'}`}>
             {member.credentialStatus}
           </span>
-        </header>
-
-        {notice && <p className="mt-5 rounded-lg bg-sage/10 p-3 text-sm text-sage-deep">{notice}</p>}
-        {error && <p className="mt-5 rounded-lg bg-danger/10 p-3 text-sm text-danger">{error}</p>}
-
-        <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(380px,.8fr)]">
-          <section className="rounded-2xl border border-line bg-white p-5 shadow-sm sm:p-7">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="eyebrow">Uploaded evidence</p>
-                <h2 className="mt-2 font-display text-2xl font-semibold">
-                  {reviewingBroker ? 'RERA card document' : 'Registration documents'}
-                </h2>
-              </div>
-              <Icon name="file-check" className="text-sage-deep" />
-            </div>
-            <div className="mt-6">
-              <EvidenceView value={reviewingBroker ? credentials.cardFile : credentials.cardFile || credentials.licenceFile} />
-            </div>
-          </section>
-
-          <section className="rounded-2xl border border-line bg-white p-5 shadow-sm sm:p-7">
-            <p className="eyebrow">Submitted values</p>
-            <h2 className="mt-2 font-display text-2xl font-semibold">
-              {reviewingBroker ? 'RERA card checks' : 'Member checks'}
-            </h2>
-            <p className="mt-2 text-sm text-muted">
-              {reviewingBroker ? 'Check these three values directly against the card.' : 'Review the submitted data and available evidence.'}
-            </p>
-            <div className="mt-6 space-y-3">
-              {checks.map((check) => (
-                <label key={check.key} className={`block cursor-pointer rounded-lg border p-4 ${checkedFields[check.key] ? 'border-sage/30 bg-sage/10' : 'border-amber-300/50 bg-amber-50'}`}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="checkbox"
-                        className="h-5 w-5 accent-sage-deep"
-                        checked={checkedFields[check.key] === true}
-                        onChange={(event) => setCheckedFields((current) => ({ ...current, [check.key]: event.target.checked }))}
-                      />
-                      <p className="font-semibold">{check.label}</p>
-                    </div>
-                    <Icon name={checkedFields[check.key] ? 'check-circle' : 'exclamation-circle'} className={checkedFields[check.key] ? 'text-sage-deep' : 'text-amber-700'} />
-                  </div>
-                  <p className="mt-2 text-[10px] font-semibold tracking-[.12em] text-muted uppercase">Filled during registration</p>
-                  <p className="mt-1 text-sm font-semibold">{check.submitted}</p>
-                  {reviewingBroker && <p className="mt-2 text-xs text-muted">Compare with the RERA card shown beside this panel.</p>}
-                </label>
-              ))}
-            </div>
-            <p className="mt-4 text-xs text-muted">Tick a field only after confirming it matches the uploaded document.</p>
-          </section>
+          <button className="btn btn-outline btn-sm" onClick={backToList}>
+            <Icon name="arrow-left" /> Back to verifications
+          </button>
         </div>
+      </header>
 
-        <section className="mt-6 rounded-2xl border border-line bg-white p-5 shadow-sm sm:p-7">
-          <p className="eyebrow">Account details</p>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div><p className="text-xs text-muted">Email</p><p className="mt-1 font-semibold">{member.email}</p></div>
-            <div><p className="text-xs text-muted">Account type</p><p className="mt-1 font-semibold capitalize">{member.accountType}</p></div>
-            <div><p className="text-xs text-muted">Mobile</p><p className="mt-1 font-semibold">{member.mobile || 'Not supplied'}</p></div>
-            <div><p className="text-xs text-muted">Source</p><p className="mt-1 font-semibold">{member.adminCreated ? 'Admin-created account' : 'Website registration'}</p></div>
+      {notice && (
+        <p className="mt-5 flex items-start gap-2 rounded-xl border border-sage/30 bg-sage/10 px-4 py-3 text-sm" role="status">
+          <Icon name="check2-circle" className="mt-0.5 text-sage-deep" /> {notice}
+        </p>
+      )}
+      {errorBanner}
+
+      <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(360px,.8fr)]">
+        <section className="rounded-2xl border border-line bg-white p-5 sm:p-6">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="eyebrow">Uploaded evidence</p>
+              <h2 className="mt-2 font-display text-2xl font-semibold">
+                {reviewingBroker ? 'RERA card document' : 'Registration documents'}
+              </h2>
+            </div>
+            <Icon name="file-check" className="text-sage-deep" />
+          </div>
+          <div className="mt-6">
+            <EvidenceView value={reviewingBroker ? credentials.cardFile : credentials.cardFile || credentials.licenceFile} />
           </div>
         </section>
 
-        <section className="mt-6 rounded-2xl border border-line bg-white p-5 shadow-sm sm:p-7">
-          <p className="eyebrow">Decision notes</p>
-          <label className="mt-3 block text-sm font-semibold" htmlFor="rejection-reason">Rejection reason</label>
-          <textarea
-            id="rejection-reason"
-            className="input mt-2 min-h-28 w-full resize-y"
-            placeholder="Explain which document field or evidence needs correction."
-            value={rejectionReason}
-            onChange={(event) => setRejectionReason(event.target.value)}
-          />
-          <p className="mt-2 text-xs text-muted">This message will be shown to the member in their account credentials panel if rejected.</p>
+        <section className="rounded-2xl border border-line bg-white p-5 sm:p-6">
+          <p className="eyebrow">Submitted values</p>
+          <h2 className="mt-2 font-display text-2xl font-semibold">
+            {reviewingBroker ? 'RERA card checks' : 'Member checks'}
+          </h2>
+          <p className="mt-2 text-sm text-muted">
+            {reviewingBroker ? 'Check these three values directly against the card.' : 'Review the submitted data and available evidence.'}
+          </p>
+          <div className="mt-6 space-y-3">
+            {checks.map((check) => (
+              <label key={check.key} className={`block cursor-pointer rounded-lg border p-4 ${checkedFields[check.key] ? 'border-sage/30 bg-sage/10' : 'border-amber-300/50 bg-amber-50'}`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="checkbox"
+                      className="h-5 w-5 accent-sage-deep"
+                      checked={checkedFields[check.key] === true}
+                      onChange={(event) => setCheckedFields((current) => ({ ...current, [check.key]: event.target.checked }))}
+                    />
+                    <p className="font-semibold">{check.label}</p>
+                  </div>
+                  <Icon name={checkedFields[check.key] ? 'check-circle' : 'exclamation-circle'} className={checkedFields[check.key] ? 'text-sage-deep' : 'text-amber-700'} />
+                </div>
+                <p className="mt-2 text-[10px] font-semibold tracking-[.12em] text-muted uppercase">Filled during registration</p>
+                <p className="mt-1 text-sm font-semibold">{check.submitted}</p>
+                {reviewingBroker && <p className="mt-2 text-xs text-muted">Compare with the RERA card shown beside this panel.</p>}
+              </label>
+            ))}
+          </div>
+          <p className="mt-4 text-xs text-muted">Tick a field only after confirming it matches the uploaded document.</p>
         </section>
-
-        <div className="mt-6 flex flex-wrap justify-end gap-3 border-t border-line py-6">
-          <button className="btn btn-outline text-danger" disabled={busy} onClick={() => decide('rejected')}>
-            Reject with reason
-          </button>
-          <button className="btn btn-dark" disabled={busy} onClick={() => decide('verified')}>
-            {busy ? 'Saving…' : 'Verify after review'} <Icon name="check-lg" />
-          </button>
-        </div>
       </div>
-    </main>
+
+      <section className="mt-6 rounded-2xl border border-line bg-white p-5 sm:p-6">
+        <p className="eyebrow">Account details</p>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div><p className="text-xs text-muted">Email</p><p className="mt-1 font-semibold">{member.email}</p></div>
+          <div><p className="text-xs text-muted">Account type</p><p className="mt-1 font-semibold capitalize">{member.accountType}</p></div>
+          <div><p className="text-xs text-muted">Mobile</p><p className="mt-1 font-semibold">{member.mobile || 'Not supplied'}</p></div>
+          <div><p className="text-xs text-muted">Source</p><p className="mt-1 font-semibold">{member.adminCreated ? 'Admin-created account' : 'Website registration'}</p></div>
+        </div>
+      </section>
+
+      <section className="mt-6 rounded-2xl border border-line bg-white p-5 sm:p-6">
+        <p className="eyebrow">Decision notes</p>
+        <label className="mt-3 block text-sm font-semibold" htmlFor="rejection-reason">Rejection reason</label>
+        <textarea
+          id="rejection-reason"
+          className="input mt-2 min-h-28 w-full resize-y"
+          placeholder="Explain which document field or evidence needs correction."
+          value={rejectionReason}
+          onChange={(event) => setRejectionReason(event.target.value)}
+        />
+        <p className="mt-2 text-xs text-muted">This message will be shown to the member in their account credentials panel if rejected.</p>
+      </section>
+
+      <div className="mt-6 flex flex-wrap justify-end gap-3 border-t border-line py-6">
+        <button className="btn btn-outline text-danger" disabled={busy} onClick={() => decide('rejected')}>
+          Reject with reason
+        </button>
+        <button className="btn btn-dark" disabled={busy} onClick={() => decide('verified')}>
+          {busy ? 'Saving…' : 'Verify after review'} <Icon name="check-lg" />
+        </button>
+      </div>
+    </ControlShell>
   );
 }

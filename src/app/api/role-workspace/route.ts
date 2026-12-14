@@ -4,7 +4,7 @@ import { getMemberContext } from '@/lib/server/memberContext';
 import { readWorkspace } from '@/lib/server/roleWorkspace/queries';
 import { markNotificationRead } from '@/lib/server/roleWorkspace/notifications';
 import { subscribeDeveloper, unsubscribeDeveloper } from '@/lib/server/roleWorkspace/subscriptions';
-import { inviteTeam, cancelTeamInvite, removeMember, acceptTeamInvite } from '@/lib/server/roleWorkspace/team';
+import { inviteTeam, cancelTeamInvite, removeMember, acceptTeamInvite, declineTeamInvite } from '@/lib/server/roleWorkspace/team';
 import { joinAgencyProperty } from '@/lib/server/roleWorkspace/joinAgencyProperty';
 import { createClaim, decideClaim } from '@/lib/server/roleWorkspace/claims';
 import { createDeveloperProperty } from '@/lib/server/roleWorkspace/properties';
@@ -44,6 +44,8 @@ export async function POST(request: Request) {
       return removeMember(current, body);
     case 'accept-team-invite':
       return acceptTeamInvite(current, body);
+    case 'decline-team-invite':
+      return declineTeamInvite(current, body);
     case 'join-agency-property':
       return joinAgencyProperty(current, body.propertyId);
     case 'create-claim':

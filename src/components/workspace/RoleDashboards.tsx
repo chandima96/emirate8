@@ -179,7 +179,7 @@ export function AgencyTeamDashboard() {
     setBusy(false);
     if (!response.ok) return setMessage(result.error || 'Could not create invitation.');
     setForm({ name: '', email: '', role: 'agency_broker' });
-    setMessage(result.linkedExistingBroker ? result.message || 'Invitation sent to the broker.' : 'Invitation email sent with a temporary password.');
+    setMessage(result.linkedExistingBroker ? result.message || 'Invitation sent to the broker.' : result.message || 'Invitation sent. They will choose their own password when they accept.');
     await load();
   };
 
