@@ -85,20 +85,88 @@ function EvidenceView({ value }: { value: any }) {
   if (!value || typeof value !== 'object' || !value.url) {
     return <div className="flex min-h-48 items-center justify-center rounded-lg bg-mist p-6 text-sm text-muted">{value || 'No uploaded file available'}</div>;
   }
-  const image = /image\//i.test(value.mimetype || '') || /\.(jpe?g|png)$/i.test(value.filename || '');
+  const image = /image\//i.test(value.mimetype || '') || /\.(jpe?g|png|webp|gif)$/i.test(value.filename || '');
   if (!image) {
     return (
-      <div className="flex min-h-48 flex-col items-center justify-center gap-3 rounded-lg bg-mist p-6 text-center">
-        <Icon name="file-check" className="text-sage-deep" />
-        <p className="text-sm font-semibold">{value.filename || 'Uploaded PDF'}</p>
-        <p className="text-xs text-muted">PDF documents are available as downloads for clearer viewing.</p>
-        <a href={value.url} download={value.filename || 'uploaded-evidence.pdf'} className="btn btn-dark btn-sm">
-          Download PDF <Icon name="download" />
-        </a>
+      <div className="space-y-3">
+        <DocumentPreviewLink value={value} image={false} />
+        <div className="flex flex-col items-center justify-center gap-3 rounded-lg bg-mist p-6 text-center">
+          <p className="text-xs text-muted">PDF documents open in your browser's viewer or can be downloaded.</p>
+          <a href={value.url} download={value.filename || 'uploaded-evidence.pdf'} className="btn btn-outline btn-sm">
+            Download PDF <Icon name="download" />
+          </a>
+        </div>
       </div>
     );
   }
   return <ZoomableDocument value={value} image />;
+}
+
+/** Placeholder with the page's real layout so the review screen never flashes blank while loading. */
+function VerificationSkeleton() {
+  const bar = 'animate-pulse rounded-md bg-ink/10';
+  return (
+    <main className="min-h-screen bg-paper px-5 py-8 lg:px-10" aria-busy="true" aria-label="Loading verification">
+      <div className="mx-auto max-w-[1500px]">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <Wordmark href="/control-room" label="Emirate08 Control Room" />
+          <div className={`${bar} h-10 w-48`} />
+        </div>
+        <header className="mt-12 space-y-3">
+          <div className={`${bar} h-3 w-36`} />
+          <div className={`${bar} h-9 w-80 max-w-full`} />
+          <div className={`${bar} h-4 w-96 max-w-full`} />
+        </header>
+        <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(380px,.8fr)]">
+          <section className="rounded-2xl border border-line bg-white p-5 shadow-sm sm:p-7">
+            <div className={`${bar} h-3 w-32`} />
+            <div className={`${bar} mt-3 h-7 w-60`} />
+            <div className={`${bar} mt-6 h-24 w-full`} />
+            <div className={`${bar} mt-3 h-[420px] w-full`} />
+          </section>
+          <section className="rounded-2xl border border-line bg-white p-5 shadow-sm sm:p-7">
+            <div className={`${bar} h-3 w-32`} />
+            <div className={`${bar} mt-3 h-7 w-52`} />
+            {[0, 1, 2].map((row) => (
+              <div key={row} className={`${bar} mt-5 h-16 w-full`} />
+            ))}
+            <div className={`${bar} mt-6 h-11 w-full`} />
+          </section>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+/** Clickable preview card that opens the uploaded document in a new tab. */
+function DocumentPreviewLink({ value, image }: { value: any; image: boolean }) {
+  const name = value.filename || (image ? 'Uploaded image' : 'Uploaded PDF');
+  return (
+    <a
+      href={value.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={`Open ${name} in a new tab`}
+      className="group flex items-center gap-4 rounded-lg border border-line bg-white p-3 transition hover:border-sage-deep hover:shadow-sm"
+    >
+      <span className="relative flex h-20 w-28 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line bg-mist">
+        {image ? (
+          <img src={value.url} alt={name} className="h-full w-full object-cover" draggable={false} />
+        ) : (
+          <Icon name="file-earmark-pdf" className="text-3xl text-sage-deep" />
+        )}
+        <span className="absolute inset-0 flex items-center justify-center bg-ink/50 text-white opacity-0 transition group-hover:opacity-100">
+          <Icon name="box-arrow-up-right" />
+        </span>
+      </span>
+      <span className="min-w-0">
+        <span className="block break-all text-sm font-semibold">{name}</span>
+        <span className="mt-1 inline-flex items-center gap-1 text-xs text-sage-deep group-hover:underline">
+          Open in new tab <Icon name="box-arrow-up-right" />
+        </span>
+      </span>
+    </a>
+  );
 }
 
 function ZoomableDocument({ value, image }: { value: any; image: boolean }) {
@@ -133,9 +201,7 @@ function ZoomableDocument({ value, image }: { value: any; image: boolean }) {
 
   return (
     <div className="space-y-3">
-      <a href={value.url} target="_blank" rel="noreferrer" className="link break-all text-sm">
-        Open {value.filename || 'uploaded evidence'} in a new tab
-      </a>
+      <DocumentPreviewLink value={value} image={image} />
       <div className="flex items-center justify-between rounded-lg border border-line bg-mist px-3 py-2">
         <p className="text-xs font-semibold text-muted">Document view · {Math.round(zoom * 100)}%</p>
         <div className="flex items-center gap-1">
@@ -201,14 +267,24 @@ export default function MemberVerificationPage() {
 
   useEffect(() => {
     void (async () => {
-      const session = await control('session');
-      if (!session.user) {
+      // One lightweight request: the member action also enforces Control Room auth.
+      const response = await fetch('/api/admin', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ action: 'member', id: params.id }),
+      });
+      if (response.status === 401) {
         router.replace(`/login?next=${encodeURIComponent(`/control-room/verification/${params.id}`)}`);
         return;
       }
-      const dashboard = await control('dashboard');
-      const found = (dashboard.members || []).find((item: Member) => String(item.id) === String(params.id));
-      if (!found) setError('This member could not be found.');
+      if (response.status === 403) {
+        router.replace('/control-room');
+        return;
+      }
+      const data = await response.json().catch(() => ({ error: 'The server returned an invalid response.' }));
+      const found: Member | undefined = data.member;
+      if (!found) setError(data.error || 'This member could not be found.');
       else {
         setMember(found);
         setCheckedFields(found.profile?.credentialReview?.checks || {});
@@ -246,7 +322,7 @@ export default function MemberVerificationPage() {
     router.replace(`/control-room?${new URLSearchParams({ section: 'verification', decision: status })}`);
   };
 
-  if (loading) return <main className="min-h-screen bg-paper" aria-busy="true" />;
+  if (loading) return <VerificationSkeleton />;
   if (!member) {
     return (
       <main className="min-h-screen bg-paper px-5 py-8">

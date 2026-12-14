@@ -6,7 +6,7 @@ import configPromise from '@payload-config';
 import { getPayload } from 'payload';
 import { generateExpiredPayloadCookie, generatePayloadCookie } from 'payload/shared';
 import { result, isRecord } from './result';
-import { generateTemporaryPassword, sendCredentialRejection, sendNewMemberCredentials, smtpFailureHint } from './mailer';
+import { generateTemporaryPassword, sendCredentialApproval, sendCredentialRejection,sendNewMemberCredentials, smtpFailureHint } from './mailer';
 import { PROMOTION_ACTIONS, promotionsControlRequest } from './promotions';
 
 const controlUsers = (user: any) =>
@@ -61,6 +61,53 @@ async function notifyCredentialRejection(payload: any, member: Record<string, an
   ]);
   if (notification.status === 'rejected') console.error('[control-room] Rejection notification failed:', notification.reason);
   if (email.status === 'rejected') console.error('[control-room] Rejection email failed:', email.reason);
+}
+
+/** Tells a member their credentials were approved: an in-app notification plus an email. Never fails the review. */
+async function notifyCredentialApproval(payload: any, member: Record<string, any>) {
+  const trialEnds = typeof member.profile?.trialEnds === 'string' ? member.profile.trialEnds : undefined;
+  const [notification, email] = await Promise.allSettled([
+    payload.create({
+      collection: 'notifications',
+      data: {
+        recipient: member.id,
+        type: 'general',
+        title: 'Your account has been approved',
+        message: 'Our verification team approved your credentials. Your account is now active.',
+        read: false,
+        delivery: 'in_app',
+        eventKey: `credential-approval:${member.id}:${member.profile?.credentialReview?.reviewedAt || Date.now()}`,
+      },
+      overrideAccess: true,
+    }),
+    member.email
+      ? sendCredentialApproval({ to: member.email, name: member.name || member.email, trialEnds })
+      : Promise.reject(new Error('Member has no email address.')),
+  ]);
+  if (notification.status === 'rejected') console.error('[control-room] Approval notification failed:', notification.reason);
+  if (email.status === 'rejected') console.error('[control-room] Approval email failed:', email.reason);
+}
+
+function serializeControlMember(member: any) {
+  return {
+    profile: member.profile || {},
+    id: member.id,
+    name: member.name,
+    email: member.email,
+    mobile: member.mobile || '',
+    accountType: member.accountType,
+    credentialStatus: member.credentialStatus || 'pending',
+    adminCreated: member.adminCreated === true,
+    adminAccess: member.adminAccess === true,
+    isSuspended: member.isSuspended === true,
+    controlRole:
+      member.profile && typeof member.profile === 'object' && member.profile.controlRole === 'verifier'
+        ? 'verifier'
+        : member.adminCreated === true
+          ? 'subadmin'
+          : '',
+    createdAt: member.createdAt,
+  };
 }
 
 const ANALYTICS_DAYS = 90;
@@ -303,6 +350,14 @@ export async function adminRequest(body: unknown, headers: Headers) {
     return result({ ok: true });
   }
 
+  if (body.action === 'member') {
+    if (body.id == null || !/^\d+$/.test(String(body.id))) return result({ error: 'Member id is required.' }, { status: 400 });
+    const matches = await payload.find({ collection: 'members', where: { id: { equals: body.id } }, limit: 1, depth: 0, overrideAccess: true });
+    const member = matches.docs[0];
+    if (!member) return result({ error: 'This member could not be found.' }, { status: 404 });
+    return result({ member: serializeControlMember(member) });
+  }
+
   if (body.action === 'dashboard') {
     const [members, pendingMembers, properties, publishedProperties, enquiries, newEnquiries, brokers, media] =
       await Promise.all([
@@ -344,25 +399,7 @@ export async function adminRequest(body: unknown, headers: Headers) {
         brokers: brokers.totalDocs,
         media: media.totalDocs,
       },
-      members: memberList.docs.map((member: any) => ({
-        profile: member.profile || {},
-        id: member.id,
-        name: member.name,
-        email: member.email,
-        mobile: member.mobile || '',
-        accountType: member.accountType,
-        credentialStatus: member.credentialStatus || 'pending',
-        adminCreated: member.adminCreated === true,
-        adminAccess: member.adminAccess === true,
-        isSuspended: member.isSuspended === true,
-        controlRole:
-          member.profile && typeof member.profile === 'object' && member.profile.controlRole === 'verifier'
-            ? 'verifier'
-            : member.adminCreated === true
-              ? 'subadmin'
-              : '',
-        createdAt: member.createdAt,
-      })),
+      members: memberList.docs.map(serializeControlMember),
       staff: staffList.docs.map((staff: any) => ({
         id: staff.id,
         name: staff.name || staff.email,
@@ -446,6 +483,9 @@ export async function adminRequest(body: unknown, headers: Headers) {
     if (trialProfile) await syncStripeTrialEnd(member as Record<string, any>);
     if (data.credentialStatus === 'rejected' && data.profile?.credentialReview) {
       await notifyCredentialRejection(payload, member as Record<string, any>, data.profile.credentialReview);
+    }
+    if (data.credentialStatus === 'verified' && existingMember.credentialStatus !== 'verified') {
+      await notifyCredentialApproval(payload, member as Record<string, any>);
     }
     return result({
       member: { id: member.id, credentialStatus: member.credentialStatus, adminAccess: member.adminAccess },

@@ -224,6 +224,64 @@ function credentialRejectionBody({ to, from, name, reason, fields, appUrl }: { t
   return multipartMessage({ to, from, subject, text, html });
 }
 
+function credentialApprovalBody({ to, from, name, trialEnds, appUrl }: { to: string; from: string; name: string; trialEnds?: string; appUrl: string }) {
+  const subject = 'Your Emirate08 account has been approved';
+  const actionUrl = `${appUrl}/login?next=%2Fdashboard`;
+  const trialDate = trialEnds && !Number.isNaN(new Date(trialEnds).getTime())
+    ? new Date(trialEnds).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Dubai' })
+    : '';
+  const text = [
+    `Hello ${name},`,
+    '',
+    'Good news — our verification team has reviewed and approved your credentials. Your Emirate08 account is now active.',
+    ...(trialDate ? ['', `Your free trial has started and runs until ${trialDate}.`] : []),
+    '',
+    `Sign in to your workspace: ${actionUrl}`,
+    '',
+    'Emirate08',
+  ].join('\r\n');
+  const safeName = htmlEscape(name);
+  const html = `<!doctype html>
+<html lang="en"><body style="margin:0;padding:0;background:#f2f4f0;font-family:Arial,Helvetica,sans-serif;color:#172627;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">Your credentials have been verified. Your account is now active.</div>
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f2f4f0;border-collapse:collapse">
+    <tr><td align="center" style="padding:32px 14px">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="width:100%;max-width:600px;border-collapse:separate;border-spacing:0;background:#ffffff;border:1px solid #e1e6df;border-radius:16px;overflow:hidden">
+        <tr><td style="padding:28px 34px;background:#142326">
+          <div style="font-size:20px;line-height:1.2;font-weight:700;letter-spacing:2px;color:#ffffff">EMIRATE<span style="color:#b6c9b3">08</span></div>
+          <div style="margin-top:9px;font-size:12px;line-height:1.5;letter-spacing:.5px;color:#d1ddd5">REAL ESTATE, MADE CLEAR</div>
+        </td></tr>
+        <tr><td style="padding:34px 34px 12px">
+          <p style="margin:0 0 10px;font-size:12px;line-height:1.5;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#3f7a52">Verification approved</p>
+          <h1 style="margin:0;font-size:27px;line-height:1.25;font-weight:700;color:#172627">Your account has been approved</h1>
+          <p style="margin:17px 0 0;font-size:15px;line-height:1.7;color:#586663">Hello ${safeName},<br>Good news — our verification team has reviewed and approved your credentials. Your Emirate08 account is now active.</p>
+        </td></tr>${trialDate ? `
+        <tr><td style="padding:18px 34px 8px">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:separate;border-spacing:0;background:#f1f7f1;border:1px solid #d6e6d6;border-radius:12px">
+            <tr><td style="padding:18px 20px 8px;font-size:11px;line-height:1.4;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#3f7a52">Free trial</td></tr>
+            <tr><td style="padding:5px 20px 16px;font-size:14px;line-height:1.65;color:#172627">Your free trial has started and runs until <strong>${htmlEscape(trialDate)}</strong>.</td></tr>
+          </table>
+        </td></tr>` : ''}
+        <tr><td style="padding:20px 34px 10px">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tr><td align="center" bgcolor="#173b36" style="border-radius:8px">
+            <a href="${htmlEscape(actionUrl)}" style="display:inline-block;padding:14px 23px;border:1px solid #173b36;border-radius:8px;color:#ffffff;font-size:14px;line-height:1.2;font-weight:700;text-decoration:none">Go to your workspace</a>
+          </td></tr></table>
+        </td></tr>
+        <tr><td style="padding:18px 34px;border-top:1px solid #e8ece7;background:#fbfcfa">
+          <p style="margin:0;font-size:12px;line-height:1.6;color:#7b8781">Emirate08 · Real estate workspace<br>This is an automated account email. Please don’t reply directly.</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body></html>`;
+  return multipartMessage({ to, from, subject, text, html });
+}
+
+export async function sendCredentialApproval({ to, name, trialEnds }: { to: string; name: string; trialEnds?: string }) {
+  const config = smtpConfig();
+  await deliver(config, to, credentialApprovalBody({ to, from: config.from, name, trialEnds, appUrl: config.appUrl }));
+}
+
 export async function sendCredentialRejection({ to, name, reason, fields = [] }: { to: string; name: string; reason: string; fields?: string[] }) {
   const config = smtpConfig();
   await deliver(config, to, credentialRejectionBody({ to, from: config.from, name, reason, fields, appUrl: config.appUrl }));
