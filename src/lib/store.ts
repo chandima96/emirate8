@@ -18,6 +18,7 @@ import {
  * Payload Server Actions and read endpoints, is the source of truth. This module keeps an in-memory
  * view for reactive client rendering; it does not persist records locally.
  */
+import { isAgencyViewer, isAgencySeat } from './memberType';
 import { read, write, writeImmediate, clearAll, hydrate, cache, setAuthenticated, flushWrites, getVersion } from './storage';
 import { finishListingAutofill, hasPublished } from './listingPublication';
 import { uid, slugify, clone } from './utils';
@@ -217,7 +218,7 @@ async function activateUser(user) {
  * listings go live here (within the plan's published-listing limit).
  */
 function publishPendingListings() {
-  if (!activeUser || activeUser.credentialStatus !== 'verified') return;
+  if (!activeUser || isAgencyViewer(activeUser) || activeUser.credentialStatus !== 'verified') return;
   const d = data();
   if (!d) return;
   const limit = plan().listings;
@@ -325,7 +326,8 @@ export function users() {
 export function userById(id) {
   return activeUser && activeUser.id === id ? activeUser : null;
 }
-export function saveUser(user) {
+export function saveUser(user, sharedFields?: string[]) {
+  if (isAgencyViewer(user)) return user;
   activeUser = user;
   const profile = clone({
     legalName: user.legalName,
@@ -338,11 +340,13 @@ export function saveUser(user) {
     // Developer company profile (members.profile.developer); only sent when the account has one.
     ...(user.developer ? { developer: user.developer } : {}),
   });
-  const patch = {
+  const patch = sharedFields
+    ? { scope: 'agency', profile: Object.fromEntries(sharedFields.map(key => [key, user[key] ?? null])) }
+    : {
     name: user.name,
     mobile: user.mobile,
     // Plan and credential status are server-owned: see changePlanAction and submitCredentials.
-    profile,
+    profile: isAgencySeat(user) ? { legalName: user.legalName } : profile,
   };
   accountSaveQueue = accountSaveQueue
     .catch(() => undefined)
@@ -586,7 +590,7 @@ export function uniqueSlug(base, selfId = undefined) {
     taken[broker.slug] = 1;
   });
   users().forEach(function (u) {
-    if (u.portfolio && (selfId == null || String(u.id) !== String(selfId))) taken[u.portfolio.slug] = 1;
+    if (u.portfolio && (selfId == null || String(u.agency?.ownerMemberId ?? u.id) !== String(selfId))) taken[u.portfolio.slug] = 1;
   });
   var s = base,
     i = 2;
@@ -614,7 +618,7 @@ export function data(user = undefined) {
   var d = read('data:' + user.id, null);
   if (!d) {
     d = { listings: [], activity: [] };
-    write('data:' + user.id, d);
+    cache('data:' + user.id, d);
   }
   d.listings.forEach(normalize);
   return d;
@@ -633,10 +637,11 @@ function strip(d) {
 }
 export function saveData(d, user = undefined, immediate = false) {
   user = user || currentUser();
-  if (user) return (immediate ? writeImmediate : write)('data:' + user.id, strip(d));
+  if (user && !isAgencyViewer(user)) return (immediate ? writeImmediate : write)('data:' + user.id, strip(d));
   return false;
 }
 export function log(text, icon) {
+  if (isAgencyViewer(currentUser())) return;
   var d = data();
   if (!d) return;
   d.activity.unshift({ at: new Date().toISOString(), icon: icon || 'dot', text: text });
@@ -675,8 +680,8 @@ export function brokerFromUser(u) {
   var brn = u.credentials && u.credentials.brn;
   var name = p.displayName || u.name;
   return {
-    id: u.id,
-    userId: u.id,
+    id: u.agency?.ownerMemberId ?? u.id,
+    userId: u.agency?.ownerMemberId ?? u.id,
     type: (u.type === 'agency' ? 'agency' : 'broker') as 'agency' | 'broker',
     slug: p.slug,
     name: name,
@@ -928,6 +933,7 @@ export function listing(id) {
     : null;
 }
 export function saveListing(l) {
+  if (isAgencyViewer(currentUser())) return { error: 'read-only' };
   var d = data();
   if (!d) return null;
   l.updatedAt = new Date().toISOString();
@@ -962,6 +968,7 @@ export function saveListing(l) {
   return l;
 }
 export function deleteListing(id) {
+  if (isAgencyViewer(currentUser())) return;
   var d = data();
   d.listings = d.listings.filter(function (l) {
     return l.id !== id;

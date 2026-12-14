@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     ? '/agencies/' + encodeURIComponent(String(user.agency?.slug || user.agency?.agencyId || slug))
     : brokerPath(slug);
 
-  const gate = await startAiRequest(user.id);
+  const gate = await startAiRequest(user);
   if (gate.blocked) return gate.blocked;
   const ctx = gate.ctx;
   try {

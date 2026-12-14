@@ -1,5 +1,7 @@
 'use client';
 
+import { isAgencyViewer } from '@/lib/memberType';
+
 import { useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { Modal } from '@/components/ui/Modal';
@@ -18,6 +20,7 @@ export function Subscription() {
   const { toast, confirm } = useFeedback();
   const [payOpen, setPayOpen] = useState(false);
   const user = currentUser();
+  const viewer = isAgencyViewer(user);
   const p = plan(user);
   const roleAudience = user?.type === 'owner' ? 'developer' : user?.type || 'broker';
   const availablePlans = Object.values(plans()).filter((item) => item.roleAudience === roleAudience);
@@ -147,9 +150,9 @@ export function Subscription() {
           </dl>
           <div className="mt-5 flex flex-wrap gap-2">
             <a href="#compare" className="btn btn-sage btn-sm">
-              Change plan
+              {viewer ? 'Compare plans' : 'Change plan'}
             </a>
-            {onTrial && !user.cancelled && (
+            {!viewer && onTrial && !user.cancelled && (
               <button type="button" className="btn btn-outline-light btn-sm" onClick={cancel}>
                 Cancel trial
               </button>
@@ -237,7 +240,7 @@ export function Subscription() {
                   <td key={item.id}>
                     {item.id === p.id ? (
                       <span className="badge badge-dark">Current plan</span>
-                    ) : (
+                    ) : !viewer && (
                       <button type="button" className="btn btn-outline btn-sm" onClick={() => switchTo(item.id)}>
                         Switch to {item.name}
                       </button>
@@ -276,7 +279,7 @@ export function Subscription() {
               <p className="text-xs text-muted">Not required during the trial.</p>
             </div>
           </div>
-          <button type="button" className="btn btn-outline mt-4" onClick={() => setPayOpen(true)}>
+          <button type="button" className="btn btn-outline mt-4" disabled={viewer} onClick={() => setPayOpen(true)}>
             <Icon name="plus-lg" />
             Add payment method
           </button>

@@ -14,6 +14,9 @@ export const Properties: CollectionConfig = {
   },
   access: {
     read: () => true,
+    create: ({ req: { user } }) => user?.collection === 'users',
+    update: ({ req: { user } }) => user?.collection === 'users',
+    delete: ({ req: { user } }) => user?.collection === 'users',
   },
   hooks: {
     beforeChange: [({ data, originalDoc }) => {

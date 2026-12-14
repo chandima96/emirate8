@@ -1,4 +1,6 @@
 import 'server-only';
+import { AGENCY_READ_ONLY, isAgencyViewer, canManageAgency } from '../memberType';
+import { agencyAccount } from './agencyAccount';
 import { belongsToAgency } from './brokerMemberships';
 import { agencyBrokerReview, REVIEW_REQUIRED } from '@/lib/agencyBrokerReview';
 import { enquiryBrokers } from '@/lib/propertyBrokers';
@@ -24,10 +26,10 @@ function memberAgencyId(member: any) {
 /** The agency whose inbox the signed-in member oversees, or null for brokers and independents. */
 function overseenAgencyId(member: any, roles = AGENCY_INBOX_ROLES) {
   const agencyId = memberAgencyId(member);
-  return agencyId && roles.includes(member?.profile?.agency?.agencyRole) ? agencyId : null;
+  return agencyId && (canManageAgency(member) || roles.includes(member?.profile?.agency?.agencyRole)) ? agencyId : null;
 }
 
-function toClientEnquiry(doc: any, viewer?: any) {
+function toClientEnquiry(doc: any, viewer?: any, agencyOwnerId?: string | number) {
   const brokerMember = doc.brokerMember && typeof doc.brokerMember === 'object' ? doc.brokerMember : null;
   const brokerId = relationId(doc.brokerMember) ?? doc.brokerRef ?? '';
   const agencyId = relationId(doc.agency);
@@ -36,7 +38,7 @@ function toClientEnquiry(doc: any, viewer?: any) {
   const scope =
     viewerId && String(brokerId) === viewerId
       ? 'direct'
-      : viewer && agencyId && overseenAgencyId(viewer) === agencyId
+      : viewer && ((agencyId && overseenAgencyId(viewer) === agencyId) || (agencyOwnerId != null && String(brokerId) === String(agencyOwnerId)))
         ? 'agency'
         : 'sent';
   return {
@@ -73,7 +75,9 @@ export async function getEnquiries(requestHeaders: Headers) {
 
   const or: any[] = [{ brokerMember: { equals: user.id } }, { fromMember: { equals: user.id } }];
   const agencyId = overseenAgencyId(user);
+  const account = agencyId ? await agencyAccount(payload, user) : null;
   if (agencyId) or.push({ agency: { equals: agencyId } });
+  if (account && account.id !== user.id) or.push({ brokerMember: { equals: account.id } });
 
   const found = await payload.find({
     collection: 'enquiries',
@@ -83,7 +87,7 @@ export async function getEnquiries(requestHeaders: Headers) {
     depth: 1,
     overrideAccess: true,
   });
-  return result({ enquiries: found.docs.map((doc) => toClientEnquiry(doc, user)) });
+  return result({ enquiries: found.docs.map((doc) => toClientEnquiry(doc, user, account?.id)) });
 }
 
 const NO_RECIPIENT = { brokerMember: undefined, agency: undefined, agencyName: '' };
@@ -210,10 +214,13 @@ export async function updateEnquiryStatus(body: unknown, requestHeaders: Headers
     return result({ error: 'A valid enquiry and status are required.' }, { status: 400 });
   }
 
+  if (isAgencyViewer(user)) return result({ error: AGENCY_READ_ONLY }, { status: 403 });
   // The recipient broker can always update; agency admins/managers can also update their agency's enquiries.
   const agencyId = overseenAgencyId(user, AGENCY_STATUS_ROLES);
+  const account = agencyId ? await agencyAccount(payload, user) : null;
   const recipient = agencyId
-    ? { or: [{ brokerMember: { equals: user.id } }, { agency: { equals: agencyId } }] }
+    ? { or: [{ brokerMember: { equals: user.id } }, { agency: { equals: agencyId } },
+        ...(account && account.id !== user.id ? [{ brokerMember: { equals: account.id } }] : [])] }
     : { brokerMember: { equals: user.id } };
 
   const updated = await payload.update({

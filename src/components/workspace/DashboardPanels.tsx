@@ -110,10 +110,12 @@ export function RecentListings({
   listings,
   title,
   hrefFor,
+  canCreate = true,
 }: {
   listings: DashboardListing[];
   title: string;
   hrefFor: (listing: DashboardListing) => string | null;
+  canCreate?: boolean;
 }) {
   return (
     <Card>
@@ -177,9 +179,9 @@ export function RecentListings({
         <CardContent className="flex flex-col items-center gap-3 border-t border-line py-8 text-center">
           <Icon name="houses" className="h-7 w-7 text-muted" />
           <p className="text-base text-muted">No properties yet.</p>
-          <Button asChild variant="outline" size="sm">
+          {canCreate && <Button asChild variant="outline" size="sm">
             <Link href="/listings/new">Create a listing</Link>
-          </Button>
+          </Button>}
         </CardContent>
       )}
     </Card>

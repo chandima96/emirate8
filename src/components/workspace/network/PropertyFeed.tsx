@@ -1,5 +1,7 @@
 'use client';
 
+import { isAgencyViewer } from '@/lib/memberType';
+
 import { userMessage } from '@/lib/userError';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -139,7 +141,7 @@ function FeedFilters({ types, onApply }: { types: string[]; onApply: (query: str
   );
 }
 
-function ApiAccess({ inFeedCount, onNewKey, isAgency, query, onQueryChange, types }) {
+function ApiAccess({ inFeedCount, onNewKey, isAgency, viewer, query, onQueryChange, types }) {
   const feed = useFeed();
   const { toast, confirm } = useFeedback();
   const [newKey, setNewKey] = useState('');
@@ -248,12 +250,12 @@ function ApiAccess({ inFeedCount, onNewKey, isAgency, query, onQueryChange, type
       )}
 
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" className={cx('btn btn-sm', feed.key ? 'btn-outline' : 'btn-dark')} disabled={busy} onClick={generate}>
+        <button type="button" className={cx('btn btn-sm', feed.key ? 'btn-outline' : 'btn-dark')} disabled={viewer || busy} onClick={generate}>
           <Icon name={feed.key ? 'arrow-repeat' : 'key'} />
           {feed.key ? 'Rotate key' : 'Generate API key'}
         </button>
         {feed.key && (
-          <button type="button" className="btn btn-ghost btn-sm text-danger" disabled={busy} onClick={revoke}>
+          <button type="button" className="btn btn-ghost btn-sm text-danger" disabled={viewer || busy} onClick={revoke}>
             <Icon name="shield-x" />
             Revoke
           </button>
@@ -354,6 +356,7 @@ export function PropertyFeed() {
   const listings = usePublicListings();
   const feed = useFeed();
   const { user, role } = useSession();
+  const viewer = isAgencyViewer(user);
   const isAgency = role === 'agency';
   const { toast, confirm } = useFeedback();
   const [f, setF] = useState(BLANK);
@@ -514,14 +517,14 @@ export function PropertyFeed() {
               {inCount > feed.limits.properties && '.'}
             </p>
           )}
-          {inCount < published.length && (
+          {!viewer && inCount < published.length && (
             <button type="button" className="arrow-link mt-2 text-xs" onClick={resetAll}>
               Include all published properties
               <Icon name="arrow-right" />
             </button>
           )}
         </div>
-        <div className="card p-4">
+        <fieldset disabled={viewer} className="card p-4">
           <Switch
             id="feed-auto"
             checked={feed.config.autoIncludeNew}
@@ -534,11 +537,11 @@ export function PropertyFeed() {
             }
             className=""
           />
-        </div>
+        </fieldset>
       </div>
 
       <div className="mt-4">
-        <ApiAccess query={query} onQueryChange={setQuery} types={types} isAgency={isAgency} inFeedCount={inCount} onNewKey={setTestKey} />
+        <ApiAccess viewer={viewer} query={query} onQueryChange={setQuery} types={types} isAgency={isAgency} inFeedCount={inCount} onNewKey={setTestKey} />
       </div>
       <div className="mt-4">
         <FeedTester key={query} propertyQuery={query} isAgency={isAgency} apiKey={testKey} onKeyChange={setTestKey} hasKey={!!feed.key} />
@@ -607,11 +610,11 @@ export function PropertyFeed() {
             </button>
           )}
           <span className="ml-auto flex flex-wrap gap-2">
-            <button type="button" className="btn btn-outline btn-sm" disabled={!rows.some((n) => !isInFeed(feed.config, n.id))} onClick={() => bulkMatching(true)}>
+            <button type="button" className="btn btn-outline btn-sm" disabled={viewer || !rows.some((n) => !isInFeed(feed.config, n.id))} onClick={() => bulkMatching(true)}>
               <Icon name="plus-circle" />
               Add all {filtered ? 'matching' : ''}
             </button>
-            <button type="button" className="btn btn-outline btn-sm text-danger" disabled={!rows.some((n) => isInFeed(feed.config, n.id))} onClick={() => bulkMatching(false)}>
+            <button type="button" className="btn btn-outline btn-sm text-danger" disabled={viewer || !rows.some((n) => isInFeed(feed.config, n.id))} onClick={() => bulkMatching(false)}>
               <Icon name="dash-circle" />
               Remove all {filtered ? 'matching' : ''}
             </button>
@@ -632,6 +635,7 @@ export function PropertyFeed() {
                   type="checkbox"
                   className="h-4 w-4 shrink-0 accent-[#04022e]"
                   aria-label={'Choose ' + n.title}
+                  disabled={viewer}
                   checked={!!picked[id]}
                   onChange={(e) => setPicked({ ...picked, [id]: e.target.checked })}
                 />
@@ -667,6 +671,7 @@ export function PropertyFeed() {
                       id={'pf-on-' + id}
                       type="checkbox"
                       className="peer sr-only"
+                      disabled={viewer}
                       checked={on}
                       aria-label={(on ? 'Remove ' : 'Add ') + n.title + (on ? ' from' : ' to') + ' your feed'}
                       onChange={(e) =>

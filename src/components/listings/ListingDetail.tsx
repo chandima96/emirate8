@@ -1,5 +1,7 @@
 'use client';
 
+import { isAgencyViewer } from '@/lib/memberType';
+
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { Icon } from '@/components/ui/Icon';
@@ -42,6 +44,7 @@ export function ListingDetail() {
   const router = useRouter();
   const actions = useListingActions();
   const user = currentUser();
+  const viewer = isAgencyViewer(user);
   const found = getListing(decodeURIComponent(id));
   const title = found ? found.title || 'Untitled listing' : '';
 
@@ -112,34 +115,34 @@ export function ListingDetail() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link href={routes.editListing(l.id)} className="btn btn-dark">
+          {!viewer && <Link href={routes.editListing(l.id)} className="btn btn-dark">
             <Icon name="pencil-square" />
             Edit listing
-          </Link>
+          </Link>}
           {isPublic(l) ? (
             <Link href={listingUrl(l)} className="btn btn-outline">
               <Icon name="box-arrow-up-right" />
               View public page
             </Link>
-          ) : (
+          ) : !viewer && (
             <Link href={routes.editListing(l.id, 8)} className="btn btn-outline">
               <Icon name="eye" />
               Preview
             </Link>
           )}
-          {(s === 'draft' || s === 'unpublished' || s === 'archived') && (
+          {!viewer && (s === 'draft' || s === 'unpublished' || s === 'archived') && (
             <button type="button" className="btn btn-outline" onClick={() => actions.changeStatus(l.id, 'published')}>
               <Icon name="send" />
               Publish
             </button>
           )}
-          {(s === 'published' || s === 'pending') && (
+          {!viewer && (s === 'published' || s === 'pending') && (
             <button type="button" className="btn btn-outline" onClick={() => actions.changeStatus(l.id, 'unpublished')}>
               <Icon name="eye-slash" />
               Unpublish
             </button>
           )}
-          {(s === 'published' || s === 'unpublished') && (
+          {!viewer && (s === 'published' || s === 'unpublished') && (
             <button
               type="button"
               className="btn btn-outline"
@@ -149,7 +152,7 @@ export function ListingDetail() {
               Mark {rent ? 'rented' : 'sold'}
             </button>
           )}
-          <ActionsMenu listing={l} actions={actions} onDeleted={onDeleted} />
+          {!viewer && <ActionsMenu listing={l} actions={actions} onDeleted={onDeleted} />}
         </div>
       </div>
 

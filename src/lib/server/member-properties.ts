@@ -2,7 +2,7 @@ import { finishListingAutofill, hasPublished } from '../listingPublication';
 import { slugify } from '../utils';
 import { brokerIdsOf } from '../propertyBrokers';
 import { withLockedProperty } from './lockedProperty';
-import type { Payload } from 'payload';
+import type { Payload, Where } from 'payload';
 import { isDeepStrictEqual } from 'node:util';
 
 const STATUSES = new Set(['draft', 'pending', 'published', 'unpublished', 'sold', 'rented', 'archived']);
@@ -314,24 +314,55 @@ export function listingEdited(listing: any, match: any) {
   return !sameInstant(listing.updatedAt, match.updatedAt) && !sameInstant(listing.updatedAt, match.appData?.updatedAt);
 }
 
+/** Shared agency inventory includes historical listings created under other agency seats. */
+export function inventoryWhere(memberId: number, agencyId?: string | number, accountId = memberId): Where {
+  if (!agencyId) return { 'appData.ownerMemberId': { equals: memberId } };
+  return { or: [
+    { ownerAgency: { equals: agencyId } },
+    { and: [{ ownerAgency: { exists: false } }, { 'appData.ownerMemberId': { in: [memberId, accountId] } }] },
+  ] };
+}
+
+export type ListingVersions = Record<string, string | null>;
+export class ListingConflict extends Error {
+  constructor() { super('This property changed since you opened it. Reload the workspace and try again.'); }
+}
+
 /** Mirror every member listing into Payload's properties collection. */
-export async function syncMemberProperties(payload: Payload, memberId: number, state: any) {
+export async function syncMemberProperties(payload: Payload, memberId: number, state: any,
+  { agencyId, changes, accountId = memberId }: { agencyId?: string | number; changes?: ListingVersions; accountId?: number } = {}) {
   if (!Array.isArray(state?.listings)) throw new Error('Workspace listings must be an array.');
-  const listings = Array.isArray(state?.listings) ? state.listings : [];
+  const listings = state.listings;
   const existing = await payload.find({
     collection: 'properties',
-    where: { 'appData.ownerMemberId': { equals: memberId } },
+    where: inventoryWhere(memberId, agencyId, accountId),
     pagination: false,
     depth: 0,
     overrideAccess: true,
   });
   // Re-check ownership in code: this list decides what gets updated and deleted, so a query that
   // returns extra rows (e.g. a JSON filter matching loosely) must never touch another member's listings.
-  const owned = (existing.docs as any[]).filter((doc) => String(doc.appData?.ownerMemberId) === String(memberId));
-  const ownedByListingId = new Map(owned.map((doc) => [String(doc.appData?.id), doc]));
+  const inScope = (doc: any) => {
+    if (!doc) return false;
+    if (agencyId && doc.ownerAgency) return String(relationId(doc.ownerAgency)) === String(agencyId);
+    return [memberId, accountId].includes(Number(doc.appData?.ownerMemberId));
+  };
+  const owned = (existing.docs as any[]).filter(inScope);
+  const listingKey = (doc: any) => String(doc.appData?.id || doc.id);
+  const ownedByListingId = new Map(owned.map((doc) => [listingKey(doc), doc]));
+  const checkVersion = (doc: any, id: string) => {
+    if (!changes) return;
+    const expected = changes[id];
+    if (!inScope(doc) || !(sameInstant(expected, doc.updatedAt) || sameInstant(expected, doc.appData?.updatedAt))) {
+      throw new ListingConflict();
+    }
+  };
   const candidateSlugs = listings
     .filter((listing: any) => listing && typeof listing === 'object' && listing.id)
-    .map((listing: any) => memberListingSlug(listing, memberId, ownedByListingId.get(String(listing.id)), new Map()));
+    .map((listing: any) => {
+      const match = ownedByListingId.get(String(listing.id));
+      return memberListingSlug(listing, Number(match?.appData?.ownerMemberId) || accountId, match, new Map());
+    });
   const collisions = candidateSlugs.length
     ? await payload.find({
         collection: 'properties',
@@ -350,8 +381,17 @@ export async function syncMemberProperties(payload: Payload, memberId: number, s
     if (!listing || typeof listing !== 'object' || !listing.id) continue;
     const listingId = String(listing.id);
     const match = ownedByListingId.get(listingId);
-    const slug = memberListingSlug(listing, memberId, match, occupied);
-    const data = propertyData({ ...listing, slug }, memberId);
+    if (changes && !Object.hasOwn(changes, listingId)) continue;
+    // Retrying a completed save is safe, including a response lost after commit.
+    if (changes && match && sameInstant(listing.updatedAt, match.appData?.updatedAt)) {
+      savedListings.push({ id: listingId, slug: match.slug });
+      continue;
+    }
+    if (changes && !match && changes[listingId] !== null) throw new ListingConflict();
+    if (changes && match) checkVersion(match, listingId);
+    const ownerId = Number(match?.appData?.ownerMemberId) || accountId;
+    const slug = memberListingSlug(listing, ownerId, match, occupied);
+    const data = propertyData({ ...listing, slug }, ownerId);
     occupied.set(slug, match?.id || 'new:' + listingId);
     if (!listingEdited(listing, match) || !propertyChanged(match, data)) {
       savedListings.push({ id: listingId, slug });
@@ -360,8 +400,9 @@ export async function syncMemberProperties(payload: Payload, memberId: number, s
     const persist = async (next: typeof data) => {
       if (!match) {
         await payload.create({ collection: 'properties', data: next as any, overrideAccess: true });
-      } else if (match.ownerAgency && next.ownerType === 'agency') {
+      } else if (changes || (match.ownerAgency && next.ownerType === 'agency')) {
         await withLockedProperty(payload, match.id, async (current, req) => {
+          checkVersion(current, listingId);
           if (!current) throw new Error('The agency property no longer exists.');
           if (['all', 'agency'].includes(next.appData.brokerAccess)) {
             next.brokers = brokerIdsOf(current).map(Number);
@@ -386,7 +427,15 @@ export async function syncMemberProperties(payload: Payload, memberId: number, s
   // Removing a workspace listing must also remove its canonical record.
   const ids = new Set(listings.map((listing: any) => String(listing.id)));
   for (const doc of owned) {
-    if (!ids.has(String(doc.appData?.id))) {
+    const id = listingKey(doc);
+    if (ids.has(id) || (changes && !Object.hasOwn(changes, id))) continue;
+    if (changes) {
+      await withLockedProperty(payload, doc.id, async (current, req) => {
+        if (!current) return;
+        checkVersion(current, id);
+        await payload.delete({ collection: 'properties', id: doc.id, req, overrideAccess: true });
+      });
+    } else {
       await payload.delete({ collection: 'properties', id: doc.id, overrideAccess: true });
     }
   }

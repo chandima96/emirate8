@@ -3,6 +3,8 @@ import configPromise from '@payload-config';
 import { getPayload, type Payload } from 'payload';
 import type Stripe from 'stripe';
 import { TRIAL_DAYS, trialEndsFrom, trialState } from '@/config/plans';
+import { isAgencyViewer, AGENCY_READ_ONLY } from '../memberType';
+import { agencyAccount, withAgencySettings } from './agencyAccount';
 import { result } from './result';
 import { getStripe } from './stripe';
 import { trialEndingEmail } from './emailTemplates';
@@ -48,7 +50,10 @@ export async function cancelTrial(requestHeaders: Headers) {
   const payload = await getPayload({ config: await configPromise });
   const { user } = await payload.auth({ headers: requestHeaders });
   if (!user || user.collection !== 'members') return result({ error: 'Sign in to continue.' }, { status: 401 });
-  const member = (await payload.findByID({ collection: 'members', id: user.id, overrideAccess: true })) as Record<string, any>;
+  const actor = await payload.findByID({ collection: 'members', id: user.id, overrideAccess: true });
+  if (actor.isSuspended || isAgencyViewer(actor)) return result({ error: AGENCY_READ_ONLY }, { status: 403 });
+  const member = await agencyAccount(payload, actor);
+  if (!member) return result({ error: 'Agency owner not found.' }, { status: 409 });
   const profile = member.profile && typeof member.profile === 'object' ? member.profile : {};
   if (!['active', 'awaiting-approval'].includes(trialState(profile))) return result({ error: 'There is no trial to cancel.' }, { status: 400 });
 
@@ -64,7 +69,7 @@ export async function cancelTrial(requestHeaders: Headers) {
     overrideAccess: true,
     data: { profile: { ...profile, cancelled: true } } as any,
   });
-  return result({ user: toAppUser(updated as Record<string, any>) });
+  return result({ user: toAppUser(withAgencySettings(actor, updated)) });
 }
 
 /** Stripe `customer.subscription.trial_will_end`: emails the member that billing starts soon. */

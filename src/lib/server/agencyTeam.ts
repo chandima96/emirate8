@@ -1,4 +1,6 @@
 import 'server-only';
+import { agencyAccount, isAgencyAdmin } from './agencyAccount';
+import { canManageAgency } from '../memberType';
 import { belongsToAgency } from './brokerMemberships';
 import { memberRole } from './roleWorkspace/member';
 import type { Payload } from 'payload';
@@ -8,7 +10,7 @@ import { syncMemberBroker } from './member-brokers';
 import { invalidateCmsCache } from '@/lib/payloadCacheHooks';
 
 /*
- * Removing someone from an agency team (Team page → Remove). Only the agency admin can do it.
+ * Removing someone from an agency team (Team page → Remove). Agency owners and managers can do it.
  *
  * - A team broker is never deleted: they become an independent broker with the same login. They keep
  *   all their own listings (those were always theirs) and are taken off the agency's listings.
@@ -24,11 +26,6 @@ export function memberAgencyId(member: any) {
   return relationId(member?.profile?.agency?.agencyId ?? member?.profile?.agencyId) || null;
 }
 
-/** The agency's own account: an agency member who is not a team broker, manager or viewer. */
-export function isAgencyAdmin(member: any) {
-  const role = member?.profile?.agency?.agencyRole;
-  return member?.accountType === 'agency' && Boolean(memberAgencyId(member)) && (!role || role === 'agency_admin');
-}
 
 async function updateProperty(payload: Payload, doc: any, data: Record<string, unknown>, appData: Record<string, unknown>) {
   await payload.update({
@@ -107,13 +104,14 @@ async function deleteMember(payload: Payload, member: any, admin: any) {
 }
 
 export async function removeTeamMember(payload: Payload, admin: any, targetId: unknown): Promise<Result> {
-  if (!isAgencyAdmin(admin)) return { error: 'Only the agency admin can remove team members.', status: 403 };
+  if (!canManageAgency(admin)) return { error: 'Only agency owners and managers can remove team members.', status: 403 };
   const agencyId = memberAgencyId(admin)!;
   if (!/^\d+$/.test(String(targetId ?? ''))) return { error: 'Choose a team member to remove.', status: 400 };
   if (String(targetId) === String(admin.id)) return { error: 'You cannot remove your own agency account.', status: 400 };
 
   const member: any = await payload.findByID({ collection: 'members', id: Number(targetId), depth: 0, overrideAccess: true, disableErrors: true });
   if (!member || !(await belongsToAgency(payload, member, agencyId))) return { error: 'That person is not on your team.', status: 404 };
+  if (memberRole(member) !== 'broker' && memberAgencyId(member) !== agencyId) return { error: 'That person is not on your team.', status: 404 };
   if (isAgencyAdmin(member)) return { error: 'Another agency admin account cannot be removed here.', status: 403 };
 
   try {
@@ -121,7 +119,9 @@ export async function removeTeamMember(payload: Payload, admin: any, targetId: u
       await makeIndependent(payload, member, agencyId);
       return { ok: true, outcome: 'independent' };
     }
-    await deleteMember(payload, member, admin);
+    const owner = await agencyAccount(payload, admin);
+    if (!owner) return { error: 'Agency owner not found.', status: 409 };
+    await deleteMember(payload, member, owner);
     return { ok: true, outcome: 'deleted' };
   } catch (error) {
     console.error('[agency-team] Could not remove team member:', error instanceof Error ? error.stack || error.message : error);

@@ -1,3 +1,4 @@
+import { isAgencyViewer } from '../lib/memberType';
 import type { CollectionConfig } from 'payload';
 
 export const Notifications: CollectionConfig = {
@@ -10,8 +11,8 @@ export const Notifications: CollectionConfig = {
   access: {
     read: ({ req: { user } }) => (user ? { recipient: { equals: user.id } } : false),
     create: () => false,
-    update: ({ req: { user } }) => (user ? { recipient: { equals: user.id } } : false),
-    delete: ({ req: { user } }) => (user ? { recipient: { equals: user.id } } : false),
+    update: ({ req: { user } }) => (user && !isAgencyViewer(user) ? { recipient: { equals: user.id } } : false),
+    delete: ({ req: { user } }) => (user && !isAgencyViewer(user) ? { recipient: { equals: user.id } } : false),
   },
   fields: [
     { name: 'recipient', type: 'relationship', relationTo: 'members', required: true, index: true },

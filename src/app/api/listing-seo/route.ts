@@ -43,7 +43,7 @@ export async function POST(request: Request) {
   if (!facts.propertyType || !(facts.area || facts.community || facts.building))
     return NextResponse.json({ error: 'Add the property type and location first, then generate SEO.' }, { status: 422 });
 
-  const gate = await startAiRequest(user.id);
+  const gate = await startAiRequest(user);
   if (gate.blocked) return gate.blocked;
   const ctx = gate.ctx;
   try {

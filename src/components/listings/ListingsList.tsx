@@ -1,5 +1,7 @@
 'use client';
 
+import { isAgencyViewer } from '@/lib/memberType';
+
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -7,7 +9,7 @@ import { Icon } from '@/components/ui/Icon';
 import { useFeedback } from '@/components/providers/FeedbackProvider';
 import { useStoreVersion } from '@/hooks/useStore';
 import { TYPES } from '@/config/reference';
-import { counts, data, fmtPrice, log, plan, relTime, saveData } from '@/lib/store';
+import { currentUser, counts, data, fmtPrice, log, plan, relTime, saveData } from '@/lib/store';
 import { routes } from '@/lib/routes';
 import { cx } from '@/lib/utils';
 import { ActionsMenu } from './ActionsMenu';
@@ -58,6 +60,7 @@ export function ListingsList() {
   const q = useSearchParams();
   const { confirm } = useFeedback();
   const actions = useListingActions();
+  const viewer = isAgencyViewer(currentUser());
   const initialStatus = q.get('status');
   const [tab, setTab] = useState('all');
   const [status, setStatus] = useState(STATUS_FILTER.has(initialStatus) ? initialStatus : '');
@@ -111,16 +114,16 @@ export function ListingsList() {
           </p>
         </div>
         <div className="flex gap-2">
-          {hasSamples && (
+          {!viewer && hasSamples && (
             <button type="button" className="btn btn-ghost" onClick={clearSamples}>
               <Icon name="eraser" />
               Clear sample records
             </button>
           )}
-          <Link href="/listings/new" className="btn btn-dark">
+          {!viewer && <Link href="/listings/new" className="btn btn-dark">
             <Icon name="plus-lg" />
             Add Property
-          </Link>
+          </Link>}
         </div>
       </div>
 
@@ -236,7 +239,7 @@ export function ListingsList() {
                 <th>Visibility</th>
                 <th>Status</th>
                 <th>Updated</th>
-                <th className="text-right">Actions</th>
+                {!viewer && <th className="text-right">Actions</th>}
               </tr>
             </thead>
             <tbody>
@@ -284,9 +287,9 @@ export function ListingsList() {
                     <StatusBadge listing={l} />
                   </td>
                   <td className="text-xs whitespace-nowrap text-muted">{relTime(l.updatedAt)}</td>
-                  <td className="text-right">
+                  {!viewer && <td className="text-right">
                     <ActionsMenu listing={l} actions={actions} />
-                  </td>
+                  </td>}
                 </tr>
               ))}
             </tbody>
@@ -305,7 +308,7 @@ export function ListingsList() {
                   <Link href={routes.listing(l.id)} className="truncate text-[13px] font-semibold text-ink">
                     {l.title || 'Untitled listing'}
                   </Link>
-                  <ActionsMenu listing={l} actions={actions} />
+                  {!viewer && <ActionsMenu listing={l} actions={actions} />}
                 </div>
                 <p className="text-2xs text-muted">
                   {(l.area || 'No location yet') +
@@ -334,11 +337,11 @@ export function ListingsList() {
               <>
                 <Icon name="buildings" className="mx-auto h-6 w-6 text-muted" />
                 <p className="mt-3 font-display text-[16px] font-semibold text-ink">No listings yet</p>
-                <p className="mt-1 text-[13px] text-muted">Create your first ready or off-plan listing.</p>
-                <Link href="/listings/new" className="btn btn-dark btn-sm mt-4">
+                <p className="mt-1 text-[13px] text-muted">{viewer ? 'Your agency has no listings yet.' : 'Create your first ready or off-plan listing.'}</p>
+                {!viewer && <Link href="/listings/new" className="btn btn-dark btn-sm mt-4">
                   <Icon name="plus-lg" />
                   Add Property
-                </Link>
+                </Link>}
               </>
             )}
           </div>

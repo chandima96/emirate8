@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import type { Payload } from 'payload';
 import { applyFeedChange, readFeedChange, FEED_PATH } from '@/lib/propertyFeed';
+import { AGENCY_READ_ONLY, isAgencyViewer } from '@/lib/memberType';
+import { agencyAccount } from '@/lib/server/agencyAccount';
 import { absoluteUrl } from '@/lib/siteUrl';
 import {
   canUseFeed,
@@ -31,7 +33,10 @@ async function context(request: Request): Promise<Context> {
     return { error: 'The property feed API is available to independent brokers and agency admins.', status: 403 };
   }
   // The plan's API pull limits, shown on the Feed API page.
-  return { payload, memberId: member.id, limits: await feedLimits(payload, { member }) };
+  if (request.method !== 'GET' && isAgencyViewer(member)) return { error: AGENCY_READ_ONLY, status: 403 };
+  const account = await agencyAccount(payload, member);
+  if (!account) return { error: 'Agency owner not found.', status: 409 };
+  return { payload, memberId: account.id, limits: await feedLimits(payload, { member: account }) };
 }
 
 const fail = (ctx: Context) => NextResponse.json({ error: ctx.error }, { status: ctx.status, headers: NO_STORE });

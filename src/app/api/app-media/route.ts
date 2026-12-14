@@ -1,3 +1,4 @@
+import { AGENCY_READ_ONLY, isAgencyViewer } from '@/lib/memberType';
 import { agencyBrokerReview, REVIEW_REQUIRED } from '@/lib/agencyBrokerReview';
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
@@ -14,6 +15,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Sign in to upload media.' }, { status: 401 });
   }
 
+  if (isAgencyViewer(user)) return NextResponse.json({ error: AGENCY_READ_ONLY }, { status: 403 });
   if (agencyBrokerReview(user)) return NextResponse.json({ error: REVIEW_REQUIRED }, { status: 403 });
 
   let form: FormData;

@@ -10,6 +10,11 @@ const pending = new Map<string, ReturnType<typeof setTimeout>>();
 const saving = new Set<Promise<void>>();
 const saveQueues = new Map<string, Promise<void>>();
 let sessionGeneration = 0;
+// Compare with the last acknowledged listing stamps so one agency seat cannot remove another seat's new listing by omission.
+const listingBaselines = new Map<string, Map<string, string>>();
+function listingStamps(value: any): Map<string, string> {
+  return new Map((value?.listings || []).map((item: any) => [String(item.id), item.updatedAt || '']));
+}
 const failedWrites = new Map<string, Error>();
 
 /** Finish queued writes before replacing the client snapshot with server data. */
@@ -33,6 +38,8 @@ export function read<T>(key: string, fallback: T): T {
 
 export function hydrate(state: Record<string, unknown> = {}) {
   authenticated = true;
+  listingBaselines.clear();
+  for (const [key, value] of Object.entries(state)) if (key.startsWith('data:')) listingBaselines.set(key, listingStamps(value));
   replace({ ...state });
 }
 
@@ -44,6 +51,7 @@ export function setAuthenticated(value: boolean) {
   authenticated = value;
   if (!value) {
     sessionGeneration += 1;
+    listingBaselines.clear();
     pending.forEach(clearTimeout);
     pending.clear();
     failedWrites.clear();
@@ -64,11 +72,19 @@ function persist(key: string, value: unknown, remove = false, delay = 120) {
       const save = (saveQueues.get(key) || Promise.resolve()).then(async () => {
         if (generation !== sessionGeneration) return;
         try {
+          const request = JSON.parse(body);
+          const stamps = key.startsWith('data:') && Array.isArray(request.value?.listings) ? listingStamps(request.value) : null;
+          if (stamps) {
+            const previous = listingBaselines.get(key) ?? new Map<string, string>();
+            request.listingChanges = Object.fromEntries([...new Set([...previous.keys(), ...stamps.keys()])]
+              .filter(id => previous.get(id) !== stamps.get(id))
+              .map(id => [id, previous.get(id) ?? null]));
+          }
           const response = await fetch('/api/app-state', {
             method: remove ? 'DELETE' : 'PUT',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'same-origin',
-            body,
+            body: JSON.stringify(request),
           });
           if (!response.ok) {
             const result = await response.json().catch(() => null);
@@ -76,6 +92,7 @@ function persist(key: string, value: unknown, remove = false, delay = 120) {
           }
           const result = await response.json().catch(() => null);
           if (generation !== sessionGeneration) return;
+          if (stamps) listingBaselines.set(key, stamps);
           failedWrites.delete(key);
           // Reconcile server-owned URLs without replacing newer local fields or photos.
           if (Array.isArray(result?.listings) && !pending.has(key)) {

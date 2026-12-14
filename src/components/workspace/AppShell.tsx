@@ -1,5 +1,7 @@
 'use client';
 
+import { isAgencyViewer } from '@/lib/memberType';
+
 import { MEMBER_TYPE_SHORT, memberType } from '@/lib/memberType';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { agencyBrokerReview } from '@/lib/agencyBrokerReview';
@@ -68,6 +70,8 @@ export function AppShell({ children }) {
   const [, active, sectionHeading] = sectionFor(pathname);
   const heading = pathname === '/profile' && role === 'agency' ? 'Agency Portfolio' : pathname === '/profile' && role === 'developer' ? 'Company Profile' : sectionHeading;
 
+  const viewer = isAgencyViewer(user);
+  const listingEditor = pathname === '/listings/new' || /^\/listings\/[^/]+\/edit\/?$/.test(pathname);
   const review = agencyBrokerReview(user);
   const reviewPath = review === 'submit' ? '/agency-verification' : '/dashboard';
 
@@ -77,6 +81,8 @@ export function AppShell({ children }) {
     else if (user.mustChangePassword && pathname !== '/change-password') router.replace('/change-password?next=' + encodeURIComponent('/dashboard'));
     else if (review && pathname !== reviewPath) router.replace(reviewPath);
     else if (!review && pathname === '/agency-verification') router.replace('/dashboard');
+    else if (viewer && pathname === '/developer-dashboard') router.replace('/agency-dashboard');
+    else if (viewer && listingEditor) router.replace(pathname === '/listings/new' ? '/listings' : pathname.replace(/\/edit\/?$/, ''));
     else if (role === 'buyer') router.replace('/saved?workspace=brokers');
     else if (role !== 'agency' && ['/agency-dashboard', '/agency-team'].includes(pathname)) router.replace('/dashboard');
     else if (role === 'agency' && pathname === '/dashboard') router.replace('/agency-dashboard');
@@ -88,7 +94,7 @@ export function AppShell({ children }) {
     else if (role !== 'broker' && (pathname === '/network' || pathname.startsWith('/network/'))) {
       router.replace(role === 'developer' ? '/developer-dashboard' : '/agency-dashboard');
     }
-  }, [ready, user, role, pathname, router, review, reviewPath]);
+  }, [ready, user, role, pathname, router, review, reviewPath, viewer, listingEditor]);
 
   const feed = useFeed();
   useEffect(() => {
@@ -159,7 +165,7 @@ export function AppShell({ children }) {
     }).catch(() => undefined);
   };
   const openNotification = async (item) => {
-    if (!item.read) await markNotificationRead(item.id);
+    if (!viewer && !item.read) await markNotificationRead(item.id);
     setNotificationsOpen(false);
     const href = notificationHref(item);
     if (href) router.push(href);
@@ -388,10 +394,10 @@ export function AppShell({ children }) {
               </div>
             )}
           </div>
-          <Link href="/listings/new" className="btn btn-dark btn-sm hidden sm:inline-flex">
+          {allowed && !viewer && <Link href="/listings/new" className="btn btn-dark btn-sm hidden sm:inline-flex">
             <Icon name="plus-lg" />
             Add Property
-          </Link>
+          </Link>}
           {allowed && (
             <Dropdown
               align="right"
@@ -445,9 +451,9 @@ export function AppShell({ children }) {
         </div>
       </header>
       <main id="main" className="px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-        {!allowed ? <WorkspacePageSkeleton pathname={pathname} role={role} /> : role === 'agency' ? (
+        {!allowed || (viewer && (listingEditor || pathname === '/developer-dashboard')) ? <WorkspacePageSkeleton pathname={pathname} role={role} /> : role === 'agency' ? (
           <AgencyWorkspaceProvider key={JSON.stringify([user.id, user.agency?.agencyId || user.agencyId])}>
-            <PortfolioCompletionBanner user={user} agency />
+            {!viewer && <PortfolioCompletionBanner user={user} agency />}
             {children}
           </AgencyWorkspaceProvider>
         ) : (

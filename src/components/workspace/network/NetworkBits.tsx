@@ -1,11 +1,13 @@
 'use client';
 
+import { isAgencyViewer } from '@/lib/memberType';
+
 import { Fragment, useCallback, useState } from 'react';
 import Link from 'next/link';
 import { Modal } from '@/components/ui/Modal';
 import { Icon } from '@/components/ui/Icon';
 import { useFeedback } from '@/components/providers/FeedbackProvider';
-import { fmtPrice, fmtSpecs, listingUrl, log, network } from '@/lib/store';
+import { currentUser, fmtPrice, fmtSpecs, listingUrl, log, network } from '@/lib/store';
 import { excludeFromFeed, inFeed, includeInFeed, useFeed } from '@/lib/feedClient';
 import { isInFeed } from '@/lib/propertyFeed';
 import { copyText } from '@/lib/share';
@@ -71,7 +73,7 @@ export function useSelectToggle() {
 /** Feed toggle for independent brokers; renders nothing for accounts without the feed API. */
 export function SelectButton({ n, small = undefined, className = undefined, onToggle }) {
   const feed = useFeed();
-  if (feed.status !== 'ready') return null;
+  if (feed.status !== 'ready' || isAgencyViewer(currentUser())) return null;
   const on = isInFeed(feed.config, n.id);
   return (
     <button

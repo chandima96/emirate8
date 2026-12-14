@@ -235,7 +235,7 @@ export function BrokerProfileBuilder() {
   };
 
   /* ---------------- validation ---------------- */
-  const slugIssue = (s: string) => portfolioSlugIssue(s, user.id);
+  const slugIssue = (s: string) => portfolioSlugIssue(s, user.agency?.ownerMemberId ?? user.id);
   const validate = (): Err[] => {
     const E: Err[] = [];
     const e = (path: string, msg: string, label?: string) => E.push({ path, section: sectionOf(path), msg, label: label || LABEL(path) });
@@ -321,7 +321,7 @@ export function BrokerProfileBuilder() {
     d.updatedAt = d.publishedAt = new Date().toISOString();
     cur.portfolio = d;
     delete cur.portfolioDraft;
-    saveUser(cur);
+    saveUser(cur, ['portfolio', 'portfolioDraft']);
     log(isA ? 'Published agency portfolio changes' : 'Published portfolio changes', isA ? 'building' : 'person-badge');
     setFs((s) => Object.fromEntries(Object.entries(s).filter(([, v]) => v !== 'filled' && v !== 'edited')));
     setSnapshot(null);
@@ -347,7 +347,7 @@ export function BrokerProfileBuilder() {
     if (saveTimer.current) clearTimeout(saveTimer.current);
     const cur = currentUser();
     delete cur.portfolioDraft;
-    saveUser(cur);
+    saveUser(cur, ['portfolioDraft']);
     setD(initDraft());
     setFs({});
     setNotes({});

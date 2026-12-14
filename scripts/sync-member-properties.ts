@@ -11,7 +11,7 @@ let synced = 0;
 for (const doc of result.docs as any[]) {
   if (typeof doc.key !== 'string' || !doc.key.startsWith('data:')) continue;
   const memberId = Number(doc.member?.id ?? doc.member);
-  if (!Number.isFinite(memberId)) continue;
+  if (!Number.isFinite(memberId) || !Array.isArray(doc.state?.listings)) continue;
   await syncMemberProperties(payload, memberId, doc.state);
   synced += 1;
 }

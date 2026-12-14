@@ -1,22 +1,22 @@
 import { userMessage } from '@/lib/userError';
 import { agencyRosterWhere } from '@/lib/server/brokerMemberships';
-import { memberRole } from '@/lib/server/roleWorkspace/member';
+import { agencyId, memberRole } from '@/lib/server/roleWorkspace/member';
 import { agencyBrokerReview, REVIEW_REQUIRED } from '@/lib/agencyBrokerReview';
 import { NextResponse } from 'next/server';
-import configPromise from '@payload-config';
-import { getPayload } from 'payload';
-import { listingFromProperty, syncMemberProperties } from '@/lib/server/member-properties';
+import { agencyAccount } from '@/lib/server/agencyAccount';
+import { getMemberContext } from '@/lib/server/memberContext';
+import { AGENCY_READ_ONLY, isAgencyViewer } from '@/lib/memberType';
+import { inventoryWhere, ListingConflict, listingFromProperty, syncMemberProperties, type ListingVersions } from '@/lib/server/member-properties';
 import { MAX_PROPERTY_BROKERS, brokerIdsOf } from '@/lib/propertyBrokers';
 
 export const dynamic = 'force-dynamic';
 
 async function getContext(request: Request) {
-  const config = await configPromise;
-  const payload = await getPayload({ config });
-  const { user } = await payload.auth({ headers: request.headers });
-
-  if (!user || user.collection !== 'members') return null;
-  return { payload, user };
+  const context = await getMemberContext(request.headers);
+  if (!context) return null;
+  const account = await agencyAccount(context.payload, context.member);
+  return { payload: context.payload, user: context.member, accountId: Number(account?.id ?? context.member.id),
+    agency: memberRole(context.member) === 'agency' ? agencyId(context.member) : null };
 }
 
 const relationId = (value: any) => String(value && typeof value === 'object' && 'id' in value ? value.id : value || '');
@@ -29,15 +29,15 @@ const relationId = (value: any) => String(value && typeof value === 'object' && 
  * - developer: any registered broker.
  * Agency ownership rules are unchanged: only new or agency-owned listings take agency ownership.
  */
-async function listingBrokersState(payload: any, memberId: number, value: any) {
+async function listingBrokersState(payload: any, member: any, accountId: number, value: any) {
   if (!Array.isArray(value?.listings)) return { value };
-  const member: any = await payload.findByID({ collection: 'members', id: memberId, depth: 0, overrideAccess: true });
+  const memberId = Number(member.id);
   const tooMany = value.listings.some((listing: any) => Array.isArray(listing?.brokers) && new Set(listing.brokers.map(String)).size > MAX_PROPERTY_BROKERS);
   if (tooMany) return { error: `A property can have at most ${MAX_PROPERTY_BROKERS} brokers.` };
 
   const teamBroker = member.accountType === 'agency' && member.profile?.agency?.agencyRole === 'agency_broker';
   if (member.accountType !== 'agency' || teamBroker) {
-    value = { ...value, listings: value.listings.map((listing: any) => listing && { ...listing, brokerAccess: 'assigned' }) };
+    value = { ...value, listings: value.listings.map((listing: any) => listing && { ...listing, ownerAgency: null, brokerAccess: 'assigned' }) };
   }
   if (member.accountType === 'broker' || teamBroker) {
     const own = await payload.find({ collection: 'brokers', where: { 'appData.ownerMemberId': { equals: memberId } }, limit: 5, depth: 0, overrideAccess: true });
@@ -67,12 +67,12 @@ async function listingBrokersState(payload: any, memberId: number, value: any) {
 
   const ownedResult = await payload.find({
     collection: 'properties',
-    where: { 'appData.ownerMemberId': { equals: memberId } },
+    where: inventoryWhere(memberId, agencyId, accountId),
     pagination: false,
     depth: 0,
     overrideAccess: true,
   });
-  const existingByListingId = new Map((ownedResult.docs as any[]).map((doc) => [String(doc.appData?.id), doc]));
+  const existingByListingId = new Map((ownedResult.docs as any[]).map((doc) => [String(doc.appData?.id || doc.id), doc]));
   const agencyControlled = (listing: any) => {
     const existing: any = existingByListingId.get(String(listing?.id || ''));
     return !existing || relationId(existing.ownerAgency) === String(agencyId);
@@ -157,7 +157,7 @@ export async function GET(request: Request) {
   const state = Object.fromEntries(docs.map((doc) => [doc.key, doc.state]));
   const properties = await context.payload.find({
     collection: 'properties',
-    where: { 'appData.ownerMemberId': { equals: context.user.id } },
+    where: inventoryWhere(Number(context.user.id), context.agency, context.accountId),
     pagination: false,
     // Populate uploaded permit media so the listing editor can display the
     // saved filename and open the document after a reload.
@@ -180,7 +180,7 @@ export async function PUT(request: Request) {
 
   if (agencyBrokerReview(context.user)) return NextResponse.json({ error: REVIEW_REQUIRED }, { status: 403 });
 
-  let body: { key?: unknown; value?: unknown };
+  let body: { key?: unknown; value?: unknown; listingChanges?: ListingVersions };
   try {
     body = await request.json();
   } catch {
@@ -189,6 +189,11 @@ export async function PUT(request: Request) {
 
   if (typeof body.key !== 'string' || !body.key || body.key.length > 120) {
     return NextResponse.json({ error: 'A valid state key is required.' }, { status: 400 });
+  }
+
+  // Bookmarks and browsing history are personal to this login.
+  if (isAgencyViewer(context.user) && !['saved', 'recent'].includes(body.key)) {
+    return NextResponse.json({ error: AGENCY_READ_ONLY }, { status: 403 });
   }
 
   // Accounts and login sessions are managed by Payload Auth, never by client state.
@@ -208,27 +213,37 @@ export async function PUT(request: Request) {
   });
 
   let value = body.value;
-  if (body.key === `data:${context.user.id}`) {
-    const brokersState = await listingBrokersState(context.payload, Number(context.user.id), value);
-    if (brokersState.error) return NextResponse.json({ error: brokersState.error }, { status: 403 });
-    value = brokersState.value;
-  }
-
   let savedListings: { id: string; slug: string }[] | undefined;
-  // Selection, note, and activity changes share the workspace state record.
-  // Only synchronize canonical properties when the listing payload changed.
-  const previousState: any = existing.docs[0]?.state;
-  const listingsChanged = JSON.stringify(previousState?.listings || []) !== JSON.stringify((value as any)?.listings || []);
-  if (body.key === `data:${context.user.id}` && listingsChanged) {
-    try {
-      savedListings = await syncMemberProperties(context.payload, Number(context.user.id), value);
-    } catch (error) {
-      console.error('[app-state] Could not sync member properties:', error);
-      const message = userMessage(error, 'We could not save your properties. Please try again.');
-      return NextResponse.json({ error: message }, { status: 500 });
+  if (body.key === `data:${context.user.id}`) {
+    const state = body.value as Record<string, any> | null;
+    const changes = context.agency ? body.listingChanges : undefined;
+    if (context.agency && (!changes || typeof changes !== 'object' || Array.isArray(changes) ||
+        !Array.isArray(state?.listings) || Object.values(changes).some(v => v !== null && typeof v !== 'string'))) {
+      return NextResponse.json({ error: 'Reload the agency workspace before saving.' }, { status: 409 });
+    }
+    const submitted = changes ? { ...state, listings: state.listings.filter(l => l && Object.hasOwn(changes, l.id)) } : state;
+    const brokersState = await listingBrokersState(context.payload, context.user, context.accountId, submitted);
+    if (brokersState.error) return NextResponse.json({ error: brokersState.error }, { status: 403 });
+    const previous: any = existing.docs[0]?.state;
+    const listingsChanged = changes ? Object.keys(changes).length > 0 :
+      JSON.stringify(previous?.listings || []) !== JSON.stringify(brokersState.value?.listings || []);
+    if (listingsChanged) {
+      try {
+        savedListings = await syncMemberProperties(context.payload, Number(context.user.id), brokersState.value,
+          { agencyId: context.agency, changes, accountId: context.accountId });
+      } catch (error) {
+        if (error instanceof ListingConflict) return NextResponse.json({ error: error.message }, { status: 409 });
+        console.error('[app-state] Could not sync member properties:', error);
+        return NextResponse.json({ error: userMessage(error, 'We could not save your properties. Please try again.') }, { status: 500 });
+      }
+    }
+    value = brokersState.value;
+    // Agency listings live in properties. A personal snapshot must never be replayed as agency inventory.
+    if (changes) {
+      const { listings: _listings, ...personalState } = state;
+      value = personalState;
     }
   }
-
   if (existing.docs[0]) {
     await context.payload.update({
       collection: 'member-state',
@@ -251,6 +266,7 @@ export async function DELETE(request: Request) {
   const context = await getContext(request);
   if (!context) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
 
+  if (isAgencyViewer(context.user)) return NextResponse.json({ error: AGENCY_READ_ONLY }, { status: 403 });
   if (agencyBrokerReview(context.user)) return NextResponse.json({ error: REVIEW_REQUIRED }, { status: 403 });
 
   let body: { key?: unknown };

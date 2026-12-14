@@ -1,5 +1,7 @@
 'use client';
 
+import { isAgencyViewer } from '@/lib/memberType';
+
 import Link from 'next/link';
 import { useSession } from '@/components/providers/SessionProvider';
 import { useAgencyWorkspace, type AgencyInvitation, type AgencyTeamMember } from '@/components/providers/AgencyWorkspaceProvider';
@@ -23,7 +25,7 @@ import { TrialChecklist } from './TrialChecklist';
 function TeamPanel({ members, invitations }: { members: AgencyTeamMember[]; invitations: AgencyInvitation[] }) {
   return (
     <Card>
-      <PanelHeader title="Agency team" href="/agency-team" action="Manage team" />
+      <PanelHeader title="Agency team" href="/agency-team" action="View team" />
       <CardContent className="pt-0">
         <Tabs defaultValue="members">
           <TabsList aria-label="Agency team">
@@ -88,14 +90,14 @@ function AgencyOverview({ user }: { user: ReturnType<typeof useSession>['user'] 
       <Button asChild variant="secondary">
         <Link href="/agency-team">
           <Icon name="people" />
-          Manage team
+          {isAgencyViewer(user) ? 'View team' : 'Manage team'}
         </Link>
       </Button>
       <Button asChild variant="outline" className="border-white/40 bg-ink/55 text-white hover:bg-ink">
         <Link href="/profile">Agency portfolio</Link>
       </Button>
     </DashboardHeader>
-    <TrialChecklist user={user} audience="agency" />
+    {!isAgencyViewer(user) && <TrialChecklist user={user} audience="agency" />}
     </>
   );
   if (!data)
@@ -159,11 +161,12 @@ function AgencyOverview({ user }: { user: ReturnType<typeof useSession>['user'] 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
         <RecentListings
           title="Recent properties"
+          canCreate={!isAgencyViewer(user)}
           listings={properties.slice(0, 6)}
           hrefFor={(item) => {
             if (item.status === 'published' && item.display?.visible !== false && item.slug)
               return routes.property(item);
-            return String(item.ownerMemberId) === String(user.id) ? routes.listing(item.id) : null;
+            return routes.listing(item.id);
           }}
         />
         <TeamPanel members={team} invitations={pending} />

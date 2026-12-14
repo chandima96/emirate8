@@ -5,7 +5,8 @@ import { getPayload } from 'payload';
 import { PLAN_CATALOG, planIdForAudience } from '@/config/plans';
 import type { AiFeature } from '@/collections/AiUsage';
 import { memberPlan } from './planLimits';
-import { isAgencyAdmin, memberAgencyId } from './agencyTeam';
+import { agencyAccount } from './agencyAccount';
+import { isAgencyViewer, AGENCY_READ_ONLY } from '../memberType';
 
 /* AI credits: 1 credit = 1,000 input-token equivalents (≈ US$0.001 on Claude Haiku 4.5).
  * Balances are never stored: each account's monthly allowance minus the credits in its `ai-usage`
@@ -27,27 +28,7 @@ const audienceOf = (accountType: string): Audience => (accountType === 'owner' ?
 /** The account whose credits a member spends: agency seats use the agency owner's pool, everyone else their own. */
 async function resolvePool(payload: Awaited<ReturnType<typeof payloadClient>>, memberId: number | string) {
   const member: any = await payload.findByID({ collection: 'members', id: memberId, depth: 0, overrideAccess: true });
-  let pool: any = member;
-  const agencyId = memberAgencyId(member);
-  const rawAgencyId = member.profile?.agency?.agencyId ?? member.profile?.agencyId;
-  // Managers and viewers spend the agency's credits. Team brokers keep their own broker plan, and the
-  // agency account (role `agency_admin`, or no role on older accounts) is its own pool.
-  if (agencyId && member.accountType === 'agency' && !isAgencyAdmin(member) && member.profile?.agency?.agencyRole !== 'agency_broker') {
-    const roster = await payload.find({
-      collection: 'members',
-      where: {
-        and: [
-          { accountType: { equals: 'agency' } },
-          { or: [{ 'profile.agency.agencyId': { equals: rawAgencyId } }, { 'profile.agencyId': { equals: rawAgencyId } }] },
-        ],
-      },
-      limit: 100,
-      depth: 0,
-      overrideAccess: true,
-    });
-    const owner = (roster.docs as any[]).find((doc) => isAgencyAdmin(doc) && memberAgencyId(doc) === agencyId);
-    if (owner) pool = owner;
-  }
+  const pool = await agencyAccount(payload, member) ?? member;
   const audience = audienceOf(pool.profile?.agency?.agencyRole === 'agency_broker' ? 'broker' : pool.accountType);
   const planId = planIdForAudience(pool.plan, audience);
   // Plan allowance (admin-edited Plans document over the catalogue), or the trial allowance while on trial.
@@ -98,7 +79,9 @@ export const publicCredits = ({ allowance, used, remaining, resetsAt, shared, en
  * otherwise the context used to charge each Claude call. The call in progress is charged at its real usage,
  * so a balance can dip a little below zero once; after that AI is blocked until the reset.
  */
-export async function startAiRequest(memberId: number | string): Promise<{ blocked: NextResponse; ctx?: never } | { blocked?: never; ctx: AiContext }> {
+export async function startAiRequest(member: { id: number | string; type?: string; agency?: unknown }): Promise<{ blocked: NextResponse; ctx?: never } | { blocked?: never; ctx: AiContext }> {
+  if (isAgencyViewer(member)) return { blocked: NextResponse.json({ error: AGENCY_READ_ONLY }, { status: 403 }) };
+  const memberId = member.id;
   try {
     const status = await getCreditStatus(memberId);
     if (status.enforced && status.allowance - status.used <= 0) {

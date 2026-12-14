@@ -62,7 +62,7 @@ export async function POST(request: Request) {
   if (!['broker', 'agency', 'developer', 'owner'].includes(user.type)) return NextResponse.json({ error: 'Your account cannot create listings.' }, { status: 403 });
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return NextResponse.json({ error: 'Document assistance is currently unavailable. You can continue entering details manually.' }, { status: 503 });
-  const gate = await startAiRequest(user.id);
+  const gate = await startAiRequest(user);
   if (gate.blocked) return gate.blocked;
   const ctx = gate.ctx;
 

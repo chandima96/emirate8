@@ -1,3 +1,4 @@
+import { isAgencyViewer } from '../lib/memberType';
 import type { CollectionConfig } from 'payload';
 
 export const MemberState: CollectionConfig = {
@@ -10,8 +11,8 @@ export const MemberState: CollectionConfig = {
   access: {
     read: ({ req: { user } }) => (user ? { member: { equals: user.id } } : false),
     create: () => false,
-    update: ({ req: { user } }) => (user ? { member: { equals: user.id } } : false),
-    delete: ({ req: { user } }) => (user ? { member: { equals: user.id } } : false),
+    update: ({ req: { user } }) => (user && !isAgencyViewer(user) ? { member: { equals: user.id } } : false),
+    delete: ({ req: { user } }) => (user && !isAgencyViewer(user) ? { member: { equals: user.id } } : false),
   },
   fields: [
     {

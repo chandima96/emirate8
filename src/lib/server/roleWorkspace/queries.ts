@@ -2,10 +2,13 @@ import 'server-only';
 import { brokerIdsOf } from '@/lib/propertyBrokers';
 import { publicListing } from '@/lib/publicListing';
 import { NextResponse } from 'next/server';
-import { listingFromProperty } from '@/lib/server/member-properties';
+import { inventoryWhere, listingFromProperty } from '@/lib/server/member-properties';
 import type { MemberContext } from '../memberContext';
 import { agencyRosterWhere, linkedBrokerIds } from '../brokerMemberships';
+import { agencyAccount, isAgencyAdmin } from '../agencyAccount';
 import { agencyId, memberRole } from './member';
+
+const invitationFields = { email: true, name: true, role: true, status: true, expiresAt: true } as const;
 
 async function notifications(payload: any, member: MemberContext['member']) {
   const result = await payload.find({
@@ -108,7 +111,7 @@ export async function readWorkspace({ payload, member }: MemberContext, params: 
     }
     const team = members.map((item: any) => ({
       id: item.id, name: item.profile?.portfolio?.displayName || item.name, email: item.email,
-      agencyRole: item.profile?.agency?.agencyRole || 'agency_broker', properties: assignments.get(String(item.id)) || [],
+      agencyRole: item.profile?.agency?.agencyRole || (isAgencyAdmin(item) ? 'agency_admin' : 'agency_broker'), properties: assignments.get(String(item.id)) || [],
     }));
     const eligibleMembers = new Map(members.filter((item: any) => memberRole(item) === 'broker')
       .map((item) => [String(item.id), item]));
@@ -142,11 +145,12 @@ export async function readWorkspace({ payload, member }: MemberContext, params: 
   if (role === 'agency' && ['agencyDashboard', 'agencyTeam'].some((key) => params.get(key) === '1')) {
     const currentAgencyId = agencyId(member);
     if (!currentAgencyId) return NextResponse.json({ properties: [], team: [], invitations: [], notifications: [] });
+    const account = await agencyAccount(payload, member);
     const includeProperties = params.get('agencyDashboard') === '1';
     const [teamResult, invitationResult, ownedResult, notificationResult] = await Promise.all([
       payload.find({ collection: 'members', where: await agencyRosterWhere(payload, currentAgencyId), limit: 500, depth: 0, overrideAccess: true }),
-      payload.find({ collection: 'agency-invitations', where: { agency: { equals: currentAgencyId } }, sort: '-createdAt', limit: 100, overrideAccess: true }),
-      includeProperties ? payload.find({ collection: 'properties', where: { or: [{ ownerAgency: { equals: currentAgencyId } }, { 'appData.ownerMemberId': { equals: member.id } }] }, limit: 500, depth: 2, overrideAccess: true }) : Promise.resolve({ docs: [] as any[] }),
+      payload.find({ collection: 'agency-invitations', where: { agency: { equals: currentAgencyId } }, sort: '-createdAt', limit: 100, select: invitationFields, depth: 0, overrideAccess: true }),
+      includeProperties ? payload.find({ collection: 'properties', where: inventoryWhere(Number(member.id), currentAgencyId, Number(account?.id ?? member.id)), limit: 500, depth: 2, overrideAccess: true }) : Promise.resolve({ docs: [] as any[] }),
       includeProperties ? notifications(payload, member) : Promise.resolve([]),
     ]);
     // Agency listings only: team brokers' own listings are theirs alone, so the agency does not load them.
@@ -156,7 +160,7 @@ export async function readWorkspace({ payload, member }: MemberContext, params: 
     const team = (teamResult.docs as any[]).filter((item) => String(item.id) !== String(member.id)).map((item) => {
       const portfolio = item.profile?.portfolio || {};
       // Profile facts the agency dashboard's Team section shows (eligibility = verified BRN + public profile).
-      return { id: item.id, name: portfolio.displayName || item.name, email: item.email, accountType: item.accountType, agencyRole: item.profile?.agency?.agencyRole || 'agency_broker',
+      return { id: item.id, name: portfolio.displayName || item.name, email: item.email, accountType: item.accountType, agencyRole: item.profile?.agency?.agencyRole || (isAgencyAdmin(item) ? 'agency_admin' : 'agency_broker'),
         slug: portfolio.slug || '', photo: portfolio.photo || '', title: portfolio.title || '', areas: Array.isArray(portfolio.areas) ? portfolio.areas : [],
         isPublic: portfolio.isPublic !== false && Boolean(portfolio.slug), verified: item.credentialStatus === 'verified' && Boolean(item.profile?.credentials?.brn) };
     });
@@ -164,11 +168,12 @@ export async function readWorkspace({ payload, member }: MemberContext, params: 
   }
   const developerNetworkMode = params.get('developerNetwork');
   if (['broker', 'agency'].includes(role) && ['1', 'preview'].includes(developerNetworkMode || '')) {
+    const account = await agencyAccount(payload, member);
     const previewOnly = developerNetworkMode === 'preview';
     const [developers, propertyResult, subscriptions] = await Promise.all([
       previewOnly ? Promise.resolve({ docs: [] as any[] }) : payload.find({ collection: 'members', where: { accountType: { equals: 'developer' } }, limit: 200, depth: 0, overrideAccess: true }),
       payload.find({ collection: 'properties', where: { and: [{ ownerType: { equals: 'developer' } }, { status: { equals: 'published' } }] }, sort: '-updatedAt', limit: previewOnly ? 3 : 500, depth: 1, overrideAccess: true }),
-      previewOnly ? Promise.resolve({ docs: [] as any[] }) : payload.find({ collection: 'developer-subscriptions', where: { broker: { equals: member.id } }, sort: '-createdAt', limit: 200, depth: 1, overrideAccess: true }),
+      previewOnly || !account ? Promise.resolve({ docs: [] as any[] }) : payload.find({ collection: 'developer-subscriptions', where: { broker: { equals: account.id } }, sort: '-createdAt', limit: 200, depth: 0, overrideAccess: true }),
     ]);
     const visibleDevelopers = (developers.docs as any[]).filter((item) => item.credentialStatus !== 'rejected' && item.profile?.developer?.public !== false).map((item) => ({ id: item.id, name: item.name, profile: item.profile || {} }));
     const developerProperties = (propertyResult.docs as any[]).filter((item) => item.display?.visible !== false).map((item) => {
@@ -182,10 +187,11 @@ export async function readWorkspace({ payload, member }: MemberContext, params: 
 }
 
 async function readDashboard({ payload, member }: MemberContext, role: string) {
+  const account = await agencyAccount(payload, member);
   const [propertyResult, claimResult, subscriptionResult, notificationResult, teamResult, invitationResult] = await Promise.all([
     payload.find({
       collection: 'properties',
-      where: {
+      where: role === 'agency' ? inventoryWhere(Number(member.id), agencyId(member), Number(account?.id ?? member.id)) : {
         or: [
           { ownerDeveloper: { equals: member.id } },
           { 'appData.ownerMemberId': { equals: member.id } },
@@ -205,10 +211,10 @@ async function readDashboard({ payload, member }: MemberContext, role: string) {
     }),
     payload.find({
       collection: 'developer-subscriptions',
-      where: role === 'developer' ? { developer: { equals: member.id } } : { broker: { equals: member.id } },
+      where: role === 'developer' ? { developer: { equals: member.id } } : { broker: { equals: account?.id ?? member.id } },
       sort: '-createdAt',
       limit: 200,
-      depth: 1,
+      depth: role === 'agency' ? 0 : 1,
       overrideAccess: true,
     }),
     notifications(payload, member),
@@ -216,7 +222,7 @@ async function readDashboard({ payload, member }: MemberContext, role: string) {
       ? payload.find({ collection: 'members', where: await agencyRosterWhere(payload, agencyId(member)), limit: 500, overrideAccess: true })
       : Promise.resolve({ docs: [] }),
     role === 'agency' && agencyId(member)
-      ? payload.find({ collection: 'agency-invitations', where: { agency: { equals: agencyId(member) } }, sort: '-createdAt', limit: 100, overrideAccess: true })
+      ? payload.find({ collection: 'agency-invitations', where: { agency: { equals: agencyId(member) } }, sort: '-createdAt', limit: 100, select: invitationFields, depth: 0, overrideAccess: true })
       : Promise.resolve({ docs: [] }),
   ]);
   const workspaceProperties = propertyResult.docs as any[];
@@ -252,7 +258,7 @@ async function readDashboard({ payload, member }: MemberContext, role: string) {
     notifications: notificationResult,
     team: teamResult.docs
       .filter((item: any) => String(item.id) !== String(member.id))
-      .map((item: any) => ({ id: item.id, name: item.name, email: item.email, accountType: item.accountType, agencyRole: item.profile?.agency?.agencyRole || 'agency_broker' })),
+      .map((item: any) => ({ id: item.id, name: item.name, email: item.email, accountType: item.accountType, agencyRole: item.profile?.agency?.agencyRole || (isAgencyAdmin(item) ? 'agency_admin' : 'agency_broker') })),
     invitations: invitationResult.docs,
     agency: agencyId(member) ? { id: agencyId(member) } : null,
     developers: developerResult.docs

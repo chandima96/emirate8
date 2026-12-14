@@ -9,8 +9,8 @@ export const WaitlistSignups: CollectionConfig = {
   access: {
     create: () => true,
     read: ({ req: { user } }) => Boolean(user),
-    update: ({ req: { user } }) => Boolean(user),
-    delete: ({ req: { user } }) => Boolean(user),
+    update: ({ req: { user } }) => user?.collection === 'users',
+    delete: ({ req: { user } }) => user?.collection === 'users',
   },
   fields: [
     { name: 'email', type: 'email', required: true, unique: true },

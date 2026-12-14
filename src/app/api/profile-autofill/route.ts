@@ -28,7 +28,7 @@ export async function POST(request: Request) {
   const kind: ProfileKind = session.data.user.type === 'developer' ? 'developer' : 'professional';
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return NextResponse.json({ error: 'Claude is not configured. Add ANTHROPIC_API_KEY to the server environment.' }, { status: 503 });
-  const gate = await startAiRequest(session.data.user.id);
+  const gate = await startAiRequest(session.data.user);
   if (gate.blocked) return gate.blocked;
   const ctx = gate.ctx;
 

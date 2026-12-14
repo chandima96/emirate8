@@ -1,5 +1,6 @@
 'use client';
 
+import { isAgencyViewer } from '@/lib/memberType';
 import { useEffect } from 'react';
 import Link from 'next/link';
 import { Icon } from '@/components/ui/Icon';
@@ -61,8 +62,8 @@ export function PropertyPageClient({ slug }) {
             <p className="mb-4 rounded-lg border border-warn/30 bg-warn-soft px-4 py-3 text-[13px] text-warn">
               <Icon name="eye-slash" className="mr-1.5 h-4 w-4" />
               Only you can see this page — the listing is {(STATUS[l.status]?.label || l.status).toLowerCase()}.{' '}
-              <Link className="font-semibold underline" href={routes.editListing(l.id)}>
-                Edit listing
+              <Link className="font-semibold underline" href={isAgencyViewer(user) ? routes.listing(l.id) : routes.editListing(l.id)}>
+                {isAgencyViewer(user) ? 'View listing details' : 'Edit listing'}
               </Link>
             </p>
           )}

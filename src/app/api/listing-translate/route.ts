@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   const description = typeof body?.description === 'string' ? body.description.trim().slice(0, 5000) : '';
   const language = LANGUAGES[body?.language] || LANGUAGES.ar;
   if (!title && !description) return NextResponse.json({ error: 'Add an English title or description first.' }, { status: 400 });
-  const gate = await startAiRequest(user.id);
+  const gate = await startAiRequest(user);
   if (gate.blocked) return gate.blocked;
   const ctx = gate.ctx;
 

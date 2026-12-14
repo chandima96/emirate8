@@ -1,4 +1,6 @@
 import 'server-only';
+import { agencyAccount, withAgencySettings } from './agencyAccount';
+import { canManageAgency } from '../memberType';
 import configPromise from '@payload-config';
 import { getPayload, type Payload } from 'payload';
 import type Stripe from 'stripe';
@@ -377,15 +379,17 @@ export async function syncSubscriptionStatus(payload: Payload, subscription: Str
  * The Members hook then saves the new plan's current price as the agreed price.
  */
 export async function changePlan(planId: unknown, requestHeaders: Headers) {
-  const { payload, member } = await signedInMember(requestHeaders);
-  if (!member) return result({ error: 'Sign in to continue.' }, { status: 401 });
+  const { payload, member: actor } = await signedInMember(requestHeaders);
+  if (!actor) return result({ error: 'Sign in to continue.' }, { status: 401 });
+  if (actor.isSuspended || (actor.accountType === 'agency' && actor.profile?.agency?.agencyRole && !canManageAgency(actor))) {
+    return result({ error: 'Only agency owners and managers can change the agency plan.' }, { status: 403 });
+  }
+  const member = await agencyAccount(payload, actor);
+  if (!member) return result({ error: 'Agency owner not found.' }, { status: 409 });
   const audience = memberRole(member) as AccountPlanAudience;
   if (!['broker', 'agency', 'developer'].includes(audience)) return result({ error: 'Only professional accounts have a plan.' }, { status: 403 });
-  if (member.accountType === 'agency' && member.profile?.agency?.agencyRole && member.profile.agency.agencyRole !== 'agency_admin') {
-    return result({ error: 'Your agency admin manages the plan.' }, { status: 403 });
-  }
   if (typeof planId !== 'string' || PLAN_CATALOG[planId]?.roleAudience !== audience) return result({ error: 'Choose a valid plan.' }, { status: 400 });
-  if (planIdForAudience(member.plan, audience) === planId) return result({ user: toAppUser(member) });
+  if (planIdForAudience(member.plan, audience) === planId) return result({ user: toAppUser(withAgencySettings(actor, member)) });
 
   const profile = member.profile && typeof member.profile === 'object' ? member.profile : {};
   const target = await planDetails(payload, planId);
@@ -429,5 +433,5 @@ export async function changePlan(planId: unknown, requestHeaders: Headers) {
   }
 
   const updated = await payload.update({ collection: 'members', id: member.id, overrideAccess: true, data: { plan: planId } as any });
-  return result({ user: toAppUser(updated as Record<string, any>) });
+  return result({ user: toAppUser(withAgencySettings(actor, updated)) });
 }

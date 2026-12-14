@@ -1,5 +1,7 @@
 'use client';
 
+import { canManageAgency, isAgencyViewer } from '@/lib/memberType';
+
 import { userMessage } from '@/lib/userError';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -215,8 +217,7 @@ export function AgencyTeamDashboard() {
     await load();
   };
 
-  // Only the agency admin removes people. Brokers leave as brokers; managers and viewers are deleted.
-  const isAdmin = !user?.agency?.agencyRole || user.agency.agencyRole === 'agency_admin';
+  const canManage = canManageAgency(user);
   const remove = async (item: any) => {
     const broker = String(item.agencyRole || 'agency_broker') === 'agency_broker';
     const ok = await confirm({
@@ -240,17 +241,17 @@ export function AgencyTeamDashboard() {
   return (
     <div className="mx-auto max-w-[1240px] space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div><p className="eyebrow">Agency workspace</p><h1 className="h2 mt-2">Team management</h1><p className="mt-2 max-w-2xl text-sm text-muted">Invite colleagues, find brokers, and keep track of your agency roster.</p></div>
+        <div><p className="eyebrow">Agency workspace</p><h1 className="h2 mt-2">Team management</h1><p className="mt-2 max-w-2xl text-sm text-muted">{canManage ? 'Invite colleagues, find brokers, and keep track of your agency roster.' : 'View your agency roster and pending invitations.'}</p></div>
         <Link href="/agency-dashboard" className="btn btn-outline"><Icon name="arrow-left" /> Agency dashboard</Link>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="kpi"><p className="text-xs text-muted">Team members</p>{loading ? <KpiValueBone /> : <p className="mt-3 font-display text-3xl font-semibold">{members.length}</p>}</div>
         <div className="kpi"><p className="text-xs text-muted">Pending invitations</p>{loading ? <KpiValueBone /> : <p className="mt-3 font-display text-3xl font-semibold">{invitations.length}</p>}</div>
-        <div className="kpi"><p className="text-xs text-muted">Agency account</p><p className="mt-3 truncate font-display text-xl font-semibold">{user?.name || 'Agency'}</p></div>
+        <div className="kpi"><p className="text-xs text-muted">Agency account</p><p className="mt-3 truncate font-display text-xl font-semibold">{user?.agency?.name || user?.name || 'Agency'}</p></div>
       </div>
 
-      <section className="card p-5 sm:p-6">
+      {canManage && <><section className="card p-5 sm:p-6">
         <p className="eyebrow">Invite by email</p><h2 className="h3 mt-2">Add a team member</h2>
         <p className="mt-1 text-sm text-muted">New team members receive sign-in details by email and set their password on first sign-in.</p>
         <form className="mt-5 grid gap-3 sm:grid-cols-[1fr_1fr_180px_auto]" onSubmit={invite}>
@@ -259,7 +260,6 @@ export function AgencyTeamDashboard() {
           <select className="select" value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })}><option value="agency_broker">Broker</option><option value="agency_manager">Manager</option><option value="agency_viewer">Viewer</option></select>
           <button className="btn btn-dark" disabled={busy}>{busy ? 'Sending…' : 'Send invite'}</button>
         </form>
-        {(message || failed) && <p className="mt-3 text-sm text-muted" role="status">{message || 'Could not load the agency team.'}</p>}
       </section>
 
       <section className="card p-5 sm:p-6">
@@ -269,14 +269,15 @@ export function AgencyTeamDashboard() {
         {searching && <div className="mt-3"><RowBones count={2} label="Searching brokers…" /></div>}
         {!searching && search.trim().length >= 2 && matches.length === 0 && <p className="mt-3 text-sm text-muted">No brokers found for that name.</p>}
         <div className="mt-3 space-y-2">{matches.map((broker) => <div key={broker.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3"><div><p className="font-semibold">{broker.name}</p><p className="text-xs text-muted">{broker.email}</p></div><button className="btn btn-outline btn-sm" disabled={busy} onClick={() => void inviteBroker(broker)}>Invite broker</button></div>)}</div>
-      </section>
+      </section></>}
 
       <section className="card p-5 sm:p-6">
         <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="eyebrow">Agency roster</p><h2 className="h3 mt-2">Members and invitations</h2></div><Link href="/account" className="btn btn-outline btn-sm">Agency profile</Link></div>
         <div className="mt-5 space-y-2">
+          {(message || failed) && <p className="text-sm text-muted" role="status">{message || 'Could not load the agency team.'}</p>}
           {loading && <RowBones count={3} label="Loading team members…" />}
-          {members.map((item: any) => <div key={`member-${item.id}`} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3"><div><p className="font-semibold">{item.name}</p><p className="text-xs text-muted">{item.email}</p></div><div className="flex items-center gap-2"><span className="badge badge-muted capitalize">{String(item.agencyRole || 'agency_broker').replace('agency_', '')}</span>{isAdmin && item.agencyRole !== 'agency_admin' && <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => void remove(item)}>Remove</button>}</div></div>)}
-          {invitations.map((item: any) => <div key={`invite-${item.id}`} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-line p-3"><div><p className="font-semibold">{item.name || item.email}</p><p className="text-xs text-muted">Pending invitation · {item.email}</p></div><div className="flex items-center gap-2"><span className="badge badge-muted capitalize">{String(item.role || 'agency_broker').replace('agency_', '')}</span><button type="button" className="btn btn-outline btn-sm" onClick={() => void cancel(item.id)}>Cancel</button></div></div>)}
+          {members.map((item: any) => <div key={`member-${item.id}`} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3"><div><p className="font-semibold">{item.name}</p><p className="text-xs text-muted">{item.email}</p></div><div className="flex items-center gap-2"><span className="badge badge-muted capitalize">{String(item.agencyRole || 'agency_broker').replace('agency_', '')}</span>{canManage && item.agencyRole !== 'agency_admin' && <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => void remove(item)}>Remove</button>}</div></div>)}
+          {invitations.map((item: any) => <div key={`invite-${item.id}`} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-line p-3"><div><p className="font-semibold">{item.name || item.email}</p><p className="text-xs text-muted">Pending invitation · {item.email}</p></div><div className="flex items-center gap-2"><span className="badge badge-muted capitalize">{String(item.role || 'agency_broker').replace('agency_', '')}</span>{canManage && <button type="button" className="btn btn-outline btn-sm" onClick={() => void cancel(item.id)}>Cancel</button>}</div></div>)}
           {!loading && !members.length && !invitations.length && <p className="text-sm text-muted">No team members or pending invitations yet.</p>}
         </div>
       </section>
@@ -285,6 +286,7 @@ export function AgencyTeamDashboard() {
 }
 
 export function NotificationsCenter() {
+  const viewer = isAgencyViewer(useSession().user);
   const router = useRouter();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -304,7 +306,7 @@ export function NotificationsCenter() {
     setItems((current) => current.map((item) => (item.id === id ? { ...item, read: true } : item)));
   };
   const openNotification = async (item) => {
-    if (!item.read) await read(item.id);
+    if (!viewer && !item.read) await read(item.id);
     const href = notificationHref(item);
     if (href) router.push(href);
   };
@@ -320,7 +322,7 @@ export function NotificationsCenter() {
               <p className="mt-1 text-sm text-muted">{item.message}</p>
               {item.invitationToken && <span className="mt-2 block text-xs font-semibold text-sage-ink">Accept invitation</span>}
             </button>
-            {!item.read && (
+            {!viewer && !item.read && (
               <button className="btn btn-outline btn-sm" onClick={() => read(item.id)}>
                 Mark read
               </button>

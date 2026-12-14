@@ -1,7 +1,7 @@
 'use client';
 
 import { userMessage } from '@/lib/userError';
-import { MEMBER_TYPE_SHORT, memberType } from '@/lib/memberType';
+import { MEMBER_TYPE_SHORT, memberType, isAgencyViewer } from '@/lib/memberType';
 import { authenticateAction } from '@/app/actions';
 
 import { useState } from 'react';
@@ -408,7 +408,7 @@ function Credentials({ user }) {
   const [editing, setEditing] = useState(false);
   const submitted = credentialsSubmitted(user);
   const developer = user.type === 'developer';
-  const showForm = !developer && (editing || !submitted);
+  const showForm = !isAgencyViewer(user) && !developer && (editing || !submitted);
   const startEdit = async () => {
     if (user.credentialStatus === 'verified') {
       const ok = await confirm({
@@ -870,7 +870,7 @@ function Security({ user }) {
                 Permanently removes your account, public portfolio, listings and enquiries from the platform.
               </p>
             </div>
-            <button type="button" className="btn btn-danger btn-sm" onClick={() => setDelOpen(true)}>
+            <button type="button" className="btn btn-danger btn-sm" disabled={isAgencyViewer(user)} onClick={() => setDelOpen(true)}>
               <Icon name="trash3" />
               Delete account
             </button>
@@ -878,7 +878,7 @@ function Security({ user }) {
         </div>
         <p className="mt-4 text-xs text-muted">
           Need to clear your workspace?{' '}
-          <button type="button" className="underline" onClick={reset}>
+          <button type="button" className="underline" disabled={isAgencyViewer(user)} onClick={reset}>
             Clear workspace data
           </button>{' '}
           from Supabase.
@@ -902,7 +902,7 @@ function Privacy({ user }) {
     e.preventDefault();
     const u = currentUser();
     u.privacy = { ...(u.privacy || {}), ...pv };
-    saveUser(u);
+    saveUser(u, ['privacy']);
     setNote('Saved just now');
     toast('Privacy settings saved — your public portfolio is updated.');
   };
@@ -957,7 +957,7 @@ function Preferences({ user }) {
     const u = currentUser();
     u.prefs = { ...(u.prefs || {}), ...f };
     u.notifications = { ...nt };
-    saveUser(u);
+    saveUser(u, ['prefs', 'notifications']);
     setNote('Saved just now');
     toast('Preferences saved.');
   };
@@ -1052,7 +1052,7 @@ function ListingDefaults({ user }) {
     }
     const u = currentUser();
     u.prefs = { ...(u.prefs || {}), listing: { ...f } };
-    saveUser(u);
+    saveUser(u, ['prefs']);
     setNote('Saved just now');
     toast('Listing defaults saved. They apply to new listings.');
   };
@@ -1268,7 +1268,7 @@ export function Account() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[220px_1fr]">
         <SectionNav label="Account sections" items={NAV} current={tab} onSelect={go} />
-        <div className="min-w-0">
+        <fieldset className="min-w-0" disabled={isAgencyViewer(user) && tab !== 'security'}>
           <div hidden={tab !== 'personal'}>
             <Personal user={user} />
           </div>
@@ -1290,7 +1290,7 @@ export function Account() {
           <div hidden={tab !== 'plan'}>
             <PlanSummary user={user} />
           </div>
-        </div>
+        </fieldset>
       </div>
     </div>
   );

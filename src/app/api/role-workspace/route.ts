@@ -1,3 +1,4 @@
+import { AGENCY_READ_ONLY, isAgencyViewer } from '@/lib/memberType';
 import { agencyBrokerReview, REVIEW_REQUIRED } from '@/lib/agencyBrokerReview';
 import { NextResponse } from 'next/server';
 import { getMemberContext } from '@/lib/server/memberContext';
@@ -22,6 +23,7 @@ export async function POST(request: Request) {
   const current = await getMemberContext(request.headers);
   if (agencyBrokerReview(current?.member)) return NextResponse.json({ error: REVIEW_REQUIRED }, { status: 403 });
   if (!current) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+  if (isAgencyViewer(current.member)) return NextResponse.json({ error: AGENCY_READ_ONLY }, { status: 403 });
   let body: any;
   try {
     body = await request.json();

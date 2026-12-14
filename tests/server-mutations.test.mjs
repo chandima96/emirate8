@@ -8,7 +8,7 @@ import ts from 'typescript';
 import * as payloadCookies from 'payload/shared';
 
 // Run the real services with a fake Payload boundary: no production database writes.
-function services(payload, config = {}) {
+function services(payload, config = {}, overrides = {}) {
   const loaded = new Map();
   function load(name) {
     if (loaded.has(name)) return loaded.get(name);
@@ -18,6 +18,7 @@ function services(payload, config = {}) {
     });
     const exports = {};
     const require = (id) => {
+      if (Object.hasOwn(overrides, id)) return overrides[id];
       if (id === 'node:crypto') return crypto;
       if (id === '@/lib/agencyBrokerReview') return load('../agencyBrokerReview');
       if (id === '@/config/plans') return load('../../config/plans');
@@ -30,10 +31,11 @@ function services(payload, config = {}) {
       if (id === 'payload') return { getPayload: async () => payload };
       if (id === 'payload/shared') return payloadCookies;
       if (id === '@payload-config') return { __esModule: true, default: Promise.resolve(config) };
+      if (id.startsWith('@/lib/')) return load('../' + id.slice('@/lib/'.length));
       if (id.startsWith('.')) return load(path.join(path.dirname(name), id));
       throw new Error('Unexpected service dependency: ' + id);
     };
-    vm.runInNewContext(outputText, { exports, require, console }, { filename });
+    vm.runInNewContext(outputText, { exports, require, console, process: { env: {} } }, { filename });
     loaded.set(name, exports);
     return exports;
   }
@@ -51,6 +53,142 @@ test('workspace and session member context rejects suspended members and other c
     assert.equal(await load('memberContext').getMemberContext(headers), null);
     assert.equal((await load('session').getSession(headers)).data.user, null);
   }
+});
+
+const agencyMember = (id, agencyRole, agencyId = 7) => ({
+  id, collection: 'members', accountType: 'agency', profile: { agency: { agencyRole, agencyId } },
+});
+
+test('agency viewers can load inventory and cannot mutate workspace data through the routes', async () => {
+  const viewer = agencyMember(21, 'agency_viewer');
+  const payload = {
+    auth: async () => ({ user: viewer }),
+    findByID: async () => viewer,
+    find: async ({ collection, where }) => {
+      if (collection === 'member-state') return { docs: [] };
+      if (collection === 'members') return { docs: [agencyMember(11, 'agency_admin')] };
+      assert.equal(collection, 'properties');
+      assert.equal(where.or[0].ownerAgency.equals, 7);
+      return { docs: [{ id: 4, title: 'Agency draft', status: 'draft' }] };
+    },
+  };
+  const load = services(payload, {}, {
+    'node:util': {},
+    '@/lib/server/mailer': {},
+    '@/lib/server/roleWorkspace/queries': {},
+  });
+  const state = load('../../app/api/app-state/route');
+  const workspace = load('../../app/api/role-workspace/route');
+  const request = { headers: new Headers(), json: async () => ({ key: 'data:21', value: { listings: [] }, action: 'invite-team' }) };
+  const response = await state.GET(request);
+  assert.equal((await response.json()).state['data:21'].listings[0].title, 'Agency draft');
+  for (const handler of [state.PUT, state.DELETE, workspace.POST]) {
+    assert.equal((await handler(request)).status, 403);
+  }
+  assert.equal((await load('session').updateSession({ profile: { portfolio: {} } }, request.headers)).status, 403);
+  assert.equal((await load('enquiries').updateEnquiryStatus({ id: '4', status: 'closed' }, request.headers)).status, 403);
+});
+
+test('owners and managers can remove a seat in their agency, with ownership retained by the owner', async () => {
+  const owner = agencyMember(11, 'agency_admin');
+  const manager = agencyMember(12, 'agency_manager');
+  const viewer = agencyMember(13, 'agency_viewer');
+  const outsider = agencyMember(14, 'agency_viewer', 8);
+  const deletes = [];
+  const transfers = [];
+  const payload = {
+    findByID: async ({ id }) => [owner, manager, viewer, outsider].find(m => m.id === id),
+    find: async ({ collection }) => ({ docs: collection === 'members' ? [agencyMember(19, 'agency_admin', 8), owner] : [{ id: 30 }] }),
+    delete: async (args) => deletes.push(args),
+    update: async (args) => transfers.push(args.data.appData.ownerMemberId),
+    db: { pool: { query: async () => ({ rowCount: 0 }) } },
+  };
+  const { removeTeamMember } = services(payload)('agencyTeam');
+  for (const actor of [owner, manager]) {
+    assert.ok((await removeTeamMember(payload, actor, viewer.id)).ok);
+  }
+  assert.deepEqual(transfers, [owner.id, owner.id]);
+  assert.deepEqual(deletes.filter(d => d.collection === 'members').map(d => d.id), [viewer.id, viewer.id]);
+  assert.equal((await removeTeamMember(payload, viewer, manager.id)).status, 403);
+  assert.equal((await removeTeamMember(payload, manager, owner.id)).status, 403);
+  assert.equal((await removeTeamMember(payload, manager, outsider.id)).status, 404);
+});
+
+test('a manager creates a property under the agency account through the workspace save route', async () => {
+  const manager = agencyMember(22, 'agency_manager'), owner = agencyMember(11, 'agency_admin');
+  const writes = [];
+  const load = services({
+    auth: async () => ({ user: manager }), findByID: async () => manager,
+    find: async ({ collection }) => ({ docs: collection === 'members' ? [owner] : [] }),
+    create: async args => { writes.push(args); return args.data; },
+  }, {}, { 'node:util': {} });
+  const route = load('../../app/api/app-state/route');
+  const response = await route.PUT({
+    headers: new Headers(),
+    json: async () => ({
+      key: 'data:22', listingChanges: { new: null }, value: {
+        activity: [], listings: [{ id: 'new', title: 'Agency property', updatedAt: '2026-12-01T09:00:00.000Z' }],
+      },
+    }),
+  });
+  assert.equal(response.status, 200);
+  const property = writes.find(w => w.collection === 'properties').data;
+  assert.equal(property.ownerAgency, 7);
+  assert.equal(property.appData.ownerMemberId, owner.id);
+  const snapshot = writes.find(w => w.collection === 'member-state').data;
+  assert.equal(snapshot.member, manager.id);
+  assert.equal(snapshot.state.listings, undefined);
+});
+
+test('a manager edits the agency portfolio while retaining their own identity and permissions', async () => {
+  const manager = { ...agencyMember(22, 'agency_manager'), email: 'manager@example.test' };
+  const owner = { ...agencyMember(11, undefined), email: 'owner@example.test', plan: 'agency-gold' };
+  const writes = [];
+  const payload = {
+    auth: async () => ({ user: manager }), findByID: async () => manager,
+    find: async ({ collection }) => ({ docs: collection === 'members' ? [owner] : [] }),
+    create: async ({ data }) => data,
+    update: async args => { writes.push(args); return { ...owner, ...args.data }; },
+  };
+  const session = services(payload)('session');
+  const result = await session.updateSession({ scope: 'agency', profile: { portfolio: { displayName: 'Agency office' } } }, new Headers());
+  assert.equal(writes[0].id, owner.id);
+  assert.equal(result.data.user.id, manager.id);
+  assert.equal(result.data.user.email, manager.email);
+  assert.equal(result.data.user.agency.agencyRole, 'agency_manager');
+  assert.equal(result.data.user.portfolio.displayName, 'Agency office');
+  assert.equal(result.data.user.plan, 'agency-gold');
+  assert.equal((await session.updateSession({ scope: 'agency', name: 'Different owner' }, new Headers())).status, 400);
+  assert.equal(writes.length, 1);
+});
+
+test('agency subscription changes use the owner billing record and preserve the manager login', async () => {
+  const owner = { ...agencyMember(11, 'agency_admin'), plan: 'agency-bronze' };
+  owner.profile.trial = true;
+  let actor = agencyMember(12, 'agency_viewer');
+  const writes = [];
+  const payload = {
+    auth: async () => ({ user: actor }), findByID: async () => actor,
+    find: async ({ collection }) => ({ docs: collection === 'members' ? [owner] : [] }),
+    db: { pool: { query: async () => ({ rows: [] }) } }, count: async () => ({ totalDocs: 2 }),
+    update: async args => { writes.push(args); return { ...owner, ...args.data }; },
+  };
+  const load = services(payload, {}, {
+    './stripe': {}, './emailVerification': {}, './promotions': {}, './emailTemplates': {},
+  });
+  const billing = load('professionalCheckout'), trial = load('trial');
+  assert.equal((await billing.changePlan('agency-silver', new Headers())).status, 403);
+  assert.equal((await trial.cancelTrial(new Headers())).status, 403);
+  assert.equal(writes.length, 0);
+  actor = agencyMember(12, 'agency_manager');
+  const change = await billing.changePlan('agency-silver', new Headers());
+  assert.equal(change.status, 200);
+  assert.equal(change.data.user.id, actor.id);
+  assert.equal(change.data.user.plan, 'agency-silver');
+  const cancel = await trial.cancelTrial(new Headers());
+  assert.equal(cancel.data.user.id, actor.id);
+  assert.equal(cancel.data.user.cancelled, true);
+  assert.deepEqual(writes.map(w => w.id), [owner.id, owner.id]);
 });
 
 test('open agency properties check membership, publication and capacity against the locked roster', async () => {

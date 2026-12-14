@@ -1,5 +1,8 @@
 'use client';
 
+import { isAgencyViewer } from '@/lib/memberType';
+
+import { currentUser } from '@/lib/store';
 import { userMessage } from '@/lib/userError';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
@@ -129,11 +132,11 @@ export function DeveloperNetwork() {
                   <button
                     type="button"
                     className={subscribed ? 'btn btn-outline btn-sm w-full border-sage text-sage-ink' : 'btn btn-dark btn-sm w-full'}
-                    disabled={busy === String(developer.id)}
+                    disabled={isAgencyViewer(currentUser()) || busy === String(developer.id)}
                     onClick={() => void updateSubscription(developer.id, subscribed)}
                   >
                     {subscribed && <Icon name="check-lg" />}
-                    {busy === String(developer.id) ? 'Saving…' : subscribed ? 'Subscribed' : 'Subscribe'}
+                    {busy === String(developer.id) ? 'Saving…' : subscribed ? 'Subscribed' : isAgencyViewer(currentUser()) ? 'Not subscribed' : 'Subscribe'}
                   </button>
                 </div>
               </article>

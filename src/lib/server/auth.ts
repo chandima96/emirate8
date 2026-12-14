@@ -1,4 +1,5 @@
 import 'server-only';
+import { agencyAccount, withAgencySettings } from './agencyAccount';
 import { memberRole } from './roleWorkspace/member';
 
 import { result, isRecord } from './result';
@@ -104,7 +105,7 @@ export async function authenticate(body: unknown, requestHeaders: Headers) {
         data: { token: body.token, password: body.password },
         overrideAccess: true,
       });
-      const response = result({ user: safeMember(reset.user as Record<string, any>) });
+      const response = result({ user: safeMember(withAgencySettings(reset.user, await agencyAccount(payload, reset.user))) });
       if (reset.token) {
         response.cookie = generatePayloadCookie({
           returnCookieAsObject: true,
@@ -160,7 +161,7 @@ export async function authenticate(body: unknown, requestHeaders: Headers) {
       overrideAccess: true,
       data: { password: body.password, profile: { ...profile, passwordSet: true } } as any,
     });
-    return result({ user: safeMember(updated as Record<string, any>) });
+    return result({ user: safeMember(withAgencySettings(updated, await agencyAccount(payload, updated))) });
   }
 
   if (body.action === 'verify-password' || body.action === 'change-password') {
@@ -249,7 +250,10 @@ export async function authenticate(body: unknown, requestHeaders: Headers) {
         return result({ error: 'Please provide a name, email, password and account type.' }, { status: 400 });
       }
 
-      let profile = body.profile && typeof body.profile === 'object' ? body.profile : {};
+      const profile = isRecord(body.profile) ? { ...body.profile } : {};
+      // Only agency creation and accepted invitations can grant agency membership.
+      delete profile.agency;
+      delete profile.agencyId;
       if (body.accountType === 'agency') {
         const credentials = profile.credentials && typeof profile.credentials === 'object' ? profile.credentials : {};
         const agency = await createMemberAgency(payload, {
@@ -257,7 +261,7 @@ export async function authenticate(body: unknown, requestHeaders: Headers) {
           licence: credentials.tradeLicence || '',
           email: body.email.trim().toLowerCase(),
         });
-        profile = { ...profile, agency };
+        profile.agency = agency;
       }
 
       const defaultPlan =
@@ -319,7 +323,7 @@ export async function authenticate(body: unknown, requestHeaders: Headers) {
     });
     if (!loggedIn.token) return result({ error: 'Sign in failed.' }, { status: 401 });
 
-    const response = result({ user: safeMember(loggedIn.user as Record<string, any>) });
+    const response = result({ user: safeMember(withAgencySettings(loggedIn.user, await agencyAccount(payload, loggedIn.user))) });
     response.cookie = generatePayloadCookie({
       returnCookieAsObject: true,
       collectionAuthConfig: members.auth,

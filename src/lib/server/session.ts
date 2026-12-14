@@ -1,4 +1,6 @@
 import 'server-only';
+import { agencyAccount, sharedAgencyFields, withAgencySettings } from './agencyAccount';
+import { AGENCY_READ_ONLY, isAgencyViewer, isAgencySeat, canManageAgency } from '../memberType';
 import { memberRole } from './roleWorkspace/member';
 
 import { agencyBrokerReview, REVIEW_REQUIRED } from '@/lib/agencyBrokerReview';
@@ -42,7 +44,7 @@ export function toAppUser(member: Record<string, any>) {
 
 export async function getSession(requestHeaders: Headers) {
   const context = await getMemberContext(requestHeaders);
-  return result({ user: context ? toAppUser(context.member) : null });
+  return result({ user: context ? toAppUser(withAgencySettings(context.member, await agencyAccount(context.payload, context.member))) : null });
 }
 
 export async function updateSession(patch: unknown, requestHeaders: Headers) {
@@ -54,7 +56,16 @@ export async function updateSession(patch: unknown, requestHeaders: Headers) {
   }
 
   if (!isRecord(patch)) return result({ error: 'Invalid account update.' }, { status: 400 });
-  const existing = await payload.findByID({ collection: 'members', id: user.id, overrideAccess: true });
+  const actor = await payload.findByID({ collection: 'members', id: user.id, overrideAccess: true });
+  if (actor.isSuspended) return result({ error: 'Account suspended.' }, { status: 403 });
+  if (isAgencyViewer(actor)) return result({ error: AGENCY_READ_ONLY }, { status: 403 });
+  const shared = isAgencySeat(actor) && (patch.scope === 'agency' || 'credentials' in patch);
+  const existing = shared ? await agencyAccount(payload, actor) : actor;
+  if (!existing) return result({ error: 'Agency owner not found.' }, { status: 409 });
+  if (shared && (Object.keys(patch).some(key => !['scope', 'profile', 'credentials', 'credentialStatus'].includes(key)) ||
+      Object.keys(isRecord(patch.profile) ? patch.profile : {}).some(key => !sharedAgencyFields.some(field => field === key)))) {
+    return result({ error: 'Choose an agency profile setting.' }, { status: 400 });
+  }
   // Members may only (re)submit their credentials for review. Verification and rejection are decided in
   // the Control Room; an unchanged status from an older client is ignored.
   if ('credentialStatus' in patch && patch.credentialStatus !== 'pending' && patch.credentialStatus !== existing.credentialStatus) {
@@ -105,7 +116,7 @@ export async function updateSession(patch: unknown, requestHeaders: Headers) {
     isRecord(patch.credentials) &&
     isRecord(ownAgency) &&
     ownAgency.agencyId &&
-    ownAgency.agencyRole === 'agency_admin'
+    canManageAgency(existing)
   ) {
     const agencyName = typeof patch.credentials.agencyName === 'string' ? patch.credentials.agencyName.trim().slice(0, 200) : '';
     const licence = typeof patch.credentials.tradeLicence === 'string' ? patch.credentials.tradeLicence.trim().slice(0, 60) : '';
@@ -126,7 +137,7 @@ export async function updateSession(patch: unknown, requestHeaders: Headers) {
 
   const updated = await payload.update({
     collection: 'members',
-    id: user.id,
+    id: shared ? existing.id : user.id,
     overrideAccess: true,
     data: {
       ...(typeof patch.name === 'string' ? { name: patch.name } : {}),
@@ -142,7 +153,7 @@ export async function updateSession(patch: unknown, requestHeaders: Headers) {
     await invalidateCmsCache();
   }
 
-  return result({ user: toAppUser(updated as Record<string, any>) });
+  return result({ user: toAppUser(shared ? withAgencySettings(actor, updated) : withAgencySettings(updated, await agencyAccount(payload, updated))) });
 }
 
 export const PRO_TYPES = ['broker', 'agency', 'developer'] as const;
@@ -245,6 +256,7 @@ export async function deleteAccount(body: unknown, requestHeaders: Headers) {
     return result({ error: 'Current password is required.' }, { status: 400 });
   }
   const member = await payload.findByID({ collection: 'members', id: user.id, overrideAccess: true });
+  if (isAgencyViewer(member)) return result({ error: AGENCY_READ_ONLY }, { status: 403 });
   try {
     await payload.login({
       collection: 'members',

@@ -7,18 +7,22 @@ import { declineInvitation, invitationByToken, joinInvitationAsNewMember, pendin
 import { agencyRosterWhere, brokerAgencies } from '../brokerMemberships';
 import { invalidateCmsCache } from '@/lib/payloadCacheHooks';
 import { removeTeamMember } from '@/lib/server/agencyTeam';
+import { agencyAccount } from '../agencyAccount';
+import { canManageAgency } from '../../memberType';
 import { memberPlan, limitLabel } from '@/lib/server/planLimits';
 import type { MemberContext } from '../memberContext';
 import { agencyId, memberRole } from './member';
 
 export async function inviteTeam({ payload, member }: MemberContext, body: Record<string, any>) {
-  if (memberRole(member) !== 'agency') return NextResponse.json({ error: 'Only agency accounts can invite team members.' }, { status: 403 });
+  if (!canManageAgency(member)) return NextResponse.json({ error: 'Only agency accounts can invite team members.' }, { status: 403 });
   const currentAgencyId = agencyId(member);
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   if (!currentAgencyId || !email) return NextResponse.json({ error: 'Agency and invitee email are required.' }, { status: 400 });
   const agencyMembers = await payload.find({ collection: 'members', where: await agencyRosterWhere(payload, currentAgencyId), limit: 100, overrideAccess: true });
   const pendingInvites = await payload.find({ collection: 'agency-invitations', where: { and: [{ agency: { equals: currentAgencyId } }, { status: { equals: 'pending' } }] }, limit: 100, overrideAccess: true });
-  const agencyPlan = await memberPlan(payload, member, 'agency');
+  const account = await agencyAccount(payload, member);
+  if (!account) return NextResponse.json({ error: 'Agency owner not found.' }, { status: 409 });
+  const agencyPlan = await memberPlan(payload, account, 'agency');
   const seatLimit = agencyPlan.seats;
   if (seatLimit != null && agencyMembers.totalDocs + pendingInvites.totalDocs >= seatLimit) return NextResponse.json({ error: `Your ${limitLabel(agencyPlan)} has reached its ${seatLimit}-seat limit.` }, { status: 403 });
   const existing = await payload.find({
@@ -99,7 +103,7 @@ export async function inviteTeam({ payload, member }: MemberContext, body: Recor
 }
 
 export async function cancelTeamInvite({ payload, member }: MemberContext, body: Record<string, any>) {
-  if (memberRole(member) !== 'agency') return NextResponse.json({ error: 'Only agency accounts can cancel invitations.' }, { status: 403 });
+  if (!canManageAgency(member)) return NextResponse.json({ error: 'Only agency accounts can cancel invitations.' }, { status: 403 });
   const invitation: any = await payload.findByID({ collection: 'agency-invitations', id: body.id, overrideAccess: true });
   if (!invitation || String(invitation.agency?.id || invitation.agency) !== String(agencyId(member))) return NextResponse.json({ error: 'Invitation not found.' }, { status: 404 });
   await payload.update({ collection: 'agency-invitations', id: invitation.id, data: { status: 'cancelled' }, overrideAccess: true });

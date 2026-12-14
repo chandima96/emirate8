@@ -79,7 +79,7 @@ export function initDraft() {
   const u = currentUser();
   if (!u.portfolio) {
     u.portfolio = startingPortfolio(u);
-    saveUser(u);
+    saveUser(u, ['portfolio']);
   }
   const D = withProfileDefaults(clone(u.portfolioDraft || u.portfolio));
   D.featuredOrder = featOrder(D.featuredOrder);
@@ -98,7 +98,7 @@ export function persistDraft(next: any) {
   if (!cur) return true;
   if (isDirty(next)) cur.portfolioDraft = clone(next);
   else delete cur.portfolioDraft;
-  saveUser(cur);
+  saveUser(cur, ['portfolioDraft']);
   const stored = userById(cur.id);
   return JSON.stringify(stored?.portfolioDraft || null) === JSON.stringify(cur.portfolioDraft || null);
 }

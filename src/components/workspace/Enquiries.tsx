@@ -1,5 +1,7 @@
 'use client';
 
+import { isAgencyViewer } from '@/lib/memberType';
+
 import { useState } from 'react';
 import Link from 'next/link';
 import { Icon } from '@/components/ui/Icon';
@@ -137,7 +139,7 @@ export function Enquiries() {
                 <div className="mt-2 space-y-2 text-[14px] leading-[1.6] text-text">
                   <Paragraphs text={e.message} />
                 </div>
-                <div className="mt-4 flex flex-wrap gap-2">
+                {!isAgencyViewer(currentUser()) && <div className="mt-4 flex flex-wrap gap-2">
                   <button type="button" className="btn btn-dark btn-sm" onClick={() => setReplying(e)}>
                     <Icon name="envelope" />
                     Reply by email
@@ -145,7 +147,7 @@ export function Enquiries() {
                   <button type="button" className="btn btn-outline btn-sm" onClick={() => toggle(e)}>
                     {replied ? 'Mark as new' : 'Mark as replied'}
                   </button>
-                </div>
+                </div>}
               </article>
             );
           })
