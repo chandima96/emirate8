@@ -1,5 +1,6 @@
 'use client';
 
+import { userMessage } from '@/lib/userError';
 import { useEffect, useState } from 'react';
 import { Subscribers, PaymentsBilling } from './MembershipDirectory';
 import { Icon } from '@/components/ui/Icon';
@@ -52,7 +53,7 @@ function MembershipPlans() {
         if (active) setPlans(body.plans);
       })
       .catch((err) => {
-        if (active) setError(err.message);
+        if (active) setError(userMessage(err));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -130,7 +131,7 @@ function MembershipPlans() {
                     });
                     setNotice(`${item.name} saved. Existing members retain their agreed price.`);
                   } catch (err) {
-                    setError(err instanceof Error ? err.message : 'Unable to save.');
+                    setError(userMessage(err, 'Unable to save.'));
                   } finally {
                     setSaving('');
                   }

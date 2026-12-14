@@ -173,15 +173,17 @@ export async function generateMetadata({ params }) {
     };
   }
   const s = seo(b, initialListings.filter((l: any) => l.status === 'published').length);
-  // Reviewed SEO agent content, when there is approved content for the profile's current facts.
+  // The portfolio's own SEO content (Profile builder), else reviewed admin content, while it fits the profile.
   const agentSeo = await seoForBroker(b.slug);
+  const title = agentSeo?.title || s.title;
+  const description = agentSeo?.metaDescription || s.description;
   return {
     title: agentSeo?.title ? agentSeo.title : { absolute: s.title },
-    description: agentSeo?.metaDescription || s.description,
+    description,
     alternates: { canonical: s.url },
     robots: s.indexable ? { index: true, follow: true, 'max-image-preview': 'large' } : { index: false, follow: false },
-    openGraph: { type: 'profile', siteName: 'Emirate08', title: s.title, description: s.description, url: s.url, images: [s.image] },
-    twitter: { card: 'summary_large_image', title: s.title, description: s.description, images: [s.image] },
+    openGraph: { type: 'profile', siteName: 'Emirate08', title, description, url: s.url, images: [s.image] },
+    twitter: { card: 'summary_large_image', title, description, images: [s.image] },
   };
 }
 

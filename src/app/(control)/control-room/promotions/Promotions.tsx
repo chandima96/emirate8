@@ -1,5 +1,6 @@
 'use client';
 
+import { userMessage } from '@/lib/userError';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { ControlCardGridBones } from '@/components/workspace/PageSkeletons';
@@ -297,7 +298,7 @@ function PromotionEditor({
       });
       onSaved(body.promotion);
     } catch (err) {
-      setError((err as Error).message);
+      setError(userMessage(err));
     } finally {
       setSaving(false);
     }
@@ -522,7 +523,7 @@ function SharePanel({ promo, siteUrl, onSent, onEdit }: { promo: Promotion; site
         onSent();
       }
     } catch (err) {
-      setMessage({ ok: false, text: (err as Error).message });
+      setMessage({ ok: false, text: userMessage(err) });
     } finally {
       setSending('');
     }
@@ -693,14 +694,14 @@ export function Promotions() {
     try {
       apply(await request('promotions'));
     } catch (err) {
-      setError((err as Error).message);
+      setError(userMessage(err));
     }
   };
   useEffect(() => {
     let alive = true;
     request('promotions')
       .then((body) => alive && apply(body))
-      .catch((err) => alive && setError((err as Error).message))
+      .catch((err) => alive && setError(userMessage(err)))
       .finally(() => alive && setLoading(false));
     return () => {
       alive = false;
@@ -715,7 +716,7 @@ export function Promotions() {
       setNotice(done);
       await load();
     } catch (err) {
-      setError((err as Error).message);
+      setError(userMessage(err));
     }
   };
 

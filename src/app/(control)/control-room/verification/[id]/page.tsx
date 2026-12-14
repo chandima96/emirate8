@@ -1,5 +1,6 @@
 'use client';
 
+import { memberTypeLabel } from '@/lib/memberType';
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { Icon } from '@/components/ui/Icon';
@@ -434,7 +435,7 @@ export default function MemberVerificationPage() {
         <p className="eyebrow">Account details</p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div><p className="text-xs text-muted">Email</p><p className="mt-1 font-semibold">{member.email}</p></div>
-          <div><p className="text-xs text-muted">Account type</p><p className="mt-1 font-semibold capitalize">{member.accountType}</p></div>
+          <div><p className="text-xs text-muted">Account type</p><p className="mt-1 font-semibold">{memberTypeLabel(member)}</p></div>
           <div><p className="text-xs text-muted">Mobile</p><p className="mt-1 font-semibold">{member.mobile || 'Not supplied'}</p></div>
           <div><p className="text-xs text-muted">Source</p><p className="mt-1 font-semibold">{member.adminCreated ? 'Admin-created account' : 'Website registration'}</p></div>
         </div>

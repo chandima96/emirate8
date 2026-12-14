@@ -1,5 +1,6 @@
 'use client';
 
+import { userMessage } from '@/lib/userError';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Button, useDocumentInfo, useFormFields } from '@payloadcms/ui';
@@ -45,7 +46,7 @@ export function SeoGenerateButton() {
             : 'Done: a draft is waiting in SEO content. Set it to Approved to publish it.',
       });
     } catch (error) {
-      setState({ busy: false, ok: false, message: error instanceof Error ? error.message : 'Could not generate SEO.' });
+      setState({ busy: false, ok: false, message: userMessage(error, 'Could not generate SEO.') });
     }
   };
 

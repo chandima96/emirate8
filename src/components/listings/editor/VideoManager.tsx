@@ -1,5 +1,6 @@
 'use client';
 
+import { userMessage } from '@/lib/userError';
 import { AiField as Field, AiStatus } from '@/components/ui/AiAssist';
 import { uploadMediaFile } from '@/lib/mediaClient';
 import { uid } from '@/lib/utils';
@@ -27,7 +28,7 @@ export function VideoManager({ ed }) {
       const media = await uploadMediaFile(file, file.name, file.name);
       change(row.id, key, { ...media, name: file.name });
     } catch (e) {
-      ed.toast(e instanceof Error ? e.message : 'Attachment upload failed.');
+      ed.toast(userMessage(e, 'Attachment upload failed.'));
     }
   }
   return (

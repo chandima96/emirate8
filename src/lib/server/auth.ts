@@ -333,20 +333,31 @@ export async function authenticate(body: unknown, requestHeaders: Headers) {
       message?: string;
       data?: { errors?: Array<{ path?: string; label?: string }> };
     };
+    console.error('[auth] action failed:', body.action, error);
     const message = failure.message || 'Authentication failed.';
-    const duplicate = /duplicate|already exists/i.test(message);
+    const duplicate = body.action === 'register' && /duplicate|already exists/i.test(message);
     const invalidFields = failure.data?.errors || [];
     const invalidEmail =
       invalidFields.some((field) => String(field.path || field.label || '').toLowerCase() === 'email') ||
       /field is invalid:\s*email/i.test(message);
-    const status = duplicate ? 409 : failure.name === 'ValidationError' ? 400 : 401;
+    const credentials = failure.name === 'AuthenticationError' || /email or password provided is incorrect/i.test(message);
+    const locked = failure.name === 'LockedAuth' || /locked/i.test(message);
+    const status = duplicate ? 409 : failure.name === 'ValidationError' ? 400 : credentials || locked ? 401 : 500;
     return result(
       {
         error: duplicate
           ? 'An account with this email already exists.'
           : invalidEmail
             ? 'Enter a valid email address.'
-            : message,
+            : credentials
+              ? 'The email or password you entered is incorrect.'
+              : locked
+                ? 'This account is temporarily locked after too many attempts. Please try again later.'
+                : failure.name === 'ValidationError'
+                  ? message
+                  : body.action === 'register'
+                    ? 'We could not create your account right now. Please try again.'
+                    : 'We could not sign you in right now. Please try again in a moment.',
         ...(invalidEmail ? { field: 'email' } : {}),
       },
       { status },

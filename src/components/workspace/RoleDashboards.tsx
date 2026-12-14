@@ -1,5 +1,6 @@
 'use client';
 
+import { userMessage } from '@/lib/userError';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from '@/components/providers/SessionProvider';
@@ -45,7 +46,7 @@ export function DeveloperDashboard() {
   const load = () =>
     loadWorkspace('?developerDashboard=1')
       .then(setData)
-      .catch((error) => setMessage(error.message));
+      .catch((error) => setMessage(userMessage(error)));
   useEffect(() => void load(), []);
   const decide = async (claimId, decision) => {
     const response = await fetch('/api/role-workspace', {
@@ -168,7 +169,7 @@ export function AgencyTeamDashboard() {
   const loading = data === null && !message;
   const members = data?.team || [];
   const invitations = (data?.invitations || []).filter((item: any) => item.status === 'pending');
-  const load = () => loadWorkspace('?agencyTeam=1').then(setData).catch((error) => setMessage(error.message));
+  const load = () => loadWorkspace('?agencyTeam=1').then(setData).catch((error) => setMessage(userMessage(error)));
   useEffect(() => { void load(); }, []);
 
   const invite = async (event: React.FormEvent) => {

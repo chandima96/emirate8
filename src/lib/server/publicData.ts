@@ -127,6 +127,8 @@ export const loadPublicData = unstable_cache(async () => {
       showTransactions: privacy.showTransactions !== false,
       isPublic: portfolio.isPublic !== false,
       searchable: portfolio.searchable !== false,
+      // The portfolio's own SEO title, meta description and FAQ (checked again before a page shows it).
+      seo: portfolio.seo && typeof portfolio.seo === 'object' ? portfolio.seo : null,
       since: member.createdAt,
       sample: false,
       demo: false,

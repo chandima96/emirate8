@@ -1,5 +1,6 @@
 'use client';
 
+import { userMessage } from '@/lib/userError';
 import { useState } from 'react';
 import Link from 'next/link';
 import { Field, invalidProps } from '@/components/ui/Field';
@@ -288,7 +289,7 @@ export function StepPermit({ ed }) {
       set('permit.document', { ...media, mimetype: file.type });
       ed.toast('Advertising permit uploaded.', { icon: 'check-circle' });
     } catch (error) {
-      ed.toast(error instanceof Error ? error.message : 'Could not upload the advertising permit.', { icon: 'exclamation-circle' });
+      ed.toast(userMessage(error, 'Could not upload the advertising permit.'), { icon: 'exclamation-circle' });
     } finally {
       setUploading(false);
     }

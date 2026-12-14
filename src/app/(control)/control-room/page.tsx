@@ -1,5 +1,6 @@
 'use client';
 
+import { memberTypeLabel } from '@/lib/memberType';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { MembershipManagement } from './membership-management/MembershipManagement';
@@ -28,6 +29,7 @@ type Member = {
   name: string;
   email: string;
   accountType: string;
+  memberType?: string;
   credentialStatus: string;
   adminCreated: boolean;
   adminAccess: boolean;
@@ -598,7 +600,7 @@ export default function ControlRoomPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-5 py-3.5 capitalize text-muted">{member.accountType}</td>
+                      <td className="px-5 py-3.5 text-muted">{memberTypeLabel(member)}</td>
                       <td className="px-5 py-3.5">
                         <StatusPill status={member.credentialStatus} />
                       </td>
@@ -789,8 +791,8 @@ export default function ControlRoomPage() {
                   <Avatar name={member.name || member.email} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold">{member.name}</p>
-                    <p className="truncate text-xs capitalize text-muted">
-                      {member.email} · {member.controlRole || ('accountType' in member ? member.accountType : 'Control Room staff')}
+                    <p className="truncate text-xs text-muted">
+                      {member.email} · {member.controlRole ? <span className="capitalize">{member.controlRole}</span> : 'accountType' in member ? memberTypeLabel(member) : 'Control Room staff'}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">

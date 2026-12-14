@@ -1,3 +1,4 @@
+import { userMessage } from '@/lib/userError';
 import { agencyBrokerReview, REVIEW_REQUIRED } from '@/lib/agencyBrokerReview';
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/server/session';
@@ -174,7 +175,7 @@ export async function POST(request: Request) {
       }));
     } catch (error) {
       if (!(error instanceof ListingAgentError)) throw error;
-      return NextResponse.json({ error: error.message }, { status: error.kind === 'busy' ? 429 : 502 });
+      return NextResponse.json({ error: userMessage(error, 'The autofill service is unavailable right now. Please try again.') }, { status: error.kind === 'busy' ? 429 : 502 });
     }
     const cleaned: { label: string; suggestions: Record<string, any> }[] = [];
     // Values a source contradicts itself on become extra candidates, so the form asks the user to choose

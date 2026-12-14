@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useRef, useState } from 'react'
 import { Modal } from '@/components/ui/Modal';
 import { Icon } from '@/components/ui/Icon';
 import { cx } from '@/lib/utils';
+import { userMessage } from '@/lib/userError';
 import type { ReactNode } from 'react';
 
 type ToastOptions = { icon?: string; duration?: number };
@@ -21,6 +22,8 @@ export function FeedbackProvider({ children }) {
 
   const toast = useCallback((message: ReactNode, opts: ToastOptions = {}) => {
     const id = Math.random().toString(36).slice(2);
+    // Plain-text toasts never show developer detail; that is logged to the console instead.
+    if (typeof message === 'string') message = userMessage(message);
     setToasts((list) => [...list, { id, message, icon: opts.icon || 'check-lg' }]);
     setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), opts.duration || 3600);
   }, []);

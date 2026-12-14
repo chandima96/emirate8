@@ -1,5 +1,6 @@
 'use client';
 
+import { userMessage } from '@/lib/userError';
 import { useState } from 'react';
 import { useSession } from '@/components/providers/SessionProvider';
 import { updateAccountAction } from '@/app/actions';
@@ -37,7 +38,7 @@ export function AgencyBrokerVerification() {
       if (!result.ok) throw new Error(result.error || 'Could not submit your credentials.');
       window.location.replace('/dashboard');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not submit your credentials.');
+      setError(userMessage(cause, 'Could not submit your credentials.'));
     } finally {
       setBusy(false);
     }

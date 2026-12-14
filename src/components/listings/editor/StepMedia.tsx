@@ -1,5 +1,6 @@
 'use client';
 
+import { userMessage } from '@/lib/userError';
 import { useRef, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { invalidProps } from '@/components/ui/Field';
@@ -105,7 +106,7 @@ export function StepMedia({ ed }) {
       );
     } catch (error) {
       if (reservedHash) photoHashes.current.delete(reservedHash);
-      toast(error instanceof Error ? error.message : String(error), { icon: 'exclamation-circle' });
+      toast(userMessage(error), { icon: 'exclamation-circle' });
     }
   }
   async function addFiles(fileList: FileList | File[]) {
@@ -147,7 +148,7 @@ export function StepMedia({ ed }) {
             );
         } catch (error) {
           if (reservedHash) photoHashes.current.delete(reservedHash);
-          notices.push(error instanceof Error ? error.message : String(error));
+          notices.push(userMessage(error));
         } finally {
           if (reservedSlot) photoSlots.current--;
           setUploading((u) => u - 1);
@@ -209,7 +210,7 @@ export function StepMedia({ ed }) {
         )
           .then((media) => ({ ...media, name: f.name, mimetype: f.type }))
           .catch((error) => {
-            toast(error.message || String(error), { icon: 'exclamation-circle' });
+            toast(userMessage(error), { icon: 'exclamation-circle' });
             return null;
           }),
       ),
@@ -247,7 +248,7 @@ export function StepMedia({ ed }) {
       const media = await uploadMediaFile(f, f.name, f.name);
       set('media.brochure', { name: f.name, size: f.size, data: media.url, mediaId: media.id });
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Could not upload the brochure.', { icon: 'exclamation-circle' });
+      toast(userMessage(error, 'Could not upload the brochure.'), { icon: 'exclamation-circle' });
     }
   }
   function addMaster(f) {
@@ -255,7 +256,7 @@ export function StepMedia({ ed }) {
     readImage(f, 1600, 0.8)
       .then((src) => uploadMediaDataURL(src, f.name, f.name))
       .then((media) => set('media.masterplan', media.url))
-      .catch((error) => toast(error.message || String(error), { icon: 'exclamation-circle' }));
+      .catch((error) => toast(userMessage(error), { icon: 'exclamation-circle' }));
   }
 
   const status =

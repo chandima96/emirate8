@@ -2,6 +2,7 @@
  * Client state for the property feed API (independent brokers). The server (/api/property-feed) is the
  * source of truth; changes apply optimistically and roll back if the request fails.
  */
+import { userMessage } from '@/lib/userError';
 import { createStore } from 'zustand/vanilla';
 import { useStore } from 'zustand';
 import { DEFAULT_FEED, applyFeedChange, isInFeed, type FeedChange, type FeedConfig } from './propertyFeed';
@@ -59,7 +60,7 @@ export function loadFeed(force = false) {
   loading = call('GET')
     .then(apply)
     .catch((error) => {
-      feedStore.setState({ status: error.status === 403 ? 'unavailable' : 'error', error: error.message });
+      feedStore.setState({ status: error.status === 403 ? 'unavailable' : 'error', error: userMessage(error) });
       loading = null;
     });
   return loading;
@@ -88,7 +89,7 @@ export async function changeFeed(change: FeedChange) {
     apply(await call('PATCH', change));
     return true;
   } catch (error) {
-    feedStore.setState({ config: before, error: (error as Error).message });
+    feedStore.setState({ config: before, error: userMessage(error) });
     return false;
   }
 }

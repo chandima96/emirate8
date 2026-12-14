@@ -1,3 +1,4 @@
+import { userMessage } from '@/lib/userError';
 import { agencyRosterWhere } from '@/lib/server/brokerMemberships';
 import { memberRole } from '@/lib/server/roleWorkspace/member';
 import { agencyBrokerReview, REVIEW_REQUIRED } from '@/lib/agencyBrokerReview';
@@ -223,7 +224,7 @@ export async function PUT(request: Request) {
       savedListings = await syncMemberProperties(context.payload, Number(context.user.id), value);
     } catch (error) {
       console.error('[app-state] Could not sync member properties:', error);
-      const message = error instanceof Error ? error.message : 'Could not sync member properties.';
+      const message = userMessage(error, 'We could not save your properties. Please try again.');
       return NextResponse.json({ error: message }, { status: 500 });
     }
   }

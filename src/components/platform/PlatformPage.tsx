@@ -1,5 +1,6 @@
 'use client';
 
+import { userMessage } from '@/lib/userError';
 import { joinWaitlistAction } from '@/app/actions';
 
 import { useEffect, useRef, useState } from 'react';
@@ -205,7 +206,7 @@ export function PlatformPage() {
       setWlDone(true);
       toast('Added to the developer updates waitlist.');
     } catch (error) {
-      setWlError(error instanceof Error ? error.message : 'Could not join the waitlist.');
+      setWlError(userMessage(error, 'Could not join the waitlist.'));
     } finally {
       setWlSubmitting(false);
     }

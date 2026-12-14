@@ -1,5 +1,6 @@
 'use client';
 
+import { userMessage } from '@/lib/userError';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -46,6 +47,7 @@ import { AiAutofill, type AiSummary } from './AiAutofill';
 import { featOrder, featuredListings, initDraft, isDirty, persistDraft } from './builder/draft';
 import { TagInput } from './builder/TagInput';
 import { LocationPicker } from './builder/LocationPicker';
+import { ProfileSeo } from './builder/ProfileSeo';
 import './profiles.css';
 
 /* Broker profile dashboard — React port of UI_Changes/emirate8-page-updates/single-broker-profile.html
@@ -606,7 +608,7 @@ export function BrokerProfileBuilder() {
       set('photo', media.url);
       toast('Photo updated in your draft.', { icon: 'person-check' });
     } catch (error) {
-      setPhotoErr(error instanceof Error ? error.message : 'Could not upload this image.');
+      setPhotoErr(userMessage(error, 'Could not upload this image.'));
     } finally {
       setPhotoBusy(false);
     }
@@ -1741,6 +1743,13 @@ export function BrokerProfileBuilder() {
             </select>
           </div>
         </div>
+        <ProfileSeo
+          seo={D.seo && typeof D.seo === 'object' ? D.seo : null}
+          profile={{ ...brokerFromUser({ ...currentUser(), portfolio: D }), ...(isA && currentUser().agency?.name ? { name: currentUser().agency.name } : {}) }}
+          agency={isA}
+          onChange={(seo) => set('seo', seo)}
+          confirm={confirm}
+        />
         <p className="sub-h" id="readiness">
           Profile readiness <span className="demo-flag" style={{ textTransform: 'none', letterSpacing: 0 }}>Checklists — not rankings</span>
         </p>

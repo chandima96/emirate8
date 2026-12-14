@@ -220,6 +220,8 @@ const accountTypeConfig = {
   value: { label: 'Members' },
   broker: { label: 'Brokers', color: 'var(--chart-1)' },
   agency: { label: 'Agencies', color: 'var(--chart-3)' },
+  agency_manager: { label: 'Agency Managers', color: 'var(--chart-5)' },
+  agency_viewer: { label: 'Agency Viewers', color: '#f2b544' },
   developer: { label: 'Developers', color: 'var(--chart-4)' },
   buyer: { label: 'Buyers', color: 'var(--chart-2)' },
 } satisfies ChartConfig;
@@ -242,7 +244,7 @@ export function AccountTypeDonutChart({ data }: { data: Breakdown }) {
         </div>
       </CardContent>
       <CardFooter className="mt-5 border-t border-line pt-4 text-sm text-muted">
-        {count ? Math.round((professionals / count) * 100) : 0}% are professionals (broker, agency, developer)
+        {count ? Math.round((professionals / count) * 100) : 0}% are professionals (broker, agency, agency team, developer)
       </CardFooter>
     </Card>
   );

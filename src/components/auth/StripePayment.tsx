@@ -1,5 +1,6 @@
 'use client';
 
+import { userMessage } from '@/lib/userError';
 import { useState } from 'react';
 import type { Appearance, Stripe as StripeJs } from '@stripe/stripe-js';
 import { CheckoutElementsProvider, PaymentElement, useCheckout } from '@stripe/react-stripe-js/checkout';
@@ -89,7 +90,7 @@ function PaymentForm({ onComplete, onBack }: { onComplete: () => void; onBack: (
     return (
       <div className="mt-6 space-y-5">
         <p className="rounded-lg border border-danger/20 bg-danger-soft px-3.5 py-2.5 text-[13px] leading-5 text-danger" role="alert">
-          {state.error.message || 'We could not load the payment form. Please try again.'}
+          {userMessage(state.error, 'We could not load the payment form. Please try again.')}
         </p>
         <BackButton onBack={onBack} />
       </div>
@@ -115,7 +116,7 @@ function PaymentForm({ onComplete, onBack }: { onComplete: () => void; onBack: (
     setError('');
     const res = await checkout.confirm({ redirect: 'if_required' });
     if (res.type === 'error') {
-      setError(res.error.message || 'Your payment could not be completed. Please check your details and try again.');
+      setError(userMessage(res.error, 'Your payment could not be completed. Please check your details and try again.'));
       setBusy(false);
       return;
     }

@@ -1,3 +1,4 @@
+import { userMessage } from '@/lib/userError';
 import { agencyBrokerReview, REVIEW_REQUIRED } from '@/lib/agencyBrokerReview';
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/server/session';
@@ -126,7 +127,7 @@ export async function POST(request: Request) {
       console.error(`[profile-autofill] stage=${currentStage} result=timed_out durationMs=${Date.now() - requestStartedAt}`, error.name, error.message);
       return NextResponse.json({ error: `Timed out during ${currentStage}. Please retry shortly.` }, { status: 504 });
     }
-    const message = error instanceof Error ? error.message : '';
+    const message = userMessage(error, '');
     // Tokens may have been spent before the failure, so return the updated balance too.
     return NextResponse.json({ error: message || 'Could not analyze those resources. Please try again.', credits: await creditsAfter(ctx) }, { status: 400 });
   }

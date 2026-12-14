@@ -1,5 +1,6 @@
 'use client';
 
+import { userMessage } from '@/lib/userError';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { NetworkCard, useSelectToggle } from './network/NetworkBits';
@@ -46,7 +47,7 @@ export function DeveloperNetwork() {
   const [busy, setBusy] = useState('');
   const toggle = useSelectToggle();
 
-  const load = () => loadDeveloperNetwork().then(setData).catch((error) => setMessage(error.message));
+  const load = () => loadDeveloperNetwork().then(setData).catch((error) => setMessage(userMessage(error)));
   useEffect(() => {
     void load();
   }, []);

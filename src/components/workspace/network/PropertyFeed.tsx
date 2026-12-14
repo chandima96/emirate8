@@ -1,5 +1,6 @@
 'use client';
 
+import { userMessage } from '@/lib/userError';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Icon } from '@/components/ui/Icon';
@@ -161,7 +162,7 @@ function ApiAccess({ inFeedCount, onNewKey, isAgency, query, onQueryChange, type
       setNewKey(key);
       onNewKey(key);
     } catch (error) {
-      toast(error.message, { icon: 'exclamation-circle' });
+      toast(userMessage(error), { icon: 'exclamation-circle' });
     } finally {
       setBusy(false);
     }
@@ -179,7 +180,7 @@ function ApiAccess({ inFeedCount, onNewKey, isAgency, query, onQueryChange, type
       await revokeFeedKey();
       toast('API key revoked.', { icon: 'shield-x' });
     } catch (error) {
-      toast(error.message, { icon: 'exclamation-circle' });
+      toast(userMessage(error), { icon: 'exclamation-circle' });
     } finally {
       setBusy(false);
     }

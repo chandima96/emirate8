@@ -1,5 +1,6 @@
 'use client';
 
+import { userMessage } from '@/lib/userError';
 import { useEffect, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { Modal } from '@/components/ui/Modal';
@@ -84,7 +85,7 @@ export function Subscribers() {
         if (active) setItems(body.subscribers);
       })
       .catch((err) => {
-        if (active) setError(err.message);
+        if (active) setError(userMessage(err));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -96,7 +97,7 @@ export function Subscribers() {
   const filtered = items.filter(
     (item) =>
       (!status || item.status === status) &&
-      (!type || item.accountType === type) &&
+      (!type || (item.memberType || item.accountType) === type) &&
       `${item.name} ${item.email}`.toLowerCase().includes(search.toLowerCase().trim()),
   );
   return (
@@ -117,7 +118,7 @@ export function Subscribers() {
               ...filtered.map((item) => [
                 item.name,
                 item.email,
-                memberTypes[item.accountType],
+                memberTypes[item.memberType || item.accountType],
                 item.planName,
                 statuses[item.status],
                 item.price,
@@ -206,7 +207,7 @@ export function Subscribers() {
                       </div>
                     </div>
                   </td>
-                  <td className={td}>{memberTypes[item.accountType]}</td>
+                  <td className={td}>{memberTypes[item.memberType || item.accountType]}</td>
                   <td className={td}>{item.planName}</td>
                   <td className={td}>
                     <Status value={item.status} />
@@ -264,7 +265,7 @@ export function Subscribers() {
                 setSelected(null);
                 setNotice('Membership status updated. The agreed price is unchanged.');
               } catch (err) {
-                setError(err instanceof Error ? err.message : 'Unable to update subscriber.');
+                setError(userMessage(err, 'Unable to update subscriber.'));
               } finally {
                 setBusy(false);
               }
@@ -279,7 +280,7 @@ export function Subscribers() {
             </div>
             <dl className="grid grid-cols-2 gap-3 text-sm">
               <dt>Account type</dt>
-              <dd>{memberTypes[selected.accountType]}</dd>
+              <dd>{memberTypes[selected.memberType || selected.accountType]}</dd>
               <dt>Plan</dt>
               <dd>{selected.planName}</dd>
               <dt>Agreed monthly price</dt>
@@ -357,7 +358,7 @@ export function PaymentsBilling() {
         }
       })
       .catch((err) => {
-        if (active) setError(err.message);
+        if (active) setError(userMessage(err));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -514,7 +515,7 @@ export function PaymentsBilling() {
               setReference('');
               setNotice('Payment outcome recorded. No charge was initiated.');
             } catch (err) {
-              setError(err instanceof Error ? err.message : 'Unable to record payment.');
+              setError(userMessage(err, 'Unable to record payment.'));
             } finally {
               setBusy(false);
             }

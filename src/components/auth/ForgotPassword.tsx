@@ -1,5 +1,6 @@
 'use client';
 
+import { userMessage } from '@/lib/userError';
 import { authenticateAction } from '@/app/actions';
 
 import { useEffect, useRef, useState } from 'react';
@@ -42,7 +43,7 @@ export function ForgotPassword() {
       setErrors({});
       setStage('verify');
     } catch (error) {
-      setErrors({ login: error instanceof Error ? error.message : 'Could not request a password reset.' });
+      setErrors({ login: userMessage(error, 'Could not request a password reset.') });
     }
   };
 
@@ -60,7 +61,7 @@ export function ForgotPassword() {
       setErrors({});
       setStage('done');
     } catch (error) {
-      setErrors({ code: error instanceof Error ? error.message : 'The reset token is invalid or expired.' });
+      setErrors({ code: userMessage(error, 'The reset token is invalid or expired.') });
     }
   };
   return (

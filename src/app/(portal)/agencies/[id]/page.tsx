@@ -6,8 +6,9 @@ import { listingFromProperty } from '@/lib/server/member-properties';
 import { DEFAULT_AGENCY_COVER, listJoin, profileExtras } from '@/lib/brokerProfile';
 import { brokerIdsOf } from '@/lib/propertyBrokers';
 import { brokerProfilesOf } from '@/lib/brokerRelation';
-
-const SITE = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.emirate8.com').replace(/\/$/, '');
+import { SITE_URL as SITE } from '@/lib/siteUrl';
+import { seoForAgency } from '@/lib/server/seoContent';
+import { SeoFaq } from '@/components/portal/SeoFaq';
 
 function decodeSlug(value: string) {
   try {
@@ -130,6 +131,9 @@ function normalizeAgencyPortfolio(rawAgency: any, rawAccount: any, members: any[
     isPublic: portfolio.isPublic !== false,
     searchable: portfolio.searchable !== false,
     since: rawAccount?.createdAt || rawAgency.createdAt,
+    updatedAt: rawAccount?.updatedAt || rawAgency.updatedAt,
+    // The portfolio's own SEO title, meta description and FAQ (Profile builder › Visibility & Optimization).
+    seo: portfolio.seo && typeof portfolio.seo === 'object' ? portfolio.seo : null,
   };
 }
 
@@ -145,7 +149,8 @@ function seo(a: any, path: string, activeCount: number) {
     (specs.length ? ' ' + listJoin(specs) + '.' : '') +
     (activeCount ? ` View ${activeCount} available propert${activeCount === 1 ? 'y' : 'ies'} and enquire.` : '');
   if (description.length > 158) description = description.slice(0, 155).replace(/\s+\S*$/, '') + '…';
-  const image = SITE + DEFAULT_AGENCY_COVER;
+  const cover = a.cover && !/^data:/.test(a.cover) ? a.cover : DEFAULT_AGENCY_COVER;
+  const image = /^https?:/.test(cover) ? cover : SITE + cover;
   const sameAs = (a.socials || []).map((s: any) => s.url).concat(a.website ? [a.website] : []);
   const org: any = {
     '@type': 'Organization', '@id': url + '#organization', name: a.name, url,
@@ -163,7 +168,7 @@ function seo(a: any, path: string, activeCount: number) {
   const jsonld = {
     '@context': 'https://schema.org',
     '@graph': [
-      { '@type': 'ProfilePage', '@id': url, url, name: title, mainEntity: { '@id': url + '#organization' }, breadcrumb: { '@id': url + '#breadcrumb' } },
+      { '@type': 'ProfilePage', '@id': url, url, name: title, dateModified: a.updatedAt || undefined, mainEntity: { '@id': url + '#organization' }, breadcrumb: { '@id': url + '#breadcrumb' } },
       org,
       { '@type': 'BreadcrumbList', '@id': url + '#breadcrumb', itemListElement: [['Home', SITE + '/'], ['Agencies', SITE + '/agents'], [a.name, url]].map(([name, item], i) => ({ '@type': 'ListItem', position: i + 1, name, item })) },
     ],
@@ -184,13 +189,17 @@ export async function generateMetadata({ params }) {
   if (!loaded) return { title: 'Agency not found', robots: { index: false, follow: false } };
   const { initialAgency, initialListings, path } = build(loaded, id);
   const s = seo(initialAgency, path, initialListings.filter((l: any) => l.status === 'published').length);
+  // The portfolio's own SEO content, while it still fits the agency profile (same check as listings).
+  const own = seoForAgency(initialAgency);
+  const title = own?.title || s.title;
+  const description = own?.metaDescription || s.description;
   return {
-    title: { absolute: s.title },
-    description: s.description,
+    title: own?.title ? own.title : { absolute: s.title },
+    description,
     alternates: { canonical: s.url },
     robots: s.indexable ? { index: true, follow: true, 'max-image-preview': 'large' } : { index: false, follow: false },
-    openGraph: { type: 'profile', siteName: 'Emirate08', title: s.title, description: s.description, url: s.url, images: [s.image] },
-    twitter: { card: 'summary_large_image', title: s.title, description: s.description, images: [s.image] },
+    openGraph: { type: 'profile', siteName: 'Emirate08', title, description, url: s.url, images: [s.image] },
+    twitter: { card: 'summary_large_image', title, description, images: [s.image] },
   };
 }
 
@@ -250,6 +259,7 @@ export default async function AgencyPage({ params }) {
   if (!loaded) notFound();
   const { initialAgency, initialListings, path } = build(loaded, id);
   const s = seo(initialAgency, path, initialListings.filter((l: any) => l.status === 'published').length);
+  const own = initialAgency.isPublic !== false ? seoForAgency(initialAgency) : null;
 
   return (
     <>
@@ -259,6 +269,7 @@ export default async function AgencyPage({ params }) {
       <Suspense fallback={<BrokerPortfolioSkeleton />}>
         <BrokerPortfolio initialBroker={initialAgency} initialListings={initialListings} profilePath={path} />
       </Suspense>
+      <SeoFaq seo={own} heading={`Questions about ${initialAgency.name}`} />
     </>
   );
 }

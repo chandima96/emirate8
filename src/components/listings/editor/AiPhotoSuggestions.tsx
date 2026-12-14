@@ -1,5 +1,6 @@
 'use client';
 
+import { userMessage } from '@/lib/userError';
 import { useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { cx } from '@/lib/utils';
@@ -60,7 +61,7 @@ export function AiPhotoSuggestions({ photos, setPhotos, onAdd, slots }: Props) {
           files.push(photo.kind === 'file' ? (photo.file as File) : await download(photo));
           done.push(photo.id);
         } catch (error) {
-          errors[photo.id] = error instanceof Error ? error.message : 'The photo could not be downloaded.';
+          errors[photo.id] = userMessage(error, 'The photo could not be downloaded.');
         }
       }
       setFailed((current) => ({ ...current, ...errors }));

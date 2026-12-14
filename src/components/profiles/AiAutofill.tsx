@@ -1,5 +1,6 @@
 'use client';
 
+import { userMessage } from '@/lib/userError';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { AiOrb3D, tiltHandlers } from '@/components/ai/AiScene';
@@ -366,7 +367,7 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
     } catch (e) {
       if (controller.signal.aborted) return;
       timers.current.forEach(clearTimeout);
-      const message = e instanceof Error ? e.message : 'Could not analyze those resources.';
+      const message = userMessage(e, 'Could not analyze those resources.');
       const i = st.findIndex((s) => s[0] === 'run');
       if (i > -1) st[i] = ['err', message];
       paint();

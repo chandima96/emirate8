@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Icon } from '@/components/ui/Icon';
 import { cx } from '@/lib/utils';
 import { currentUser } from '@/lib/store';
+import { userMessage } from '@/lib/userError';
 
 /* Workspace routes a buyer account cannot open (old appPages regex). */
 const APP_PAGES = /^\/(dashboard|listings|network|selected|subscription|profile|account|enquiries)(\/|\?|$)/;
@@ -54,7 +55,7 @@ export function FieldError({ id, children }) {
   return (
     <p className="err" id={id + '-err'}>
       <Icon name="exclamation-circle" className="h-3.5 w-3.5" />
-      <span>{children}</span>
+      <span>{typeof children === 'string' ? userMessage(children) : children}</span>
     </p>
   );
 }

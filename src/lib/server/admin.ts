@@ -1,3 +1,4 @@
+import { memberType } from '@/lib/memberType';
 import { agencyBrokerReview } from '@/lib/agencyBrokerReview';
 import 'server-only';
 import { PLAN_CATALOG, planIdForAudience } from '@/config/plans';
@@ -96,6 +97,7 @@ function serializeControlMember(member: any) {
     email: member.email,
     mobile: member.mobile || '',
     accountType: member.accountType,
+    memberType: memberType(member),
     credentialStatus: member.credentialStatus || 'pending',
     adminCreated: member.adminCreated === true,
     adminAccess: member.adminAccess === true,
@@ -126,6 +128,19 @@ async function countBy(payload: any, collection: string, field: string, values: 
   return values.map((key, index) => ({ key, value: counts[index].totalDocs as number }));
 }
 
+/** Members by user type; invited agency managers and viewers are counted as their own types, not as agencies. */
+async function accountTypeBreakdown(payload: any, base: Record<string, unknown>) {
+  const [types, roles] = await Promise.all([
+    countBy(payload, 'members', 'accountType', ['broker', 'agency', 'developer', 'buyer'], base),
+    countBy(payload, 'members', 'profile.agency.agencyRole', ['agency_manager', 'agency_viewer'], { and: [base, { accountType: { equals: 'agency' } }] }),
+  ]);
+  const team = roles.reduce((sum, item) => sum + item.value, 0);
+  return [
+    ...types.map((item) => (item.key === 'agency' ? { ...item, value: Math.max(0, item.value - team) } : item)),
+    ...roles,
+  ];
+}
+
 /** Daily activity for the last 90 days plus status/type breakdowns for the Control Room overview charts. */
 async function buildDashboardAnalytics(payload: any) {
   const since = new Date();
@@ -146,7 +161,7 @@ async function buildDashboardAnalytics(payload: any) {
       recent('members'),
       recent('properties'),
       recent('enquiries'),
-      countBy(payload, 'members', 'accountType', ['broker', 'agency', 'developer', 'buyer'], nonStaff),
+      accountTypeBreakdown(payload, nonStaff),
       countBy(payload, 'members', 'credentialStatus', ['verified', 'pending', 'rejected'], nonStaff),
       countBy(payload, 'properties', 'status', ['published', 'pending', 'draft', 'unpublished', 'sold', 'rented', 'archived']),
       countBy(payload, 'enquiries', 'status', ['new', 'in_progress', 'replied', 'closed']),
@@ -296,7 +311,7 @@ export async function adminRequest(body: unknown, headers: Headers) {
     const members = await payload.find({ collection: 'members', where: { accountType: { in: ['broker', 'agency', 'developer'] } }, pagination: false, sort: '-createdAt', overrideAccess: true });
     return result({ subscribers: members.docs.map((member: any) => {
       const plan = planIdForAudience(member.plan, member.accountType);
-      return { id: member.id, name: member.name, email: member.email, accountType: member.accountType, plan,
+      return { id: member.id, name: member.name, email: member.email, accountType: member.accountType, memberType: memberType(member), plan,
         planName: member.membership?.name || PLAN_CATALOG[plan]?.name || 'Unassigned', price: member.membership?.price ?? null,
         status: member.isSuspended ? 'suspended' : member.membershipStatus || 'pending', suspended: Boolean(member.isSuspended), createdAt: member.createdAt };
     }) });

@@ -1,5 +1,6 @@
 'use client';
 
+import { MEMBER_TYPE_SHORT, memberType } from '@/lib/memberType';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { agencyBrokerReview } from '@/lib/agencyBrokerReview';
 import Link from 'next/link';
@@ -379,7 +380,7 @@ export function AppShell({ children }) {
                   <span className="hidden text-left md:block">
                     <span className="block text-xs leading-tight font-semibold text-ink">{user.name}</span>
                     <span className="block text-2xs leading-tight text-muted">
-                      {user.type === 'agency' ? 'Agency account' : user.type === 'developer' ? 'Developer account' : 'Licensed broker'}
+                      {MEMBER_TYPE_SHORT[memberType(user)] || 'Licensed broker'}
                     </span>
                   </span>
                   <Icon name="chevron-down" className="h-4 w-4 text-muted" />

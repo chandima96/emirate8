@@ -1,5 +1,6 @@
 'use client';
 
+import { userMessage } from '@/lib/userError';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
@@ -20,7 +21,7 @@ export function JoinAgencyProperty({ propertyId }: { propertyId: number }) {
       setMessage('Property added.');
       router.refresh();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Could not add the property.');
+      setMessage(userMessage(error, 'Could not add the property.'));
     } finally {
       setBusy(false);
     }

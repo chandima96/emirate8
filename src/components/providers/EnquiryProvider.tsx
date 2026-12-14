@@ -1,5 +1,6 @@
 'use client';
 
+import { userMessage } from '@/lib/userError';
 import { createContext, useCallback, useContext, useState } from 'react';
 import Link from 'next/link';
 import { Modal } from '@/components/ui/Modal';
@@ -108,7 +109,7 @@ export function EnquiryProvider({ children }) {
       });
       setDone(true);
     } catch (error) {
-      setErrors({ form: error instanceof Error ? error.message : 'Could not send the enquiry.' });
+      setErrors({ form: userMessage(error, 'Could not send the enquiry.') });
     } finally {
       setSubmitting(false);
     }

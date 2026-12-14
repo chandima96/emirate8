@@ -2,6 +2,7 @@
 
 /* Listing editor widgets that fill answers automatically: market status, the building / project catalogue,
  * off-plan unit types, area units and translation. Every automatic fill records its source in `editor.sources` for the review step. */
+import { userMessage } from '@/lib/userError';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { AiField as Field, AiReviewContext } from '@/components/ui/AiAssist';
 import { Field as PlainField } from '@/components/ui/Field';
@@ -440,7 +441,7 @@ export function TranslateWidget({ ed }) {
             }));
             ed.toast('Translation added. Review it before publishing.');
           } catch (error) {
-            ed.toast(error instanceof Error ? error.message : 'The text could not be translated.', { icon: 'exclamation-circle' });
+            ed.toast(userMessage(error, 'The text could not be translated.'), { icon: 'exclamation-circle' });
           } finally {
             setBusy(false);
           }

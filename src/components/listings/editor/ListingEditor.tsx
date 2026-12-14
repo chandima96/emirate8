@@ -1,5 +1,6 @@
 'use client';
 
+import { userMessage } from '@/lib/userError';
 import { coordinatesFromMapLink } from './DesignerWidgets';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -342,7 +343,7 @@ export function ListingEditor({ id = undefined }) {
           : 'The meta description and FAQ are ready in Marketing.',
       );
     } catch (error) {
-      setSeoError(error instanceof Error ? error.message : 'SEO could not be written.');
+      setSeoError(userMessage(error, 'SEO could not be written.'));
     } finally {
       seoRunning.current = false;
       setSeoBusy(false);
@@ -524,7 +525,7 @@ export function ListingEditor({ id = undefined }) {
       dirtyRef.current = true;
       setDirty(true);
       setNote({ text: 'Save failed. Your entries are still here. Save draft to retry.', warn: true });
-      toast(error instanceof Error ? error.message : 'Could not save this property. Your entries have been kept.', {
+      toast(userMessage(error, 'Could not save this property. Your entries have been kept.'), {
         icon: 'exclamation-circle',
         duration: 8000,
       });

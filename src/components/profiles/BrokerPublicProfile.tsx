@@ -1,5 +1,6 @@
 'use client';
 
+import { userMessage } from '@/lib/userError';
 import { Fragment, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Icon } from '@/components/ui/Icon';
@@ -318,7 +319,7 @@ export function BrokerPublicProfile({ b, listings: allListings, preview = false,
       setSent('sent');
       setForm(blank);
     } catch (error) {
-      setSendErr(error instanceof Error ? error.message : 'Could not send the enquiry.');
+      setSendErr(userMessage(error, 'Could not send the enquiry.'));
     } finally {
       setSending(false);
     }

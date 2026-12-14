@@ -1,4 +1,5 @@
 import 'server-only';
+import { userMessage } from '@/lib/userError';
 import Anthropic from '@anthropic-ai/sdk';
 import configPromise from '@payload-config';
 import { getPayload } from 'payload';
@@ -75,7 +76,7 @@ export async function runSeoAgent({
         report.stoppedEarly = `Claude API unavailable (${error instanceof Anthropic.APIError ? error.status : 'connection'})`;
         break;
       }
-      result = { ok: false as const, error: error instanceof Error ? error.message : String(error), model: '', turns: 0 };
+      result = { ok: false as const, error: userMessage(error, 'SEO could not be generated. Please try again.'), model: '', turns: 0 };
     }
     const status = result.ok ? (seoAutoApprove() ? 'approved' : 'draft') : 'failed';
     const fields: Record<string, unknown> = {

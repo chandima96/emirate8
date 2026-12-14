@@ -1,4 +1,5 @@
 import 'server-only';
+import { userMessage } from '@/lib/userError';
 
 export type MutationResult = {
   status: number;
@@ -17,6 +18,10 @@ export type MutationResult = {
 };
 
 export function result(data: Record<string, any>, options = { status: 200 }): MutationResult {
+  // Never let raw database / runtime errors reach the browser: log them, return friendly text.
+  if (typeof data.error === 'string') {
+    data = { ...data, error: userMessage(data.error, options.status >= 500 ? 'Something went wrong on our side. Please try again shortly.' : 'We could not complete that request. Please try again.') };
+  }
   return { data, status: options.status };
 }
 

@@ -62,16 +62,31 @@ export async function seoForProperty(slug: string) {
   if (!listing) return null;
   const brokers = new Map(publicBrokers(data).map((b: any) => [String(b.id), b]));
   const facts = propertyFacts(listing, brokers);
-  if (listing.seo && typeof listing.seo === 'object') {
-    const own = toPageSeo(listing.seo);
-    if (!validateSeoDraft({ ...own, issues: [] }, facts).length) return own;
-  }
-  return adminContent(propertyPath(listing.slug || listing.id), hashFacts(facts));
+  return ownContent(listing.seo, facts) || adminContent(propertyPath(listing.slug || listing.id), hashFacts(facts));
 }
 
+/** A record's own `seo` (written in an editor), when it still passes the validator against `facts`. */
+function ownContent(seo: unknown, facts: Record<string, unknown>): PageSeo | null {
+  if (!seo || typeof seo !== 'object') return null;
+  const own = toPageSeo(seo);
+  return validateSeoDraft({ ...own, issues: [] }, facts).length ? null : own;
+}
+
+/**
+ * The SEO content a broker portfolio shows, by the same rules as a property: the portfolio's own `seo`
+ * (Profile builder › Visibility & Optimization) while it still fits the published profile, otherwise
+ * approved admin content while its fact hash still matches.
+ */
 export async function seoForBroker(slug: string) {
   const data = await loadPublicDataSafe();
   const broker = publicBrokers(data).find((b: any) => b.slug === slug);
   if (!broker || broker.type === 'agency') return null;
-  return adminContent(brokerPath(broker.slug), hashFacts(brokerFacts(broker)));
+  const facts = brokerFacts(broker);
+  return ownContent(broker.seo ?? broker.appData?.portfolio?.seo, facts) || adminContent(brokerPath(broker.slug), hashFacts(facts));
+}
+
+/** An agency portfolio's own `seo`, checked against the agency profile the page shows. */
+export function seoForAgency(agency: any): PageSeo | null {
+  if (!agency) return null;
+  return ownContent(agency.seo, brokerFacts({ ...agency, type: 'agency' }));
 }

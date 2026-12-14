@@ -1,5 +1,6 @@
 'use client';
 
+import { userMessage } from '@/lib/userError';
 import { joinWaitlistAction } from '@/app/actions';
 
 import { useState } from 'react';
@@ -28,7 +29,7 @@ export function OwnerWaitlist() {
       setDone(true);
       setError('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not join the list.');
+      setError(userMessage(err, 'Could not join the list.'));
     } finally {
       setBusy(false);
     }

@@ -1,3 +1,4 @@
+import { userMessage } from '@/lib/userError';
 import {
   updateAccountAction,
   deleteAccountAction,
@@ -427,7 +428,7 @@ export function login(loginId, password, remember) {
       ok: false,
       user: undefined,
       field: 'login',
-      message: error.message || 'Could not reach the server.',
+      message: userMessage(error, 'Could not reach the server.'),
     }));
 }
 
@@ -437,7 +438,7 @@ export function checkRegistrationEmail(email) {
     .catch((error) => ({
       ok: false,
       field: 'form',
-      message: error.message || 'Could not check this email address. Please try again.',
+      message: userMessage(error, 'Could not check this email address. Please try again.'),
     }));
 }
 
@@ -457,7 +458,7 @@ export function startRegistration(payload) {
         ? { ok: true, email: result.email }
         : { ok: false, field: result.field || (result.status === 409 ? 'email' : 'form'), message: result.error },
     )
-    .catch((error) => ({ ok: false, field: 'form', message: error?.message || 'Could not reach the server.' }));
+    .catch((error) => ({ ok: false, field: 'form', message: userMessage(error, 'Could not reach the server.') }));
 }
 
 export async function resendRegistrationCode() {
@@ -467,7 +468,7 @@ export async function resendRegistrationCode() {
       ? { ok: true, email: result.email }
       : { ok: false, expired: !!result.expired, message: result.error || 'Could not send a new code.' };
   } catch (error) {
-    return { ok: false, message: error?.message || 'Could not reach the server.' };
+    return { ok: false, message: userMessage(error, 'Could not reach the server.') };
   }
 }
 
@@ -482,7 +483,7 @@ export async function completeRegistration(code) {
     // Agencies that invited this (now confirmed) email; the sign-up asks the person to join or decline each.
     return { ok: true, user: currentUser(), invitations: Array.isArray(result.invitations) ? result.invitations : [] };
   } catch (error) {
-    return { ok: false, message: error?.message || 'Could not reach the server.' };
+    return { ok: false, message: userMessage(error, 'Could not reach the server.') };
   }
 }
 
@@ -535,7 +536,7 @@ export async function startProfessionalCheckout({ type, plan, credentials, promo
     if (result.url) return { ok: true, url: result.url };
     return { ok: true, user: await afterUpgrade(result.user, credentials) };
   } catch (error) {
-    return { ok: false, field: 'form', message: error?.message || 'Could not reach the server.' };
+    return { ok: false, field: 'form', message: userMessage(error, 'Could not reach the server.') };
   }
 }
 
@@ -547,7 +548,7 @@ export async function completeProfessionalCheckout(sessionId) {
     if (!result.ok) return { ok: false, message: result.error || 'Could not confirm your payment.' };
     return { ok: true, user: await afterUpgrade(result.user, result.user?.credentials) };
   } catch (error) {
-    return { ok: false, message: error?.message || 'Could not reach the server.' };
+    return { ok: false, message: userMessage(error, 'Could not reach the server.') };
   }
 }
 
@@ -563,7 +564,7 @@ export async function sendEmailCode() {
       ? { ok: true, email: result.email, alreadyVerified: !!result.alreadyVerified }
       : { ok: false, message: result.error || 'Could not send a confirmation code.' };
   } catch (error) {
-    return { ok: false, message: error?.message || 'Could not reach the server.' };
+    return { ok: false, message: userMessage(error, 'Could not reach the server.') };
   }
 }
 
@@ -574,7 +575,7 @@ export async function confirmEmailCode(code) {
     if (activeUser) activeUser = { ...activeUser, emailVerified: true };
     return { ok: true };
   } catch (error) {
-    return { ok: false, message: error?.message || 'Could not reach the server.' };
+    return { ok: false, message: userMessage(error, 'Could not reach the server.') };
   }
 }
 export function uniqueSlug(base, selfId = undefined) {

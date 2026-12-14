@@ -3,6 +3,8 @@ export type Subscriber = {
   name: string;
   email: string;
   accountType: string;
+  /** accountType, or agency_manager / agency_viewer for invited agency team members. */
+  memberType?: string;
   plan: string;
   planName: string;
   price: number | null;
@@ -24,6 +26,8 @@ export type Payment = {
 export const memberTypes: Record<string, string> = {
   broker: 'Licensed Broker',
   agency: 'Real Estate Agency',
+  agency_manager: 'Agency Manager',
+  agency_viewer: 'Agency Viewer',
   developer: 'Property Developer',
 };
 export const statuses: Record<string, string> = {

@@ -1,5 +1,7 @@
 'use client';
 
+import { userMessage } from '@/lib/userError';
+import { MEMBER_TYPE_SHORT, memberType } from '@/lib/memberType';
 import { authenticateAction } from '@/app/actions';
 
 import { useState } from 'react';
@@ -275,7 +277,7 @@ function CredentialsForm({ user, onDone, onCancel }) {
       toast('Credentials submitted. Our team will review them shortly.');
       onDone();
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : 'Could not submit your credentials.');
+      setFormError(userMessage(error, 'Could not submit your credentials.'));
     } finally {
       setBusy(false);
     }
@@ -624,7 +626,7 @@ function DeleteModal({ open, onClose }) {
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.href = '/?deleted=1';
     } catch (error) {
-      setErr({ pw: error instanceof Error ? error.message : 'Could not delete the account.' });
+      setErr({ pw: userMessage(error, 'Could not delete the account.') });
     }
   };
   return (
@@ -711,7 +713,7 @@ function Security({ user }) {
       setPw({ cur: '', n1: '', n2: '' });
       toast(googleOnly ? 'Password created. You can now sign in with your email and password, or with Google.' : 'Password updated.');
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Could not save the password.';
+      const message = userMessage(error, 'Could not save the password.');
       if (googleOnly) {
         setPwErr({ n1: message });
         focus('s-new');
@@ -1247,7 +1249,7 @@ export function Account() {
           <p className="text-xs font-semibold tracking-[.12em] text-muted uppercase">Account · private</p>
           <h1 className="h2 text-[24px] lg:text-[28px]">{user.name}</h1>
           <p className="mt-0.5 text-[13px] text-muted">
-            {user.type === 'agency' ? 'Agency account' : user.type === 'developer' ? 'Developer account' : 'Licensed broker'}{' '}
+            {MEMBER_TYPE_SHORT[memberType(user)] || 'Licensed broker'}{' '}
             · Member since {fmtDate(user.createdAt)}
           </p>
         </div>
