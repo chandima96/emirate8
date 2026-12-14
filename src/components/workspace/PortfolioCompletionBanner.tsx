@@ -14,9 +14,10 @@ export function PortfolioCompletionBanner({ user, agency = false }) {
     agency ? portfolioTeam : undefined,
   ));
   const nextSection = sections.find(([, complete]) => !complete)?.[0];
+  if (sections.length > 0 && !nextSection) return null;
+
   const completed = sections.filter(([, complete]) => complete).length;
   const portfolioName = agency ? 'agency portfolio' : 'portfolio';
-  const action = !sections.length ? 'Open' : nextSection ? 'Complete' : 'Manage';
 
   return (
     <section
@@ -25,9 +26,8 @@ export function PortfolioCompletionBanner({ user, agency = false }) {
       data-incomplete={Boolean(nextSection)}
     >
       <div className="flex min-w-0 items-center gap-3 sm:gap-4">
-        <span aria-hidden="true" className="broker-completion__emblem relative size-11 shrink-0 sm:size-14">
+        <span aria-hidden="true" className="broker-completion__emblem size-11 shrink-0 sm:size-14">
           <img src="/images/profile/portfolio-emblem.svg" alt="" width={64} height={64} className="block size-full" />
-          {!!sections.length && !nextSection && <Icon name="check-circle-fill" className="absolute right-0 bottom-0 rounded-full bg-navy text-sm leading-none text-mint" />}
         </span>
         <div className="min-w-0 flex-1">
           <h2 id="account-completion-title" className="font-display text-xl leading-tight font-semibold text-white">Account completion</h2>
@@ -48,7 +48,7 @@ export function PortfolioCompletionBanner({ user, agency = false }) {
         href={nextSection ? '/profile?section=' + nextSection + '#editor' : '/profile#editor'}
         className="btn btn-sage justify-self-start focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
       >
-        {action} {portfolioName}
+        {nextSection ? 'Complete' : 'Open'} {portfolioName}
         <Icon name="arrow-right" />
       </Link>
     </section>
