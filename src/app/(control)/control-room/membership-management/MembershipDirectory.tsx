@@ -3,6 +3,25 @@
 import { useEffect, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { Modal } from '@/components/ui/Modal';
+import { Bone, ControlStatBones } from '@/components/workspace/PageSkeletons';
+
+/** Placeholder table rows while subscribers or payments load. */
+function RowBones({ rows = 5, columns = 6 }: { rows?: number; columns?: number }) {
+  return (
+    <>
+      {Array.from({ length: rows }, (_, row) => (
+        <tr key={row} aria-hidden="true" className="border-b border-line last:border-0 motion-safe:animate-pulse">
+          {Array.from({ length: columns }, (_, column) => (
+            <td key={column} className="px-4 py-4">
+              <Bone className={`h-3.5 ${column === 0 ? 'w-36' : column === columns - 1 ? 'w-16 rounded-full' : 'w-20'}`} />
+              {column === 0 && <Bone className="mt-2 h-3 w-44" />}
+            </td>
+          ))}
+        </tr>
+      ))}
+    </>
+  );
+}
 import { csvText, memberTypes, money, monthlySummary, statuses, type Subscriber, type Payment } from '@/lib/membership';
 
 export async function membershipRequest(action: string, values = {}) {
@@ -209,14 +228,11 @@ export function Subscribers() {
                   </td>
                 </tr>
               ))}
-              {!filtered.length && (
+              {loading && <RowBones rows={6} columns={6} />}
+              {!loading && !filtered.length && (
                 <tr>
                   <td colSpan={6} className="p-12 text-center text-sm text-muted">
-                    {loading
-                      ? 'Loading subscribers...'
-                      : items.length
-                        ? 'No subscribers match your filters.'
-                        : 'No professional subscribers have registered yet.'}
+                    {items.length ? 'No subscribers match your filters.' : 'No professional subscribers have registered yet.'}
                   </td>
                 </tr>
               )}
@@ -224,7 +240,7 @@ export function Subscribers() {
           </table>
         </div>
         <p className="mt-4 text-xs text-muted">
-          {filtered.length} of {items.length} subscribers. Monthly prices reflect each member�s agreed rate.
+          {filtered.length} of {items.length} subscribers. Monthly prices reflect each member’s agreed rate.
         </p>
       </div>
       <Modal
@@ -398,17 +414,21 @@ export function PaymentsBilling() {
         </div>
       </div>
       <div className="grid gap-5 md:grid-cols-3">
-        {[
-          ['This Month', money(summary.revenue), 'Recorded paid revenue'],
-          ['Successful Payments', summary.successful, 'This month'],
-          ['Failed Payments', summary.failed, 'This month � requires action'],
-        ].map(([title, value, description]) => (
-          <div key={title} className="rounded-2xl border border-line bg-white p-6">
-            <p className="text-sm font-semibold text-muted">{title}</p>
-            <p className="mt-5 font-display text-4xl font-semibold">{loading ? '�' : value}</p>
-            <p className="mt-3 text-xs text-muted">{description}</p>
-          </div>
-        ))}
+        {loading ? (
+          <ControlStatBones count={3} />
+        ) : (
+          [
+            ['This Month', money(summary.revenue), 'Recorded paid revenue'],
+            ['Successful Payments', summary.successful, 'This month'],
+            ['Failed Payments', summary.failed, 'This month — requires action'],
+          ].map(([title, value, description]) => (
+            <div key={title} className="rounded-2xl border border-line bg-white p-6">
+              <p className="text-sm font-semibold text-muted">{title}</p>
+              <p className="mt-5 font-display text-4xl font-semibold">{value}</p>
+              <p className="mt-3 text-xs text-muted">{description}</p>
+            </div>
+          ))
+        )}
       </div>
       <p className="text-sm text-muted">
         Payments are recorded manually from external payment confirmations. Recording a payment does not charge a card.
@@ -456,12 +476,11 @@ export function PaymentsBilling() {
                 </td>
               </tr>
             ))}
-            {!items.length && (
+            {loading && <RowBones rows={5} columns={6} />}
+            {!loading && !items.length && (
               <tr>
                 <td colSpan={6} className="p-12 text-center text-sm text-muted">
-                  {loading
-                    ? 'Loading transactions...'
-                    : 'No payments recorded yet. Record a confirmed payment to start the billing history.'}
+                  No payments recorded yet. Record a confirmed payment to start the billing history.
                 </td>
               </tr>
             )}

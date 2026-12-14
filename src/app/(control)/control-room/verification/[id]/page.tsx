@@ -91,7 +91,7 @@ function EvidenceView({ value }: { value: any }) {
       <div className="space-y-3">
         <DocumentPreviewLink value={value} image={false} />
         <div className="flex flex-col items-center justify-center gap-3 rounded-lg bg-mist p-6 text-center">
-          <p className="text-xs text-muted">PDF documents open in your browser's viewer or can be downloaded.</p>
+          <p className="text-xs text-muted">PDF documents open in your browser&apos;s viewer or can be downloaded.</p>
           <a href={value.url} download={value.filename || 'uploaded-evidence.pdf'} className="btn btn-outline btn-sm">
             Download PDF <Icon name="download" />
           </a>
@@ -329,7 +329,7 @@ export default function MemberVerificationPage() {
         <div className="mx-auto max-w-5xl">
           <Wordmark href="/control-room" label="Emirate08 Control Room" />
           <p className="mt-12 text-danger">{error || 'Member not found.'}</p>
-          <button className="btn btn-outline mt-5" onClick={() => router.push('/control-room')}>
+          <button className="btn btn-outline mt-5" onClick={() => router.push('/control-room?section=verification')}>
             Back to Control Room
           </button>
         </div>
@@ -345,7 +345,7 @@ export default function MemberVerificationPage() {
       <div className="mx-auto max-w-[1500px]">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <Wordmark href="/control-room" label="Emirate08 Control Room" />
-          <button className="btn btn-outline" onClick={() => router.push('/control-room')}>
+          <button className="btn btn-outline" onClick={() => router.push('/control-room?section=verification')}>
             <Icon name="arrow-left" /> Back to verifications
           </button>
         </div>

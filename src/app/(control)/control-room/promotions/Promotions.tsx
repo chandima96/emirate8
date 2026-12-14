@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
+import { ControlCardGridBones } from '@/components/workspace/PageSkeletons';
 import {
   AUDIENCE_LABEL,
   PROMO_AUDIENCES,
@@ -774,9 +775,7 @@ export function Promotions() {
       )}
 
       {loading ? (
-        <p role="status" className="text-sm text-muted">
-          Loading offers…
-        </p>
+        <ControlCardGridBones count={3} label="Loading offers…" className="grid gap-5 md:grid-cols-2 xl:grid-cols-3" />
       ) : promotions.length === 0 && !editing ? (
         <div className="rounded-xl border border-dashed border-line bg-white p-10 text-center">
           <Icon name="gift" className="text-2xl text-muted" />

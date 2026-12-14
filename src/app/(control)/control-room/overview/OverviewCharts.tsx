@@ -250,10 +250,16 @@ export function AccountTypeDonutChart({ data }: { data: Breakdown }) {
 
 /* ── Horizontal bar breakdowns ──────────────────────────────────────────── */
 
-function HorizontalBarChart({ data, config }: { data: Breakdown; config: ChartConfig }) {
+/** `fill` lets the chart grow into the tile height (bento rows can be taller than the bars need). */
+function HorizontalBarChart({ data, config, fill = false }: { data: Breakdown; config: ChartConfig; fill?: boolean }) {
   const rows = data.map((item) => ({ ...item, label: String(config[item.key]?.label ?? item.key) }));
+  const minHeight = Math.max(160, rows.length * 38);
   return (
-    <ChartContainer config={config} className="aspect-auto w-full" style={{ height: Math.max(160, rows.length * 38) }}>
+    <ChartContainer
+      config={config}
+      className={fill ? 'aspect-auto min-h-0 w-full flex-1' : 'aspect-auto w-full'}
+      style={fill ? { minHeight } : { height: minHeight }}
+    >
       <BarChart data={rows} layout="vertical" margin={{ left: 0, right: 24 }}>
         <CartesianGrid horizontal={false} />
         <XAxis type="number" allowDecimals={false} tickLine={false} axisLine={false} />
@@ -281,21 +287,38 @@ const propertyStatusConfig = {
 } satisfies ChartConfig;
 
 export function PropertyStatusChart({ data, onManage }: { data: Breakdown; onManage: () => void }) {
+  const count = total(data);
+  const value = (key: string) => data.find((item) => item.key === key)?.value ?? 0;
+  const publishedRate = count ? Math.round((value('published') / count) * 100) : 0;
+  const attention = value('draft') + value('pending');
   return (
     <Card className="flex flex-col rounded-xl">
       <CardHeader>
         <div className="grid gap-1">
           <p className="eyebrow">Property operations</p>
           <CardTitle>Listings by status</CardTitle>
-          <CardDescription>{total(data).toLocaleString()} listings in total</CardDescription>
+          <CardDescription>{count.toLocaleString()} listings in total</CardDescription>
         </div>
         <button className="btn btn-outline btn-sm" onClick={onManage}>
           Manage <Icon name="arrow-right" />
         </button>
       </CardHeader>
-      <CardContent>
-        <HorizontalBarChart data={data} config={propertyStatusConfig} />
+      <CardContent className="flex min-h-0 flex-1 flex-col">
+        <HorizontalBarChart data={data} config={propertyStatusConfig} fill />
       </CardContent>
+      <CardFooter className="mt-2 grid grid-cols-2 gap-3 border-t border-line pt-4">
+        <div>
+          <p className="text-xs text-muted">Live on the portal</p>
+          <p className="mt-1 font-display text-xl font-semibold tabular-nums">{publishedRate}%</p>
+        </div>
+        <div>
+          <p className="text-xs text-muted">Draft or pending</p>
+          <p className="mt-1 font-display text-xl font-semibold tabular-nums">
+            {attention.toLocaleString()}
+            <span className="ml-1 text-xs font-normal text-muted">need attention</span>
+          </p>
+        </div>
+      </CardFooter>
     </Card>
   );
 }
@@ -322,8 +345,8 @@ export function EnquiryPipelineChart({ data }: { data: Breakdown }) {
           </CardDescription>
         </div>
       </CardHeader>
-      <CardContent>
-        <HorizontalBarChart data={data} config={enquiryStatusConfig} />
+      <CardContent className="flex min-h-0 flex-1 flex-col">
+        <HorizontalBarChart data={data} config={enquiryStatusConfig} fill />
       </CardContent>
     </Card>
   );

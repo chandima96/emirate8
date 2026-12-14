@@ -336,75 +336,267 @@ export function DeveloperNetworkSkeleton() {
   );
 }
 
-/** /control-room: top bar, title, section tabs, six stat cards, verification + operations panels. */
-export function ControlRoomSkeleton() {
+/* ---------- Control Room ---------- */
+
+/** Dark sidebar rail shape, matching ControlSidebar. */
+function ControlSidebarBones() {
   return (
-    <main className="min-h-screen bg-[#f7f8fb]" role="status" aria-busy="true">
-      <span className="sr-only">Loading Control Room…</span>
-      <div aria-hidden="true" className="motion-safe:animate-pulse">
-        <div className="flex h-16 items-center justify-between border-b border-line bg-white px-5 sm:px-10">
-          <Bone className="h-6 w-48" />
-          <div className="flex items-center gap-4">
-            <Bone className="hidden h-4 w-24 sm:block" />
-            <Bone className="h-5 w-16 rounded-full" />
-            <Bone className="h-8 w-24 rounded-lg" />
-          </div>
-        </div>
-        <div className="mx-auto max-w-[1380px] px-5 py-8 sm:px-10 lg:py-12">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="space-y-3">
-              <Bone className="h-3 w-36" />
-              <Bone className="h-10 w-64" />
-              <Bone className="h-4 w-80 max-w-full" />
-            </div>
-            <Bone className="h-6 w-32 rounded-full" />
-          </div>
-          <div className="mt-8 flex flex-wrap gap-2">
-            {['w-28', 'w-32', 'w-28', 'w-48', 'w-28'].map((w, i) => (
-              <Bone key={i} className={`h-10 rounded-lg ${w}`} />
-            ))}
-          </div>
-          <ControlRoomOverviewBones animate={false} />
+    <aside className="sticky top-0 hidden h-screen w-[264px] shrink-0 flex-col bg-ink-deep lg:flex">
+      <div className="flex h-16 items-center gap-3 border-b border-white/[0.07] px-5">
+        <Bone className="h-9 w-9 rounded-lg bg-white/10" />
+        <div className="space-y-1.5">
+          <Bone className="h-3.5 w-24 bg-white/15" />
+          <Bone className="h-2.5 w-20 bg-white/10" />
         </div>
       </div>
-    </main>
-  );
-}
-
-/** Overview stat cards + panels while Control Room dashboard data loads (user already known). */
-export function ControlRoomOverviewBones({ animate = true }: { animate?: boolean }) {
-  return (
-    <div aria-hidden="true" className={animate ? 'motion-safe:animate-pulse' : ''}>
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {Array.from({ length: 6 }, (_, i) => (
-          <div key={i} className="rounded-xl border border-line bg-white p-5 shadow-sm">
-            <div className="flex items-start justify-between">
-              <Bone className="h-4 w-32" />
-              <Bone className="h-9 w-9 rounded-lg" />
-            </div>
-            <Bone className="mt-5 h-9 w-16" />
+      <div className="flex-1 space-y-6 px-3 py-5">
+        {[1, 2, 2, 1].map((count, group) => (
+          <div key={group} className="space-y-2">
+            <Bone className="mx-3 h-2.5 w-20 bg-white/10" />
+            {Array.from({ length: count }, (_, i) => (
+              <div key={i} className="flex h-11 items-center gap-3 px-3">
+                <Bone className="h-5 w-5 rounded-md bg-white/10" />
+                <Bone className="h-3.5 w-28 bg-white/10" />
+              </div>
+            ))}
           </div>
         ))}
       </div>
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1.15fr_.85fr]">
-        <div className="rounded-xl border border-line bg-white p-6">
-          <Bone className="h-3 w-32" />
-          <Bone className="mt-2 h-6 w-48" />
-          <div className="mt-8 flex items-center gap-8">
-            <Bone className="h-36 w-36 shrink-0 rounded-full" />
-            <div className="flex-1 space-y-3">
-              <Bone className="h-4 w-40" />
-              <Bone className="h-4 w-32" />
-              <Bone className="h-8 w-44 rounded-lg" />
-            </div>
+      <div className="border-t border-white/[0.07] p-3">
+        <div className="flex items-center gap-3 rounded-xl bg-white/[0.04] p-2">
+          <Bone className="h-9 w-9 rounded-lg bg-white/15" />
+          <div className="flex-1 space-y-1.5">
+            <Bone className="h-3.5 w-24 bg-white/15" />
+            <Bone className="h-2.5 w-14 bg-white/10" />
           </div>
         </div>
-        <div className="rounded-xl bg-ink-deep/90 p-6">
-          <Bone className="h-3 w-24 bg-white/15" />
-          <Bone className="mt-2 h-6 w-64 bg-white/15" />
+      </div>
+    </aside>
+  );
+}
+
+/** Full /control-room shell while the session resolves: sidebar, top bar, page title and the overview bento. */
+export function ControlRoomSkeleton() {
+  return (
+    <div className="flex min-h-screen bg-paper" role="status" aria-busy="true">
+      <span className="sr-only">Loading Control Room…</span>
+      <div aria-hidden="true" className="contents motion-safe:[&>*]:animate-pulse">
+        <ControlSidebarBones />
+        <div className="min-w-0 flex-1">
+          <div className="flex h-16 items-center justify-between border-b border-line bg-white/80 px-5 sm:px-8">
+            <div className="flex items-center gap-3">
+              <Bone className="h-9 w-9 rounded-lg lg:hidden" />
+              <Bone className="h-4 w-44" />
+            </div>
+            <Bone className="h-8 w-28 rounded-full" />
+          </div>
+          <div className="mx-auto max-w-[1440px] px-5 py-8 sm:px-8">
+            <ControlPageHeaderBones />
+            <ControlRoomOverviewBones animate={false} />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function ControlPageHeaderBones() {
+  return (
+    <div className="space-y-3">
+      <Bone className="h-3 w-36" />
+      <Bone className="h-9 w-64 max-w-full" />
+      <Bone className="h-4 w-96 max-w-full" />
+    </div>
+  );
+}
+
+const BENTO_TILE = 'rounded-2xl border border-line bg-white p-5';
+
+/** Overview bento grid while dashboard data loads — same spans as the live grid so nothing jumps. */
+export function ControlRoomOverviewBones({ animate = true }: { animate?: boolean }) {
+  const kpi = (key: number) => (
+    <div key={key} className={`${BENTO_TILE} flex flex-col justify-between`}>
+      <div className="flex items-start justify-between">
+        <Bone className="h-3.5 w-24" />
+        <Bone className="h-9 w-9 rounded-xl" />
+      </div>
+      <div className="space-y-2">
+        <Bone className="h-8 w-20" />
+        <Bone className="h-3 w-28" />
+      </div>
+    </div>
+  );
+  const chart = (className: string, body: React.ReactNode) => (
+    <div className={`${BENTO_TILE} ${className}`}>
+      <Bone className="h-3 w-28" />
+      <Bone className="mt-2 h-5 w-48" />
+      <Bone className="mt-1.5 h-3 w-40" />
+      {body}
+    </div>
+  );
+  const donut = (
+    <div className="mt-6 flex flex-col items-center gap-5">
+      <Bone className="h-40 w-40 rounded-full" />
+      <div className="w-full space-y-2.5">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex justify-between">
+            <Bone className="h-3 w-24" />
+            <Bone className="h-3 w-8" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+  const bars = (
+    <div className="mt-6 space-y-3">
+      {['w-11/12', 'w-2/3', 'w-1/2', 'w-1/3', 'w-1/4'].map((w, i) => (
+        <div key={i} className="flex items-center gap-3">
+          <Bone className="h-3 w-20 shrink-0" />
+          <Bone className={`h-5 rounded-md ${w}`} />
+        </div>
+      ))}
+    </div>
+  );
+  return (
+    <div aria-hidden="true" className={`cr-bento mt-6 ${animate ? 'motion-safe:animate-pulse' : ''}`}>
+      <div className="col-span-full rounded-2xl bg-ink-deep p-6 sm:col-span-2 lg:row-span-2">
+        <Bone className="h-3 w-28 bg-white/15" />
+        <Bone className="mt-3 h-8 w-64 max-w-full bg-white/15" />
+        <Bone className="mt-2 h-4 w-72 max-w-full bg-white/10" />
+        <Bone className="mt-10 h-14 w-24 bg-white/15" />
+        <Bone className="mt-2 h-3 w-40 bg-white/10" />
+        <div className="mt-6 flex gap-2">
+          <Bone className="h-10 w-40 rounded-lg bg-white/15" />
+          <Bone className="h-10 w-28 rounded-lg bg-white/10" />
+        </div>
+      </div>
+      {[0, 1, 2, 3].map(kpi)}
+      {chart('col-span-full lg:col-span-3 lg:row-span-2', <Bone className="mt-6 h-[240px] w-full rounded-xl" />)}
+      {chart('sm:col-span-2 lg:col-span-1 lg:row-span-2', donut)}
+      {chart('sm:col-span-1 lg:row-span-2', donut)}
+      {chart('sm:col-span-1 lg:col-span-2 lg:row-span-2', bars)}
+      <div className="rounded-2xl bg-ink-deep p-5 sm:col-span-2 lg:col-span-1 lg:row-span-2">
+        <Bone className="h-3 w-20 bg-white/15" />
+        <Bone className="mt-2 h-5 w-40 bg-white/15" />
+        <div className="mt-5 space-y-2.5">
+          {[0, 1, 2, 3].map((i) => (
+            <Bone key={i} className="h-11 w-full rounded-lg bg-white/10" />
+          ))}
+        </div>
+      </div>
+      {chart('col-span-full lg:col-span-2 lg:row-span-2', bars)}
+      {[0, 1, 2, 3].map((i) => kpi(10 + i))}
+    </div>
+  );
+}
+
+/** A table card (verifications, properties) while rows load. */
+export function ControlTableBones({ rows = 6, columns = 5, label = 'Loading…' }: { rows?: number; columns?: number; label?: string }) {
+  return (
+    <div role="status" aria-busy="true">
+      <span className="sr-only">{label}</span>
+      <div aria-hidden="true" className="motion-safe:animate-pulse">
+        <div className="flex items-center gap-4 border-b border-line px-5 py-3.5">
+          {Array.from({ length: columns }, (_, i) => (
+            <Bone key={i} className={`h-2.5 ${i === 0 ? 'w-40 flex-[2]' : 'w-20 flex-1'}`} />
+          ))}
+        </div>
+        {Array.from({ length: rows }, (_, row) => (
+          <div key={row} className="flex items-center gap-4 border-b border-line/70 px-5 py-4 last:border-0">
+            <div className="flex flex-[2] items-center gap-3">
+              <Bone className="h-10 w-10 shrink-0 rounded-full" />
+              <div className="flex-1 space-y-2">
+                <Bone className="h-3.5 w-36" />
+                <Bone className="h-3 w-48 max-w-full" />
+              </div>
+            </div>
+            {Array.from({ length: columns - 1 }, (_, i) => (
+              <div key={i} className="flex-1">
+                <Bone className={`h-6 ${i === columns - 2 ? 'w-20 rounded-lg' : 'w-16 rounded-full'}`} />
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Grid of form/plan/offer cards while they load. */
+export function ControlCardGridBones({ count = 3, label = 'Loading…', className = 'grid gap-5 xl:grid-cols-3' }: { count?: number; label?: string; className?: string }) {
+  return (
+    <div role="status" aria-busy="true">
+      <span className="sr-only">{label}</span>
+      <div aria-hidden="true" className={`${className} motion-safe:animate-pulse`}>
+        {Array.from({ length: count }, (_, i) => (
+          <div key={i} className="space-y-4 rounded-2xl border border-line bg-white p-6">
+            <div className="flex items-start justify-between">
+              <div className="space-y-2">
+                <Bone className="h-5 w-32" />
+                <Bone className="h-3 w-44" />
+              </div>
+              <Bone className="h-6 w-16 rounded-full" />
+            </div>
+            <Bone className="h-10 w-full rounded-lg" />
+            <div className="grid grid-cols-2 gap-3">
+              <Bone className="h-10 rounded-lg" />
+              <Bone className="h-10 rounded-lg" />
+            </div>
+            <Bone className="h-24 w-full rounded-lg" />
+            <Bone className="h-10 w-full rounded-lg" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Stat tiles row (membership billing) while totals load. */
+export function ControlStatBones({ count = 3 }: { count?: number }) {
+  return (
+    <div aria-hidden="true" className="contents">
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="rounded-2xl border border-line bg-white p-6 motion-safe:animate-pulse">
+          <Bone className="h-3.5 w-28" />
+          <Bone className="mt-5 h-9 w-24" />
+          <Bone className="mt-3 h-3 w-32" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Accounts section: create-staff form + directory list. */
+export function ControlAccountsBones() {
+  return (
+    <div role="status" aria-busy="true" className="mt-6">
+      <span className="sr-only">Loading accounts…</span>
+      <div aria-hidden="true" className="cr-bento motion-safe:animate-pulse">
+        <div className="col-span-full space-y-4 rounded-2xl border border-line bg-white p-6 lg:col-span-1 lg:row-span-3">
+          <Bone className="h-3 w-28" />
+          <Bone className="h-6 w-52" />
+          <Bone className="h-3 w-full" />
+          <Bone className="h-3 w-3/4" />
+          {[0, 1, 2].map((i) => (
+            <Bone key={i} className="h-11 w-full rounded-lg" />
+          ))}
+          <Bone className="h-12 w-full rounded-lg" />
+        </div>
+        <div className="col-span-full rounded-2xl border border-line bg-white p-6 lg:col-span-3 lg:row-span-3">
+          <Bone className="h-3 w-28" />
+          <Bone className="mt-2 h-6 w-64" />
           <div className="mt-6 space-y-3">
-            <Bone className="h-11 w-full rounded-lg bg-white/10" />
-            <Bone className="h-11 w-full rounded-lg bg-white/10" />
+            {Array.from({ length: 5 }, (_, i) => (
+              <div key={i} className="flex items-center gap-3 rounded-xl border border-line p-4">
+                <Bone className="h-10 w-10 rounded-full" />
+                <div className="flex-1 space-y-2">
+                  <Bone className="h-3.5 w-40" />
+                  <Bone className="h-3 w-56 max-w-full" />
+                </div>
+                <Bone className="h-6 w-24 rounded-full" />
+                <Bone className="h-8 w-20 rounded-lg" />
+              </div>
+            ))}
           </div>
         </div>
       </div>

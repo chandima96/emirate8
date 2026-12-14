@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Subscribers, PaymentsBilling } from './MembershipDirectory';
 import { Icon } from '@/components/ui/Icon';
+import { ControlCardGridBones } from '@/components/workspace/PageSkeletons';
 import type { AccountPlan } from '@/config/plans';
 
 type EditablePlan = Omit<AccountPlan, 'price'> & { price: number | null };
@@ -107,7 +108,7 @@ function MembershipPlans() {
         </p>
       )}
       {loading ? (
-        <p role="status">Loading packages...</p>
+        <ControlCardGridBones count={3} label="Loading packages…" />
       ) : (
         <div className="grid gap-5 xl:grid-cols-3">
           {plans

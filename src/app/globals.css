@@ -2231,3 +2231,40 @@ html[data-navigating] body {
 .offer-expand { animation: offerExpand 0.28s var(--ease-fluid, ease) both; }
 @keyframes offerExpand { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .offer-expand { animation: none; } }
+
+/* ── Control Room shell: bento grid, section entrance, sidebar ─────────────── */
+.cr-bento {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-flow: row dense;
+}
+@media (min-width: 640px) { .cr-bento { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .cr-bento { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(150px, auto); gap: 1.25rem; } }
+.cr-bento > * { min-width: 0; }
+
+.cr-tile { transition: transform 0.35s cubic-bezier(.22,1,.36,1), box-shadow 0.35s cubic-bezier(.22,1,.36,1), border-color 0.35s; }
+.cr-tile:hover { transform: translateY(-2px); box-shadow: 0 14px 34px -18px rgb(2 1 28 / 0.28); }
+
+.cr-section-in { animation: crSectionIn 0.45s cubic-bezier(.22,1,.36,1) both; }
+@keyframes crSectionIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+.cr-stagger > * { animation: crTileIn 0.55s cubic-bezier(.22,1,.36,1) both; }
+.cr-stagger > *:nth-child(2) { animation-delay: 40ms; }
+.cr-stagger > *:nth-child(3) { animation-delay: 80ms; }
+.cr-stagger > *:nth-child(4) { animation-delay: 120ms; }
+.cr-stagger > *:nth-child(5) { animation-delay: 160ms; }
+.cr-stagger > *:nth-child(6) { animation-delay: 200ms; }
+.cr-stagger > *:nth-child(7) { animation-delay: 240ms; }
+.cr-stagger > *:nth-child(8) { animation-delay: 280ms; }
+.cr-stagger > *:nth-child(n + 9) { animation-delay: 320ms; }
+@keyframes crTileIn { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
+
+.cr-scroll { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.12) transparent; }
+.cr-glow { background: radial-gradient(120% 90% at 100% 0%, rgb(65 201 174 / 0.28), transparent 55%), radial-gradient(80% 70% at 0% 100%, rgb(99 153 248 / 0.22), transparent 60%), var(--ink-deep); }
+
+@media (prefers-reduced-motion: reduce) {
+  .cr-section-in, .cr-stagger > * { animation: none; }
+  .cr-tile, .cr-sidebar, .cr-pill { transition: none; }
+  .cr-tile:hover { transform: none; }
+}
