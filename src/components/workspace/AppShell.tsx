@@ -7,7 +7,9 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Wordmark } from '@/components/layout/Wordmark';
 import { Icon } from '@/components/ui/Icon';
+import { BrokerRegistrationPanel } from '@/components/auth/BrokerRegistrationPanel';
 import { WorkspacePageSkeleton } from './PageSkeletons';
+import { BrokerCompletionBanner } from './BrokerCompletionBanner';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { useSession } from '@/components/providers/SessionProvider';
 import { UserAvatar } from '@/components/ui/UserAvatar';
@@ -203,18 +205,37 @@ export function AppShell({ children }) {
     if (user.mustChangePassword || pathname !== reviewPath || !review) return <WorkspacePageSkeleton pathname={pathname} role={role} />;
     return (
       <>
-        <header className="flex items-center justify-end border-b border-line bg-white px-5 py-3">
-          <button type="button" className="btn btn-outline btn-sm" onClick={logout}>Sign out</button>
+        <header className="border-b border-line bg-white">
+          <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+            <Wordmark />
+            <button type="button" className="btn btn-outline" onClick={logout}>Sign out</button>
+          </div>
         </header>
-        {review === 'submit' ? children : (
-          <main className="mx-auto max-w-3xl px-5 py-10">
-            <h1 className="h2">Broker dashboard</h1>
-            <section className="mt-6 rounded-xl border border-line bg-white p-6">
-              <h2 className="font-semibold">Credentials under review</h2>
-              <p className="mt-2 text-sm text-muted">We received your RERA credentials. Your broker workspace will open once a reviewer approves them.</p>
-            </section>
-          </main>
-        )}
+        <main id="main" className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-12">
+          {review === 'submit' ? children : (
+            <BrokerRegistrationPanel agencyName={user.agency?.name} step="review">
+              <span className="mb-5 grid size-12 place-items-center rounded-full bg-surface-mint text-success">
+                <Icon name="hourglass-split" className="h-6 w-6" />
+              </span>
+              <h1 className="h2">Credentials under review</h1>
+              <p className="lead mt-3">We received your RERA card. Your broker workspace will open once the review team approves your credentials.</p>
+              <h2 className="h4 mt-8">Your submission</h2>
+              <dl className="mt-3 divide-y divide-line border-y border-line text-sm">
+                <div className="grid gap-1 py-3 sm:grid-cols-2 sm:gap-4">
+                  <dt className="text-muted">Broker registration number</dt>
+                  <dd className="font-semibold break-words sm:text-right">{user.credentials.brn}</dd>
+                </div>
+                <div className="grid gap-1 py-3 sm:grid-cols-2 sm:gap-4">
+                  <dt className="text-muted">RERA card document</dt>
+                  <dd className="break-all sm:text-right">{user.credentials.cardFile.filename || user.credentials.cardFile.name || 'RERA card'}</dd>
+                </div>
+              </dl>
+              <button type="button" onClick={() => window.location.reload()} className="btn btn-outline mt-6">
+                <Icon name="arrow-clockwise" /> Refresh status
+              </button>
+            </BrokerRegistrationPanel>
+          )}
+        </main>
       </>
     );
   }
@@ -423,6 +444,7 @@ export function AppShell({ children }) {
         </div>
       </header>
       <main id="main" className="px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        {allowed && role === 'broker' && <BrokerCompletionBanner key={pathname} user={user} />}
         {allowed ? children : <WorkspacePageSkeleton pathname={pathname} role={role} />}
       </main>
     </div>

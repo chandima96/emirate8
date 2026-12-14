@@ -10,6 +10,13 @@ export function mediaUrl(media: any) {
   return media.url || (media.sourcePath ? `/images/${media.sourcePath}` : '');
 }
 
+/** Keep directory references distinct from numeric member inbox IDs. */
+export function publicBrokerId(raw: any) {
+  const data = raw.appData;
+  if (data?.ownerMemberId != null) return data.ownerMemberId;
+  return data?.id && !/^\d+$/.test(String(data.id)) ? data.id : `broker-${raw.id}`;
+}
+
 /** Normalize one populated Payload broker (a `properties.brokers` entry) to the public broker shape. */
 export function brokerFromRelation(raw: any) {
   if (!raw || typeof raw !== 'object') return null;
@@ -22,7 +29,7 @@ export function brokerFromRelation(raw: any) {
   const agencyRole = raw.appData?.agency && typeof raw.appData.agency === 'object' ? raw.appData.agency.agencyRole : undefined;
   return {
     ...data,
-    id: memberId ?? (data.id || raw.id),
+    id: publicBrokerId(raw),
     cmsId: raw.id,
     userId: memberId ?? (data.userId || raw.id),
     agencyRole: data.agencyRole || agencyRole || '',
@@ -45,7 +52,7 @@ export function brokerFromRelation(raw: any) {
     languages: data.languages || [],
     specialties: data.specialties || [],
     credentials: data.credentials || [],
-    isPublic: data.isPublic !== false,
+    isPublic: data.isPublic !== false && data.portfolio?.isPublic !== false,
     searchable: data.searchable !== false,
   };
 }
@@ -55,4 +62,24 @@ export function brokerProfilesOf(property: any): any[] {
   return (Array.isArray(property?.brokers) ? property.brokers : [])
     .map(brokerFromRelation)
     .filter((broker: any) => broker && broker.isPublic !== false);
+}
+
+/** A listing links to its assigned broker even when they have no separate directory entry. */
+export function publicListingBroker(row: any, directoryProfile?: any) {
+  const b = brokerFromRelation(row);
+  if (!b || !b.isPublic || directoryProfile?.isPublic === false) return null;
+  // Only send public profile fields. The populated relationship can also contain private member data.
+  return {
+    name: b.name,
+    title: b.title,
+    type: b.type,
+    agencyRole: b.agencyRole,
+    agencyName: b.agencyName || row.agencyLabel || '',
+    ...directoryProfile,
+    id: b.id,
+    cmsId: b.cmsId,
+    slug: b.slug,
+    photo: directoryProfile?.photo || row.appData?.portfolio?.photo || b.photo,
+    initials: directoryProfile?.initials || b.initials,
+  };
 }

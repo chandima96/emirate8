@@ -15,23 +15,23 @@ export function isAgencyProfile(profile: any) {
   return Boolean(profile) && profile.type === 'agency' && profile.agencyRole !== 'agency_broker';
 }
 
-/**
- * The people a buyer can address an enquiry to: the listing's assigned brokers in display order (then its
- * contact, if not among them). Only member accounts (numeric IDs) can receive enquiries; an agency is never
- * one of them, since an agency listing's enquiries reach the agency through the broker's agency link.
- */
-export function enquiryBrokers(listing: any): any[] {
+/** Public representatives in assignment order. Older listings may only have a contact profile. */
+export function listingBrokers(listing: any): any[] {
   const seen = new Set<string>();
-  const list = [...(Array.isArray(listing?.brokerProfiles) ? listing.brokerProfiles : []), listing?.broker];
-  const out: any[] = [];
-  for (const profile of list) {
-    if (!profile || isAgencyProfile(profile)) continue;
-    const id = idOf(profile);
-    if (!/^\d+$/.test(id) || seen.has(id)) continue;
-    seen.add(id);
-    out.push({ ...profile, id });
-  }
-  return out;
+  const profiles = listing?.brokerProfiles;
+  const list = Array.isArray(profiles) && profiles.length ? profiles : [listing?.broker];
+  return list.filter((profile) => {
+    if (!profile || isAgencyProfile(profile) || profile.isPublic === false) return false;
+    const key = String(profile.id ?? profile.slug ?? profile.name ?? '');
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** Enquiries use the member ID for a broker inbox or the public reference for a directory-only broker. */
+export function enquiryBrokers(listing: any): any[] {
+  return listingBrokers(listing).filter((p) => p.id != null && p.id !== '').map((p) => ({ ...p, id: String(p.id) }));
 }
 
 /**

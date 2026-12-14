@@ -904,7 +904,7 @@
   .pcard:hover img.pimg {
     transform: scale(1.04);
   }
-  /* Broker avatars on a property card (up to three, side by side). */
+  /* Profile links for a listing's brokers or agency. */
   .pcard-broker {
     @apply inline-flex rounded-full transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink;
   }
@@ -968,6 +968,30 @@
       0 12px 32px color-mix(in srgb, var(--color-navy) 8%, transparent);
   }
 }
+.broker-completion {
+  border: 1px solid color-mix(in srgb, var(--mint) 65%, var(--navy));
+  background: radial-gradient(ellipse at top left, color-mix(in srgb, var(--mint) 23%, var(--navy)), transparent 62%), var(--navy);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--navy) 12%, transparent);
+}
+.broker-completion[data-incomplete='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow: 0 0 0 1px var(--mint), 0 0 18px color-mix(in srgb, var(--mint) 58%, transparent);
+  opacity: .6;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .broker-completion[data-incomplete='true']::after {
+    animation: brokerCompletionGlow 2.4s ease-in-out 2;
+  }
+}
+@keyframes brokerCompletionGlow {
+  0%, 100% { opacity: .6; }
+  50% { opacity: 1; }
+}
+
 @keyframes megaIn {
   from {
     opacity: 0;

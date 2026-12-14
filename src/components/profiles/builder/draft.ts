@@ -2,6 +2,40 @@ import { currentUser, data, defaultPortfolio, saveUser, uniqueSlug, userById } f
 import { clone, slugify } from '@/lib/utils';
 import { withProfileDefaults } from '@/lib/brokerProfile';
 
+export function portfolioSlugIssue(slug: string, userId: string | number) {
+  if (!slug || slug.length < 3) return 'Use at least 3 characters.';
+  if (slug.length > 60) return 'Use 60 characters or fewer.';
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return 'Use lowercase letters, numbers and single hyphens only.';
+  const available = uniqueSlug(slug, userId);
+  return available === slug ? '' : 'This address is already taken. Try ' + available + '.';
+}
+
+export function isActivePortfolioListing(listing: { status?: string; display?: { visible?: boolean } }) {
+  return listing.status === 'published' && listing.display?.visible !== false;
+}
+
+/** The broker dashboard and editor measure the same sections against the current draft. */
+export function portfolioSectionCompletion(
+  profile: Record<string, any>,
+  user: { id: string | number; credentialStatus?: string },
+  hasActiveListing: boolean,
+  agencyTeam?: any[],
+): Record<string, boolean> {
+  const hasText = (value: unknown) => Boolean(String(value ?? '').trim());
+  const agency = agencyTeam !== undefined;
+  return {
+    identity: hasText(profile.displayName) && (agency || hasText(profile.title)) && hasText(profile.headline) && hasText(profile.intro) && !!profile.photo,
+    about: hasText(profile.bio) && profile.specialties?.length > 0,
+    areas: profile.areas?.length > 0,
+    credentials: user.credentialStatus === 'verified',
+    contact: hasText(profile.publicEmail) || hasText(profile.publicPhone),
+    reviews: profile.reviewSources?.length > 0,
+    portfolio: hasActiveListing,
+    ...(agency && { team: agencyTeam.some((member) => member.verified && member.isPublic && profile.teamMeta?.[String(member.id)]?.visible !== false) }),
+    visibility: profile.isPublic !== false && (agency || !portfolioSlugIssue(profile.slug || '', user.id)),
+  };
+}
+
 const strip = (p: any) => {
   const c = withProfileDefaults(clone(p || {}));
   delete c.updatedAt;
@@ -23,10 +57,14 @@ export function featOrder(order: string[] | undefined) {
   });
   return o;
 }
+export function startingPortfolio(user: { id: string | number; name: string; portfolio?: any }) {
+  return user.portfolio || defaultPortfolio(user, { slug: uniqueSlug(slugify(user.name), user.id) });
+}
+
 export function initDraft() {
   const u = currentUser();
   if (!u.portfolio) {
-    u.portfolio = defaultPortfolio(u, { slug: uniqueSlug(slugify(u.name), u.id) });
+    u.portfolio = startingPortfolio(u);
     saveUser(u);
   }
   const D = withProfileDefaults(clone(u.portfolioDraft || u.portfolio));

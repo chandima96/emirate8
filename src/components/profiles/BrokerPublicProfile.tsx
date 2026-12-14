@@ -346,8 +346,7 @@ export function BrokerPublicProfile({ b, listings: allListings, preview = false,
   const ext = preview ? { target: '_blank', rel: 'noopener' } : {};
 
   /* ---------------- property card (shared by Listings and Sold) ----------------
-   * The same PropertyCard as the home page and search results, showing up to three of the listing's
-   * brokers. On an agency page a listing without broker details falls back to its assigned team broker. */
+   * On an agency page a listing without broker details falls back to its assigned team broker. */
   const card = (l: any) => {
     const assigned = A && !l.broker?.name ? teamById.get(String(l.brokerId ?? l.broker?.id ?? '')) : null;
     let listing = assigned ? { ...l, broker: assigned } : l;

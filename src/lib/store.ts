@@ -27,6 +27,7 @@ import { IMG, PIMG } from '@/config/images';
 import { mediaDisplayURL } from './mediaURL';
 import { resetAiCredits } from './aiCreditsStore';
 import { profileExtras } from './brokerProfile';
+import { brokerIdsOf, listingBrokers } from './propertyBrokers';
 import {
   setPublicData,
   getPublicBrokers,
@@ -776,6 +777,20 @@ export function brokerUrl(b) {
   return '/brokers/' + encodeURIComponent(b.slug || b.id);
 }
 
+/** Draft assignments reference broker rows, while public profiles and enquiry inboxes use member IDs. */
+export function previewBrokerProfiles(listing, options: any[] = []) {
+  const profiles = [...getPublicBrokers(), ...getPublicMemberBrokers()];
+  return brokerIdsOf(listing).flatMap((id) => {
+    const profile = profiles.find((p) => String(p.cmsId) === id);
+    if (profile) return [profile];
+    const option = options.find((p) => String(p.id) === id);
+    if (!option) return [];
+    const name = option.name || 'Listing broker';
+    const initials = name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('');
+    return [{ id: option.memberId ?? id, cmsId: id, slug: option.slug || '', name, initials }];
+  });
+}
+
 /* Public agency directory records come from Payload's agencies collection. */
 export function agencies() {
   return getPublicAgencies();
@@ -826,7 +841,7 @@ export function findListing(idOrSlug) {
 }
 export function listingsFor(brokerId) {
   return allRecords().filter(function (l) {
-    return l.brokerId === brokerId;
+    return l.brokerId === brokerId || listingBrokers(l).some((p) => p.id != null && String(p.id) === String(brokerId));
   });
 }
 export function listingUrl(l) {

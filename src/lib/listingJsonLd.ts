@@ -2,6 +2,7 @@
  * matching what Property Finder and Bayut publish. Built only from the already-sanitised public listing. */
 import { SITE_URL as SITE } from './siteUrl';
 import { areaSlug } from './propertySearch';
+import { listingBrokers } from './propertyBrokers';
 
 const ACCOMMODATION: Record<string, string> = {
   Apartment: 'Apartment',
@@ -16,6 +17,11 @@ const ACCOMMODATION: Record<string, string> = {
 const absolute = (src: string) => (!src ? '' : /^https?:\/\//.test(src) ? src : SITE + (src.startsWith('/') ? '' : '/') + src);
 
 export function listingJsonLd(l: any) {
+  const providers = listingBrokers(l).map((broker) => ({
+    '@type': 'RealEstateAgent',
+    name: broker.name,
+    ...(broker.slug ? { url: SITE + '/brokers/' + encodeURIComponent(broker.slug) } : {}),
+  }));
   const url = SITE + '/property/' + encodeURIComponent(l.slug || l.id);
   const locality = [l.building, l.subcommunity].filter(Boolean).join(', ');
   const address = {
@@ -78,17 +84,7 @@ export function listingJsonLd(l: any) {
       ...(images.length ? { image: images.slice(0, 10) } : {}),
       ...(offer ? { offers: offer } : {}),
       about: accommodation,
-      ...(l.broker?.name
-        ? {
-            provider: {
-              '@type': 'RealEstateAgent',
-              name: l.broker.agencyName || l.broker.name,
-              ...(l.broker.slug && l.broker.isPublic !== false
-                ? { url: SITE + '/brokers/' + encodeURIComponent(l.broker.slug) }
-                : {}),
-            },
-          }
-        : {}),
+      ...(providers.length ? { provider: providers.length === 1 ? providers[0] : providers } : {}),
     },
     {
       '@context': 'https://schema.org',

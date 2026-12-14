@@ -16,6 +16,7 @@ import { Similar } from './detail/Similar';
 import { MobileCta } from './detail/MobileCta';
 import { DeveloperOwnerCard } from './detail/DeveloperOwnerCard';
 import { isClosed } from './detail/shared';
+import { listingBrokers } from '@/lib/propertyBrokers';
 
 /**
  * Full Centris-style property page body for a normalised listing. Used by /property/[slug] and by the
@@ -24,7 +25,8 @@ import { isClosed } from './detail/shared';
  */
 export function PropertyDetail({ listing: l, preview = false }) {
   if (!l) return null;
-  const hasAssignedBroker = Boolean(l.broker && (l.broker.id || l.broker.name));
+  const brokers = listingBrokers(l);
+  const hasAssignedBroker = brokers.length > 0;
   return (
     <div>
       <PropertyHeader listing={l} preview={preview} />
@@ -37,16 +39,16 @@ export function PropertyDetail({ listing: l, preview = false }) {
           <PaymentPlan listing={l} />
           <Features listing={l} />
         </div>
-        {hasAssignedBroker && <ContactSidebar listing={l} preview={preview} />}
+        {hasAssignedBroker && <ContactSidebar listing={l} brokers={brokers} preview={preview} />}
       </div>
       <Details listing={l} />
       <DeveloperOwnerCard listing={l} preview={preview} />
       <DemoMap listing={l} preview={preview} />
       <CommunityInsights listing={l} preview={preview} />
-      {hasAssignedBroker && <ListedBy listing={l} preview={preview} />}
+      {hasAssignedBroker && <ListedBy listing={l} brokers={brokers} preview={preview} />}
       <Calculators listing={l} />
       {!preview && <Similar listing={l} />}
-      {!preview && hasAssignedBroker && !isClosed(l) && <MobileCta listing={l} />}
+      {!preview && hasAssignedBroker && !isClosed(l) && <MobileCta listing={l} brokers={brokers} />}
     </div>
   );
 }

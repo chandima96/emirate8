@@ -17,6 +17,7 @@ import {
   isPublic,
   listing as getListing,
   listingUrl,
+  previewBrokerProfiles,
   readiness,
   relTime,
 } from '@/lib/store';
@@ -59,7 +60,7 @@ export function ListingDetail() {
       </div>
     );
 
-  const l = { ...found, broker: brokerFromUser(user) };
+  const l = { ...found, broker: brokerFromUser(user), brokerProfiles: previewBrokerProfiles(found) };
   const r = readiness(l, user);
   const s = l.status;
   const rent = l.purpose === 'rent';

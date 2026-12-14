@@ -5,6 +5,7 @@ import { getPayload } from 'payload';
 import { publicListing } from '@/lib/publicListing';
 import { listingFromProperty } from '@/lib/server/member-properties';
 import { brokerIdsOf, isAgencyProfile } from '@/lib/propertyBrokers';
+import { publicBrokerId, publicListingBroker } from '@/lib/brokerRelation';
 import { profileExtras } from '@/lib/brokerProfile';
 import { PLAN_CATALOG } from '@/config/plans';
 
@@ -52,7 +53,7 @@ export const loadPublicData = unstable_cache(async () => {
   ].filter(Boolean))];
 
   const sampleBrokers = brokerResult.docs
-    .map((doc: any) => doc.appData)
+    .map((doc: any) => doc.appData && { ...doc.appData, id: publicBrokerId(doc), cmsId: doc.id })
     .filter(
       (broker: any) =>
         broker &&
@@ -216,17 +217,25 @@ export const loadPublicData = unstable_cache(async () => {
   // Published member listings come from the properties collection. The complete
   // editable listing is stored in appData with its owning member ID.
   const brokersByMemberId = new Map(memberBrokers.map((broker) => [String(broker.id), broker]));
-  // A property's brokers (properties.brokers -> brokers rows) as public profiles: a member's live portfolio when
-  // the row mirrors a member, otherwise the sample profile. Private or unsearchable profiles are left out.
-  const profileByBrokerRowId = new Map<string, any>();
+  const sampleByRowId = new Map(sampleBrokers.map((p: any) => [String(p.cmsId), p] as const));
+  const privateMembers = new Set(memberResult.docs.filter((m: any) => m.profile?.portfolio?.isPublic === false).map((m) => String(m.id)));
+  const brokerRowsById = new Map<string, any>();
   for (const row of brokerResult.docs as any[]) {
-    const memberId = row.appData?.ownerMemberId;
-    const profile = memberId ? brokersByMemberId.get(String(memberId)) : row.appData;
-    if (profile && profile.isPublic !== false && profile.searchable !== false && (memberId || profile.slug)) {
-      profileByBrokerRowId.set(String(row.id), profile);
-    }
+    brokerRowsById.set(String(row.id), row);
+    const memberProfile = brokersByMemberId.get(String(row.appData?.ownerMemberId));
+    if (memberProfile) memberProfile.cmsId = row.id;
   }
-  const profilesOf = (doc: any) => brokerIdsOf(doc).map((id) => profileByBrokerRowId.get(id)).filter(Boolean);
+  const profilesOf = (doc: any) => {
+    const relations = Array.isArray(doc.brokers) ? doc.brokers : brokerIdsOf(doc);
+    return relations.map((relation) => {
+      const row = typeof relation === 'object' ? relation : brokerRowsById.get(String(relation));
+      if (!row) return null;
+      const memberId = String(row.appData?.ownerMemberId ?? '');
+      if (privateMembers.has(memberId)) return null;
+      const profile = memberId ? brokersByMemberId.get(memberId) : sampleByRowId.get(String(row.id));
+      return publicListingBroker(row, profile);
+    }).filter(Boolean);
+  };
 
   for (const doc of propertyResult.docs as any[]) {
     const listing = publicListing(listingFromProperty(doc));

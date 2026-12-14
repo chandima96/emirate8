@@ -228,7 +228,6 @@ function build({ agency, brokers, properties }: { agency: any; brokers: any[]; p
     .filter((broker: any) => broker.isPublic !== false && broker.searchable !== false);
   const memberById = new Map<string, any>();
   members.forEach((broker: any) => {
-    memberById.set(String(broker.id), broker);
     memberById.set(String(broker.cmsId), broker);
   });
   const initialAgency = normalizeAgencyPortfolio(agency, agencyAccount, members);
@@ -241,13 +240,9 @@ function build({ agency, brokers, properties }: { agency: any; brokers: any[]; p
       // The first of the property's brokers who is on this agency's team, if any.
       const team = brokerIdsOf(property).map((id) => memberById.get(id)).filter(Boolean);
       const broker = team[0];
-      // Every broker on the listing (up to five; the card shows three): team profiles first, then others.
-      const others = brokerProfilesOf(property).filter(
-        (p: any) => !team.some((m: any) => String(m.cmsId ?? m.id) === String(p.cmsId) || String(m.slug) === String(p.slug)),
-      );
-      const brokerProfiles = [...team, ...others];
-      if (broker) return { ...listingFromProperty(property), broker, brokerId: broker.id, brokerProfiles };
-      return { ...listingFromProperty(property), broker: initialAgency, brokerId: initialAgency.id };
+      const brokerProfiles = brokerProfilesOf(property);
+      const contact = broker || initialAgency;
+      return { ...listingFromProperty(property), broker: contact, brokerId: contact.id, brokerProfiles };
     })
     .filter(Boolean);
   return { initialAgency, initialListings, path: `/agencies/${encodeURIComponent(agency.slug || id)}` };

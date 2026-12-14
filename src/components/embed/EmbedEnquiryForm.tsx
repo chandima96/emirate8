@@ -33,7 +33,7 @@ export function EmbedEnquiryForm({ property, feedId, token }: { property: EmbedP
   const [kind, setKind] = useState<'message' | 'viewing'>('message');
   const [form, setForm] = useState({
     ...EMPTY,
-    to: property.brokers[0]?.id || '',
+    to: property.brokers.length === 1 ? property.brokers[0].id : '',
     message: `I'm interested in ${property.title}${property.reference ? ` (Ref ${property.reference})` : ''}. Please contact me.`,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -58,16 +58,18 @@ export function EmbedEnquiryForm({ property, feedId, token }: { property: EmbedP
   const set = (k: FormKey) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const target = e.target;
     const value = target instanceof HTMLInputElement && target.type === 'checkbox' ? target.checked : target.value;
-    setForm((f) => ({ ...f, [k]: value }));
+    setForm((f) => ({ ...f, [k]: value, ...(k === 'to' ? { consent: false } : {}) }));
   };
 
   const viewing = kind === 'viewing';
   const chosen = property.brokers.find((b) => b.id === form.to);
-  const who = chosen?.name || property.contactName || 'the broker';
+  const needsBroker = property.brokers.length > 1 && !chosen;
+  const who = chosen?.name || (needsBroker ? 'the selected broker' : property.contactName || 'the broker');
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const err: Record<string, string> = {};
+    if (needsBroker) err.to = 'Choose a broker to receive your enquiry.';
     if (form.name.trim().length < 2) err.name = 'Enter your name.';
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email.trim())) err.email = 'Enter a valid email address.';
     if (form.message.trim().length < 10) err.message = 'Add a short message (10+ characters).';
@@ -151,8 +153,9 @@ export function EmbedEnquiryForm({ property, feedId, token }: { property: EmbedP
             ))}
           </div>
           {property.brokers.length > 1 && (
-            <Field id="emb-to" label="Send to">
-              <select id="emb-to" name="to" className="select" value={form.to} onChange={set('to')}>
+            <Field id="emb-to" label="Send to" error={errors.to}>
+              <select id="emb-to" name="to" className="select" required disabled={submitting} value={form.to} onChange={set('to')} {...invalidProps('emb-to', errors.to)}>
+                <option value="" disabled>Choose a broker</option>
                 {property.brokers.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}
@@ -261,7 +264,7 @@ export function EmbedEnquiryForm({ property, feedId, token }: { property: EmbedP
               {errors.form}
             </p>
           )}
-          <button type="submit" className="btn btn-dark btn-lg w-full" disabled={submitting}>
+          <button type="submit" className="btn btn-dark btn-lg w-full" disabled={submitting || needsBroker}>
             {submitting ? 'Sending…' : viewing ? 'Request viewing' : 'Send enquiry'}
           </button>
           <p className="text-center text-2xs text-muted">

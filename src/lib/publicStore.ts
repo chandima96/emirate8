@@ -17,6 +17,7 @@ import type { profileExtras } from './brokerProfile';
 
 export type PublicBroker = {
   id: string | number;
+  cmsId?: string | number;
   userId?: string | number;
   type?: 'broker' | 'agency';
   slug: string;

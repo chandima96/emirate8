@@ -9,7 +9,7 @@ import { SITE_URL as SITE } from '@/lib/siteUrl';
 import { seoForBroker } from '@/lib/server/seoContent';
 import { SeoFaq } from '@/components/portal/SeoFaq';
 import { brokerIdsOf } from '@/lib/propertyBrokers';
-import { brokerProfilesOf } from '@/lib/brokerRelation';
+import { brokerProfilesOf, publicBrokerId } from '@/lib/brokerRelation';
 
 const loading = <BrokerPortfolioSkeleton />;
 
@@ -36,7 +36,7 @@ function normalizeBroker(raw: any) {
     ...extras,
     type: agencyAccount ? 'agency' : data.type,
     agencyRole: membership?.agencyRole || '',
-    id: data.id || raw.id,
+    id: publicBrokerId(raw),
     userId: data.userId || raw.id,
     slug: data.slug,
     name,
@@ -151,11 +151,7 @@ async function load(slug: string) {
       ...listingFromProperty(property),
       broker: publicBroker,
       brokerId: publicBroker.id,
-      // Every broker on the listing (up to five; the card shows three), this broker first.
-      brokerProfiles: [
-        publicBroker,
-        ...brokerProfilesOf(property).filter((p: any) => String(p.cmsId) !== String(broker.id)),
-      ],
+      brokerProfiles: brokerProfilesOf(property),
     }));
   return { publicBroker, initialListings };
 }

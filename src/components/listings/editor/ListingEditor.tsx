@@ -22,6 +22,7 @@ import {
   log,
   normalize,
   plan,
+  previewBrokerProfiles,
   relTime,
   saveListing,
 } from '@/lib/store';
@@ -127,8 +128,9 @@ function initialState(id, q) {
 }
 
 /** The unsaved form state as the public templates expect it (old previewListing). */
-function buildPreview(l) {
+function buildPreview(l, brokerOptions) {
   const c = normalize(clone(l));
+  c.brokerProfiles = previewBrokerProfiles(c, brokerOptions);
   const owner = currentUser();
   if (owner?.type === 'developer' || owner?.type === 'owner') {
     c.broker = null;
@@ -673,8 +675,9 @@ export function ListingEditor({ id = undefined }) {
   }, [confirm, router]);
 
   /* ---------- preview ---------- */
-  const previewListing = useCallback(() => buildPreview(Lref.current), []);
-  const reviewCard = useMemo(() => (step === reviewStep ? buildPreview(L) : null), [step, L, reviewStep]);
+  const brokerOptions = isDeveloper ? developerBrokers : agencyBrokers;
+  const previewListing = useCallback(() => buildPreview(Lref.current, brokerOptions), [brokerOptions]);
+  const reviewCard = useMemo(() => (step === reviewStep ? buildPreview(L, brokerOptions) : null), [step, L, reviewStep, brokerOptions]);
   const ready = editorReadiness(L, user);
 
   const ed = {

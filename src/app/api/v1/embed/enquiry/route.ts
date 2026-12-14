@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { readBody } from '@/lib/server/http';
+import { httpResult, readBody } from '@/lib/server/http';
 import { resolveEmbed } from '@/lib/server/propertyFeed';
 import { createPartnerEnquiry, readPartnerEnquiry } from '@/lib/server/enquiries';
 
@@ -53,6 +53,5 @@ export async function POST(request: NextRequest) {
 
   const partnerPage = typeof data.partnerPage === 'string' && /^https?:\/\//i.test(data.partnerPage) ? data.partnerPage : `partner feed #${feedId}`;
   const brokerId = typeof data.brokerId === 'string' ? data.brokerId : '';
-  await createPartnerEnquiry(embed.payload, { feed: embed.feed, listing: embed.listing, partnerPage, brokerId }, form.value);
-  return NextResponse.json({ ok: true }, { status: 201 });
+  return httpResult(await createPartnerEnquiry(embed.payload, { feed: embed.feed, listing: embed.listing, partnerPage, brokerId }, form.value));
 }

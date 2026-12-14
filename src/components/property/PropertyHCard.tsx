@@ -9,11 +9,12 @@ import { ListingBadges, ListingSpecs } from './ListingBits';
 import { fmtNumber, listingUrl } from '@/lib/store';
 import { cx } from '@/lib/utils';
 import { mediaDisplayURL } from '@/lib/mediaURL';
+import { listingBrokers } from '@/lib/propertyBrokers';
 
 /** Horizontal card (Bayut-style broker portfolio rows) with in-card photo stepping. */
 export function PropertyHCard({ listing: l, preview = false }) {
   const [i, setI] = useState(0);
-  const b = l.broker || {};
+  const brokers = listingBrokers(l);
   const url = preview ? '#' : listingUrl(l);
   const imgs = l.images || [];
   const closed = l.status === 'sold' || l.status === 'rented';
@@ -100,8 +101,13 @@ export function PropertyHCard({ listing: l, preview = false }) {
             {l.status === 'sold' ? 'Sold' : 'Rented'} through this broker on Emirate08.
           </p>
         ) : (
-          <div className="mt-auto flex flex-wrap gap-2 pt-4">
-            <ContactButtons broker={b} listing={l} preview={preview} />
+          <div className="mt-auto grid gap-3 pt-4">
+            {brokers.map((b) => (
+              <div key={b.id ?? b.slug ?? b.name} className="flex flex-wrap items-center gap-2">
+                {brokers.length > 1 && <span className="w-full text-sm font-semibold">{b.name}</span>}
+                <ContactButtons broker={b} listing={l} preview={preview} />
+              </div>
+            ))}
           </div>
         )}
       </div>

@@ -12,43 +12,36 @@ import { enquiryBrokers } from '@/lib/propertyBrokers';
 
 type EnquiryOptions = {
   kind?: 'message' | 'viewing';
-  broker: { id?: string | number; name?: string; areas?: string[]; title?: string };
+  broker?: { id?: string | number; name?: string; areas?: string[]; title?: string };
   listing?: { id?: string | number; title?: string; ref?: string };
 };
-/** The broker the enquiry is addressed to: the one picked under "Send to", else the one being contacted. */
-function chosenOf(state, form) {
-  return (state.choices || []).find((c) => String(c.id) === String(form?.to)) || state.broker;
-}
 
 const EnquiryContext = createContext<{ openEnquiry: (options: EnquiryOptions) => void }>({ openEnquiry: () => {} });
 
 const tomorrow = () => new Date(Date.now() + 864e5).toISOString().slice(0, 10);
 
-/** The brokers a buyer can choose from: the property's assigned brokers, or just the one being contacted. */
-function choicesOf(o) {
-  const list = o.listing ? enquiryBrokers({ ...o.listing, broker: o.broker }) : [];
-  return list.length ? list : [o.broker];
+function defaultMessage(o, b) {
+  const l = o.listing;
+  const first = b?.name?.split(' ')[0];
+  const greeting = first ? `Hello ${first},` : 'Hello,';
+  return o.kind === 'viewing'
+    ? `${greeting} I would like to view “${l ? l.title : ''}”. Please let me know if the time suits.`
+    : l
+      ? `${greeting} is “${l.title}” still available? I would like more details.`
+      : `${greeting} I found your profile on Emirate08 and would like to discuss properties in ${b?.areas?.[0] || 'Dubai'}.`;
 }
 
-function initialForm(o, b = o.broker) {
-  const l = o.listing;
-  const first = (b.name || '').split(' ')[0];
+function initialForm(o, b) {
   const u = currentUser();
-  const message =
-    o.kind === 'viewing'
-      ? `Hello ${first}, I would like to view “${l ? l.title : ''}”. Please let me know if the time suits.`
-      : l
-        ? `Hello ${first}, is “${l.title}” still available? I would like more details.`
-        : `Hello ${first}, I found your profile on Emirate08 and would like to discuss properties in ${(b.areas || [])[0] || 'Dubai'}.`;
   return {
     name: u?.name || '',
     email: u?.email || '',
     phone: u?.mobile || '',
     date: tomorrow(),
     time: 'Morning',
-    message,
+    message: defaultMessage(o, b),
     consent: false,
-    to: String(b.id ?? ''),
+    to: String(b?.id ?? ''),
   };
 }
 
@@ -64,11 +57,11 @@ export function EnquiryProvider({ children }) {
   const [submitting, setSubmitting] = useState(false);
 
   const openEnquiry = useCallback((o) => {
-    if (!o?.broker) return;
-    const choices = choicesOf(o);
-    const first = choices.find((c) => String(c.id) === String(o.broker.id)) || choices[0];
+    const choices = o.listing ? enquiryBrokers(o.listing) : [];
+    if (!choices.length && o.broker) choices.push(o.broker);
+    if (!choices.length) return;
     setState({ ...o, choices });
-    setForm(initialForm(o, first));
+    setForm(initialForm(o, choices.length === 1 ? choices[0] : null));
     setErrors({});
     setDone(false);
   }, []);
@@ -77,9 +70,12 @@ export function EnquiryProvider({ children }) {
   const set = (k) => (e) =>
     setForm((f) => ({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
 
+  const choices = state?.choices || [];
+  const b = choices.length === 1 ? choices[0] : choices.find((c) => String(c.id) === form?.to);
   const submit = async (e) => {
     e.preventDefault();
     const err: Record<string, string> = {};
+    if (!b) err.to = 'Choose a broker to receive your enquiry.';
     if (form.name.trim().length < 2) err.name = 'Enter your name.';
     if (!RX.email.test(form.email.trim())) err.email = 'Enter a valid email address.';
     if (form.message.trim().length < 10) err.message = 'Add a short message (10+ characters).';
@@ -92,7 +88,6 @@ export function EnquiryProvider({ children }) {
       return;
     }
     const { listing: l, kind } = state;
-    const b = chosenOf(state, form);
     setSubmitting(true);
     try {
       await addEnquiry({
@@ -116,17 +111,12 @@ export function EnquiryProvider({ children }) {
   };
 
   const viewing = state?.kind === 'viewing';
-  const b = state ? chosenOf(state, form) : null;
-  const choices = state?.choices || [];
-  // Keep the default greeting in step with the chosen broker's first name.
   const pickBroker = (e) => {
     const next = choices.find((c) => String(c.id) === e.target.value);
     if (!next) return;
     setForm((f) => {
-      const prev = (b?.name || '').split(' ')[0];
-      const name = (next.name || '').split(' ')[0];
-      const message = prev && f.message.startsWith(`Hello ${prev},`) ? `Hello ${name},` + f.message.slice(`Hello ${prev},`.length) : f.message;
-      return { ...f, to: String(next.id), message };
+      const message = f.message === defaultMessage(state, b) ? defaultMessage(state, next) : f.message;
+      return { ...f, to: String(next.id), message, consent: false };
     });
   };
   const l = state?.listing;
@@ -140,7 +130,7 @@ export function EnquiryProvider({ children }) {
             <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
               <div>
                 <h2 id="enq-title" className="h4">
-                  {viewing ? 'Request a viewing' : `Email ${b.name}`}
+                  {viewing ? 'Request a viewing' : b?.name ? `Email ${b.name}` : 'Property enquiry'}
                 </h2>
                 <p className="mt-0.5 text-xs text-muted">
                   {l ? `${l.title} · Ref ${l.ref || ''}` : b.title || 'Real estate broker'}
@@ -172,8 +162,20 @@ export function EnquiryProvider({ children }) {
             ) : (
               <form className="grid gap-3.5 p-5" noValidate onSubmit={submit}>
                 {choices.length > 1 && (
-                  <Field id="enq-to" label="Send to">
-                    <select id="enq-to" name="to" className="select" value={form.to} onChange={pickBroker}>
+                  <Field id="enq-to" label="Send to" error={errors.to}>
+                    <select
+                      id="enq-to"
+                      name="to"
+                      className="select"
+                      required
+                      disabled={submitting}
+                      value={form.to}
+                      onChange={pickBroker}
+                      {...invalidProps('enq-to', errors.to)}
+                    >
+                      <option value="" disabled>
+                        Choose a broker
+                      </option>
                       {choices.map((c) => (
                         <option key={String(c.id)} value={String(c.id)}>
                           {c.name}
@@ -255,7 +257,10 @@ export function EnquiryProvider({ children }) {
                 <Field error={errors.consent}>
                   <label className="check">
                     <input type="checkbox" name="consent" checked={form.consent} onChange={set('consent')} />
-                    <span>I agree that Emirate08 may share my details with {b.name} to answer my enquiry.</span>
+                    <span>
+                      I agree that Emirate08 may share my details with {b?.name || 'the selected broker'} to answer my
+                      enquiry.
+                    </span>
                   </label>
                 </Field>
                 {errors.form && (
@@ -263,7 +268,7 @@ export function EnquiryProvider({ children }) {
                     {errors.form}
                   </p>
                 )}
-                <button type="submit" className="btn btn-dark btn-lg w-full" disabled={submitting}>
+                <button type="submit" className="btn btn-dark btn-lg w-full" disabled={submitting || !b}>
                   {viewing ? 'Request viewing' : 'Send enquiry'}
                 </button>
                 <p className="text-center text-2xs text-muted">

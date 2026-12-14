@@ -61,10 +61,8 @@ export default async function PropertyPage({ params }) {
   if (!property) notFound();
 
   const listing = listingFromProperty(property);
-  // Up to five brokers, no primary: the first one is the contact shown in the sidebar. An agency is never
-  // shown as one of the property's brokers.
   const brokerProfiles = brokerProfilesOf(property).filter((profile: any) => !isAgencyProfile(profile));
-  listing.broker = brokerProfiles[0] || null;
+  listing.broker = brokerProfiles.length === 1 ? brokerProfiles[0] : null;
   listing.brokerProfiles = brokerProfiles;
 
   const jsonld = jsonLdScript(listingJsonLd(listing));

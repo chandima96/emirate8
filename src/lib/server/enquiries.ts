@@ -2,6 +2,7 @@ import 'server-only';
 import { belongsToAgency } from './brokerMemberships';
 import { agencyBrokerReview, REVIEW_REQUIRED } from '@/lib/agencyBrokerReview';
 import { enquiryBrokers } from '@/lib/propertyBrokers';
+import { brokerProfilesOf } from '../brokerRelation';
 
 import { result, isRecord } from './result';
 import configPromise from '@payload-config';
@@ -87,18 +88,31 @@ export async function getEnquiries(requestHeaders: Headers) {
 
 const NO_RECIPIENT = { brokerMember: undefined, agency: undefined, agencyName: '' };
 
-/** The agency that owns the property with this listing ID, or null (broker-owned, developer or unknown). */
-async function propertyAgencyId(payload: any, listingId: string) {
-  if (!listingId) return null;
+/** Read current assignments when saving, including when an embed was rendered from the public cache. */
+async function propertyRecipient(payload: any, listingId: string, chosen: string, fallback = '') {
   const found = await payload.find({
     collection: 'properties',
     where: { or: [{ 'appData.id': { equals: listingId } }, ...(/^\d+$/.test(listingId) ? [{ id: { equals: listingId } }] : [])] },
     limit: 1,
-    depth: 0,
+    depth: 1,
+    select: { brokers: true, ownerAgency: true, appData: true },
     overrideAccess: true,
   });
-  const ownerAgency = found.docs[0]?.ownerAgency;
-  return ownerAgency == null || ownerAgency === '' ? null : relationId(ownerAgency);
+  const property = found.docs[0];
+  if (!property) return { error: 'This property is no longer available for enquiries.' };
+  const choices = enquiryBrokers({ brokerProfiles: brokerProfilesOf(property) });
+  const selected = choices.find((p) => p.id === chosen) || (!chosen && choices.length === 1 ? choices[0] : null);
+  if (choices.length && !selected) return { error: 'Choose an assigned broker to receive your enquiry.' };
+  const legacyContact = property.appData?.ownerMemberId ?? property.appData?.broker?.id ?? property.appData?.brokerId;
+  if (!selected && legacyContact != null && chosen && chosen !== String(legacyContact)) {
+    return { error: 'The property contacts have changed. Refresh the listing and choose a broker.' };
+  }
+  const brokerId = selected?.id ?? String(legacyContact ?? (chosen || fallback));
+  const recipient = await resolveRecipient(payload, brokerId, relationId(property.ownerAgency));
+  if (selected && /^\d+$/.test(brokerId) && !recipient.brokerMember) {
+    return { error: 'This broker is no longer available for enquiries.' };
+  }
+  return { brokerId, broker: selected?.cmsId, ...recipient };
 }
 
 /**
@@ -147,10 +161,13 @@ export async function createEnquiry(body: unknown, requestHeaders: Headers) {
   }
 
   const { user } = await payload.auth({ headers: requestHeaders });
-  const brokerId = body.brokerId == null ? '' : String(body.brokerId);
+  const chosen = body.brokerId == null ? '' : String(body.brokerId);
   const memberID = user?.collection === 'members' ? Number(user.id) : undefined;
-  const listingId = typeof body.propertyId === 'string' ? body.propertyId : '';
-  const recipient = brokerId ? await resolveRecipient(payload, brokerId, await propertyAgencyId(payload, listingId)) : NO_RECIPIENT;
+  const listingId = typeof body.propertyId === 'string' || typeof body.propertyId === 'number' ? String(body.propertyId) : '';
+  const recipient = listingId
+    ? await propertyRecipient(payload, listingId, chosen)
+    : { brokerId: chosen, broker: undefined, ...await resolveRecipient(payload, chosen, null) };
+  if ('error' in recipient) return result({ error: recipient.error }, { status: 400 });
 
   const created = await payload.create({
     collection: 'enquiries',
@@ -163,10 +180,11 @@ export async function createEnquiry(body: unknown, requestHeaders: Headers) {
       type: body.propertyId ? 'property' : 'broker',
       kind: body.kind === 'viewing' ? 'viewing' : 'message',
       brokerMember: recipient.brokerMember,
-      brokerRef: brokerId,
+      brokerRef: recipient.brokerId,
+      broker: recipient.broker,
       agency: recipient.agency,
       agencyName: recipient.agencyName,
-      propertyRef: typeof body.propertyId === 'string' ? body.propertyId : '',
+      propertyRef: listingId,
       propertyTitle: typeof body.propertyTitle === 'string' ? body.propertyTitle : '',
       preferredDate: typeof body.preferredDate === 'string' ? body.preferredDate : '',
       preferredContact: 'any',
@@ -242,12 +260,10 @@ export async function createPartnerEnquiry(
   { feed, listing, partnerPage, brokerId: chosen }: { feed: any; listing: any; partnerPage: string; brokerId?: string },
   value: NonNullable<ReturnType<typeof readPartnerEnquiry>['value']>,
 ) {
-  // The buyer may pick one of the property's assigned brokers; anyone else falls back to the listing's contact.
-  const assigned = enquiryBrokers(listing).map((broker) => broker.id);
-  const brokerId = chosen && assigned.includes(chosen) ? chosen : String(listing.brokerId ?? listing.broker?.id ?? listing.owner?.id ?? '');
-  const listingAgency = listing.ownerAgency == null || listing.ownerAgency === '' ? null : relationId(listing.ownerAgency);
-  const recipient = brokerId ? await resolveRecipient(payload, brokerId, listingAgency) : NO_RECIPIENT;
-  const created = await payload.create({
+  const fallback = String(listing.brokerId ?? listing.broker?.id ?? listing.owner?.id ?? '');
+  const recipient = await propertyRecipient(payload, String(listing.id), chosen || '', fallback);
+  if ('error' in recipient) return result({ error: recipient.error, fields: { to: recipient.error } }, { status: 400 });
+  await payload.create({
     collection: 'enquiries',
     overrideAccess: true,
     data: {
@@ -258,7 +274,8 @@ export async function createPartnerEnquiry(
       type: 'property',
       kind: value.kind,
       brokerMember: recipient.brokerMember,
-      brokerRef: brokerId,
+      brokerRef: recipient.brokerId,
+      broker: recipient.broker,
       agency: recipient.agency,
       agencyName: recipient.agencyName,
       propertyRef: String(listing.id),
@@ -270,5 +287,5 @@ export async function createPartnerEnquiry(
       feed: Number(feed.id),
     },
   });
-  return String(created.id);
+  return result({ ok: true }, { status: 201 });
 }

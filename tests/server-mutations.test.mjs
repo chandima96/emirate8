@@ -25,6 +25,7 @@ function services(payload, config = {}) {
       if (id === 'next/server') return { NextResponse: Response };
       if (id === '@payloadcms/db-postgres') return { sql: (parts) => parts.join('?') };
       if (id === '@/lib/propertyBrokers') return load('../propertyBrokers');
+      if (id === '@/lib/userError') return load('../userError');
       if (id === 'server-only') return {};
       if (id === 'payload') return { getPayload: async () => payload };
       if (id === 'payload/shared') return payloadCookies;
@@ -190,12 +191,12 @@ test('invalid public submissions fail validation before creating records', async
   assert.equal((await load('enquiries').createEnquiry({ name: 'Test' }, new Headers())).status, 400);
 });
 
-function enquiryPayload(members, created) {
+function enquiryPayload(members, created, property = { ownerAgency: 7 }) {
   return {
     auth: async () => ({ user: null }),
     find: async ({ collection, where }) => {
       if (collection === 'members') return { docs: members.filter((m) => String(m.id) === String(where.id.equals)) };
-      if (collection === 'properties' && where.or[0]['appData.id'].equals === 'agency-listing') return { docs: [{ ownerAgency: 7 }] };
+      if (collection === 'properties' && where.or[0]['appData.id'].equals === 'agency-listing') return { docs: [property] };
       if (collection === 'agencies') return { docs: String(where.id.equals) === '7' ? [{ id: 7, name: 'Elite Realty' }] : [] };
       return { docs: [] };
     },
@@ -206,6 +207,33 @@ function enquiryPayload(members, created) {
   };
 }
 const enquiryBody = { name: 'Buyer', email: 'b@example.com', message: 'Is this still available?' };
+
+test('portal and embedded property enquiries require a current recipient and store the selected broker', async () => {
+  const members = [{ id: 21 }, { id: 22 }];
+  const property = { brokers: members.map(({ id }) => ({ id: id + 100, appData: { ownerMemberId: id } })) };
+  const created = {};
+  const payload = enquiryPayload(members, created, property);
+  const { createEnquiry, createPartnerEnquiry } = services(payload)('enquiries');
+  const listing = { id: 'agency-listing', brokerId: '21' };
+  for (const send of [
+    (brokerId) => createEnquiry({ ...enquiryBody, propertyId: listing.id, brokerId }, new Headers()),
+    (brokerId) => createPartnerEnquiry(payload, { feed: { id: 7 }, listing, brokerId, partnerPage: '' }, enquiryBody),
+  ]) {
+    const before = created.data;
+    for (const invalid of ['', '99', '121']) assert.equal((await send(invalid)).status, 400);
+    assert.equal(created.data, before);
+    for (const member of members) {
+      assert.equal((await send(String(member.id))).status, 201);
+      assert.equal(created.data.brokerMember, member.id);
+      assert.equal(created.data.brokerRef, String(member.id));
+      assert.equal(created.data.broker, member.id + 100);
+    }
+  }
+  property.brokers.pop();
+  assert.equal((await createEnquiry({ ...enquiryBody, propertyId: listing.id, brokerId: '22' }, new Headers())).status, 400);
+  assert.equal((await createEnquiry({ ...enquiryBody, propertyId: listing.id }, new Headers())).status, 201);
+  assert.equal(created.data.brokerMember, 21);
+});
 
 test('enquiries to an independent broker go to that broker only', async () => {
   const created = {};

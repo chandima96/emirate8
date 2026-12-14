@@ -3,7 +3,7 @@
 import { userMessage } from '@/lib/userError';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Icon } from '@/components/ui/Icon';
 import { useFeedback } from '@/components/providers/FeedbackProvider';
 import { useStoreVersion } from '@/hooks/useStore';
@@ -18,7 +18,6 @@ import {
   photoOf,
   saveListing,
   saveUser,
-  uniqueSlug,
 } from '@/lib/store';
 import { uploadMediaDataURL } from '@/lib/mediaClient';
 import { RX, clone, digits, fileToDataURL } from '@/lib/utils';
@@ -44,7 +43,10 @@ import {
 } from '@/lib/brokerProfile';
 import { BrokerPublicProfile } from './BrokerPublicProfile';
 import { AiAutofill, type AiSummary } from './AiAutofill';
-import { featOrder, featuredListings, initDraft, isDirty, persistDraft } from './builder/draft';
+import {
+  featOrder, featuredListings, initDraft, isActivePortfolioListing, isDirty,
+  persistDraft, portfolioSectionCompletion, portfolioSlugIssue,
+} from './builder/draft';
 import { TagInput } from './builder/TagInput';
 import { LocationPicker } from './builder/LocationPicker';
 import { ProfileSeo } from './builder/ProfileSeo';
@@ -106,7 +108,6 @@ function sectionOf(path: string) {
 const ST_LABEL: Record<string, string> = { draft: 'Draft', pending: 'Awaiting verification', published: 'Published', unpublished: 'Unpublished', sold: 'Sold', rented: 'Rented', archived: 'Archived' };
 const CRED_LABEL: Record<string, string> = { not_submitted: 'Not Submitted', pending: 'Pending', verified: 'Verified', rejected: 'Rejected', expired: 'Expired' };
 const PHONE = /^\+?[\d\s()-]{7,20}$/;
-const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const REQUIRED_AI = ['title', 'intro', 'experience', 'languages', 'bio', 'specialties', 'publicEmail', 'publicPhone'];
 const REQUIRED_AI_AGENCY = ['headline', 'intro', 'founded', 'bio', 'services', 'publicEmail', 'publicPhone', 'website'];
 const AI_NOTES: Record<string, string> = {
@@ -122,14 +123,10 @@ const empty = (v: any) => (Array.isArray(v) ? !v.length : !String(v == null ? ''
 export function BrokerProfileBuilder() {
   useStoreVersion();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { toast, confirm } = useFeedback();
   const user = currentUser();
   const [D, setD] = useState<any>(initDraft);
-  // The builder renders client-side only (it reads the signed-in user), so the hash can be read up front.
-  const [current, setCurrent] = useState(() => {
-    const h = typeof window === 'undefined' ? '' : location.hash.replace('#', '');
-    return [...SECTIONS_BROKER, ...SECTIONS_AGENCY].some(([k]) => k === h) ? h : 'identity';
-  });
   const [fs, setFs] = useState<FS>({});
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [snapshot, setSnapshot] = useState<{ D: any; fs: FS; notes: Record<string, string> } | null>(null);
@@ -153,6 +150,13 @@ export function BrokerProfileBuilder() {
   /** Agency admins edit the agency profile; brokers (independent or on an agency team) their own. */
   const isA = user?.type === 'agency' && user?.agency?.agencyRole !== 'agency_broker';
   const SECTIONS = isA ? SECTIONS_AGENCY : SECTIONS_BROKER;
+  const section = searchParams.get('section') || (typeof window === 'undefined' ? '' : location.hash.slice(1));
+  const current = SECTIONS.some(([key]) => key === section) ? section : 'identity';
+  const setCurrent = (key: string) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('section', key);
+    window.history.replaceState(null, '', url);
+  };
   const LABEL = (k: string) => (isA && LABELS_AGENCY[k]) || LABELS[k] || k;
   const currentAgency = user?.agency?.agencyRole === 'agency_broker' && user.agency.name ? { id: user.agency.agencyId, name: user.agency.name } : null;
   /* agency: team, invitations and agency + team listings from the workspace API */
@@ -234,13 +238,7 @@ export function BrokerProfileBuilder() {
   };
 
   /* ---------------- validation ---------------- */
-  const slugIssue = (s: string) => {
-    if (!s || s.length < 3) return 'Use at least 3 characters.';
-    if (s.length > 60) return 'Use 60 characters or fewer.';
-    if (!SLUG.test(s)) return 'Use lowercase letters, numbers and single hyphens only.';
-    if (uniqueSlug(s, user.id) !== s) return 'This address is already taken. Try ' + uniqueSlug(s, user.id) + '.';
-    return '';
-  };
+  const slugIssue = (s: string) => portfolioSlugIssue(s, user.id);
   const validate = (): Err[] => {
     const E: Err[] = [];
     const e = (path: string, msg: string, label?: string) => E.push({ path, section: sectionOf(path), msg, label: label || LABEL(path) });
@@ -1346,7 +1344,7 @@ export function BrokerProfileBuilder() {
     return ws.team.find((m) => String(m.id) === id) || null;
   };
   const placement = (l: any) => {
-    if (l.status === 'published' && l.display.visible !== false) return 'active';
+    if (isActivePortfolioListing(l)) return 'active';
     if ((l.status === 'sold' || l.status === 'rented') && l.display.visible !== false) return 'completed';
     return 'hidden';
   };
@@ -1817,18 +1815,7 @@ export function BrokerProfileBuilder() {
     });
     return c;
   };
-  /** A section counts as complete when what buyers rely on is in place (not every optional field). */
-  const secDone: Record<string, boolean> = {
-    identity: !empty(D.displayName) && (isA || !empty(D.title)) && !empty(D.headline) && !empty(D.intro) && !!D.photo,
-    team: ws.team.some((m: any) => m.verified && m.isPublic && D.teamMeta?.[String(m.id)]?.visible !== false),
-    about: !empty(D.bio) && (D.specialties || []).length > 0,
-    areas: (D.areas || []).length > 0,
-    credentials: verified,
-    contact: !empty(D.publicEmail) || !empty(D.publicPhone),
-    reviews: (D.reviewSources || []).length > 0,
-    portfolio: active.length > 0,
-    visibility: (isA || !slugIssue(D.slug || '')) && D.isPublic !== false,
-  };
+  const secDone = portfolioSectionCompletion(D, user, active.length > 0, isA ? ws.team : undefined);
   const doneCount = Object.values(secDone).filter(Boolean).length;
   const n = { ai: 0, edited: 0, missing: 0, verify: 0, error: 0 } as Record<string, number>;
   Object.values(fs).forEach((v) => (n[v] = (n[v] || 0) + 1));

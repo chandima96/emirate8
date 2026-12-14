@@ -5,8 +5,9 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Wordmark } from '@/components/layout/Wordmark';
 import { PasswordInput } from '@/components/auth/authShared';
+import { BrokerRegistrationPanel } from '@/components/auth/BrokerRegistrationPanel';
 
-type Invitation = { agencyName: string; roleLabel: string; email: string; name: string; expiresAt: string | null };
+type Invitation = { agencyName: string; role: string; roleLabel: string; email: string; name: string; expiresAt: string | null };
 type View =
   | { kind: 'loading' }
   | { kind: 'invalid'; message: string }
@@ -46,7 +47,7 @@ function AgencyInvite() {
 
   const finishJoin = (agencyName: string) => {
     setView({ kind: 'joined', agencyName });
-    window.location.assign('/dashboard');
+    window.location.replace('/dashboard');
   };
 
   const decline = async (invitation: Invitation) => {
@@ -84,6 +85,7 @@ function AgencyInvite() {
   };
 
   const here = `/agency-invite?token=${encodeURIComponent(token)}`;
+  const newBroker = view.kind === 'ready' && view.invitation.role === 'agency_broker' && !view.hasAccount;
 
   let body: React.ReactNode;
   if (view.kind === 'loading') body = <p className="mt-8 text-sm text-muted">Checking your invitation…</p>;
@@ -123,13 +125,22 @@ function AgencyInvite() {
     );
     body = (
       <>
-        <p className="eyebrow mt-12 text-sage">Team invitation</p>
-        <h1 className="h2 mt-3 text-[30px]">
-          Join <em className="f font-normal">{invitation.agencyName}.</em>
-        </h1>
-        <p className="mt-3 text-sm leading-6 text-muted">
-          You’ve been invited to join {invitation.agencyName} as <strong className="text-ink">{invitation.roleLabel}</strong> on Emirate08.
-        </p>
+        {newBroker ? (
+          <>
+            <h1 className="h2">Create your broker account</h1>
+            <p className="lead mt-3">Accept your agency invitation, then submit your RERA card for review.</p>
+          </>
+        ) : (
+          <>
+            <p className="eyebrow mt-12 text-sage">Team invitation</p>
+            <h1 className="h2 mt-3 text-[30px]">
+              Join <em className="f font-normal">{invitation.agencyName}.</em>
+            </h1>
+            <p className="mt-3 text-sm leading-6 text-muted">
+              You’ve been invited to join {invitation.agencyName} as <strong className="text-ink">{invitation.roleLabel}</strong> on Emirate08.
+            </p>
+          </>
+        )}
         <p className="mt-4 rounded-lg border border-line bg-paper px-3.5 py-2.5 text-[13px] text-muted">
           Invitation for <strong className="break-all text-ink">{invitation.email}</strong>
         </p>
@@ -181,13 +192,26 @@ function AgencyInvite() {
     );
   }
 
+  if (newBroker) {
+    return (
+      <div className="min-h-screen bg-paper">
+        <header className="border-b border-line bg-white">
+          <div className="mx-auto flex h-[65px] max-w-5xl items-center px-4 sm:px-6"><Wordmark /></div>
+        </header>
+        <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-12">
+          <BrokerRegistrationPanel agencyName={view.invitation.agencyName} step="invite">{body}</BrokerRegistrationPanel>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <main className="flex min-h-screen items-center justify-center bg-ink-deep px-5 py-12">
+    <div className="flex min-h-screen items-center justify-center bg-ink-deep px-5 py-12">
       <div className="w-full max-w-[480px] rounded-2xl border border-white/10 bg-white p-8 shadow-2xl">
         <Wordmark />
         {body}
       </div>
-    </main>
+    </div>
   );
 }
 
