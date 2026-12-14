@@ -5,10 +5,13 @@ import type { AiFeature } from '@/collections/AiUsage';
 import { SITE_URL } from '@/lib/siteUrl';
 import {
   LIMITS,
+  PROFILE_COPY_LIMITS,
   REWRITE_LIMITS,
   validateListingRewrite,
+  validateProfileCopy,
   validateSeoDraft,
   type ListingRewrite,
+  type ProfileCopy,
   type SeoDraft,
 } from '@/lib/seoAgent/validate';
 import type { SeoTarget } from '@/lib/seoAgent/facts';
@@ -57,7 +60,12 @@ const REWRITE = `This is a draft listing in the broker's editor, not a live page
 - listingDescription: ${REWRITE_LIMITS.listingDescription[0]}–${REWRITE_LIMITS.listingDescription[1]} characters (aim for 600–1,500), in short plain paragraphs with no headings or markdown. Open with what the property is and where; then layout and size, features and amenities, and terms (price, availability, completion). Keep every fact in the current description and add the relevant facts from the sheet; never drop or change the broker's details.
 The same rules apply to both: only facts from the sheet, exact numbers, no unsupported claims, no contact details.`;
 
-const NO_INPUT = { type: 'object' as const, properties: {}, required: [], additionalProperties: false };
+const PROFILE_COPY = `This is a draft profile in the member's profile builder. Also write the profile's own hero copy, which the member reviews before it replaces theirs. Both are shown in the page hero and in directory summaries, so they carry the page's main search terms:
+- headline: ${PROFILE_COPY_LIMITS.headline[0]}–${PROFILE_COPY_LIMITS.headline[1]} characters, one line: what the broker or agency does and where (main property types or services and main areas), phrased the way searchers look for it. No full stop, no name of the site.
+- intro: ${PROFILE_COPY_LIMITS.intro[0]}–${PROFILE_COPY_LIMITS.intro[1]} characters, two sentences in plain prose: who they are (name, role or company), who they help, which areas and specialties. Write it differently from the meta description and keep it in the member's own voice (first person for a broker if their text uses it, "we" for an agency if theirs does).
+Keep every fact in the current headline and introduction where it fits; never invent experience, awards, team size or numbers. The same rules apply: only facts from the sheet, exact numbers, no unsupported claims, no contact details.`;
+
+const NO_INPUT ={ type: 'object' as const, properties: {}, required: [], additionalProperties: false };
 
 const AREA_TOOL: Tool = {
   name: 'get_area_facts',
@@ -75,8 +83,11 @@ const CHECK_PAGE_TOOL: Tool = {
   strict: true,
 };
 
-/** The save tool; with `rewrite` it also carries the listing's own title and description. */
-const saveTool = (rewrite: boolean): Tool => ({
+/**
+ * The save tool; with `rewrite` it also carries the listing's own title and description, with
+ * `profileCopy` the profile's headline and short introduction.
+ */
+const saveTool = (rewrite: boolean, profileCopy = false): Tool => ({
   name: 'save_seo_content',
   description:
     'Validates and saves the finished content. Returns "Saved." or a list of problems to fix before calling again.',
@@ -97,8 +108,16 @@ const saveTool = (rewrite: boolean): Tool => ({
       },
       issues: { type: 'array', items: { type: 'string' } },
       ...(rewrite ? { listingTitle: { type: 'string' }, listingDescription: { type: 'string' } } : {}),
+      ...(profileCopy ? { headline: { type: 'string' }, intro: { type: 'string' } } : {}),
     },
-    required: ['title', 'metaDescription', 'faq', 'issues', ...(rewrite ? ['listingTitle', 'listingDescription'] : [])],
+    required: [
+      'title',
+      'metaDescription',
+      'faq',
+      'issues',
+      ...(rewrite ? ['listingTitle', 'listingDescription'] : []),
+      ...(profileCopy ? ['headline', 'intro'] : []),
+    ],
     additionalProperties: false,
   },
 });
@@ -135,7 +154,7 @@ async function checkPage(path: string) {
   };
 }
 
-export type AgentDraft = SeoDraft & Partial<ListingRewrite>;
+export type AgentDraft = SeoDraft & Partial<ListingRewrite> & Partial<ProfileCopy>;
 
 export type AgentResult =
   | { ok: true; draft: AgentDraft; model: string; turns: number }
@@ -148,6 +167,8 @@ export type SeoAgentOptions = {
   feature?: AiFeature;
   /** Draft listing in the editor: also rewrite the listing's title and description; no live page check. */
   rewrite?: boolean;
+  /** Draft broker/agency profile in the builder: also write the profile's headline and short introduction. */
+  profileCopy?: boolean;
   signal?: AbortSignal;
 };
 
@@ -160,8 +181,9 @@ export async function runSeoAgentFor(
   areaFacts: Record<string, unknown> | null,
   opts: SeoAgentOptions = {},
 ): Promise<AgentResult> {
-  const { client = new Anthropic(), ctx = null, feature = 'seo_content', rewrite = false, signal } = opts;
-  const tools = [AREA_TOOL, ...(rewrite ? [] : [CHECK_PAGE_TOOL]), saveTool(rewrite)];
+  const { client = new Anthropic(), ctx = null, feature = 'seo_content', rewrite = false, profileCopy = false, signal } = opts;
+  const tools = [AREA_TOOL, ...(rewrite ? [] : [CHECK_PAGE_TOOL]), saveTool(rewrite, profileCopy)];
+  const extra = rewrite ? REWRITE : profileCopy ? PROFILE_COPY : '';
   const model = seoAgentModel();
   const messages: MessageParam[] = [
     {
@@ -188,8 +210,8 @@ export async function runSeoAgentFor(
         betas: ['server-side-fallback-2026-07-01'],
         fallbacks: 'default',
         system: [
-          { type: 'text', text: SYSTEM, ...(rewrite ? {} : { cache_control: { type: 'ephemeral' as const } }) },
-          ...(rewrite ? [{ type: 'text' as const, text: REWRITE, cache_control: { type: 'ephemeral' as const } }] : []),
+          { type: 'text', text: SYSTEM, ...(extra ? {} : { cache_control: { type: 'ephemeral' as const } }) },
+          ...(extra ? [{ type: 'text' as const, text: extra, cache_control: { type: 'ephemeral' as const } }] : []),
         ],
         tools,
         messages,
@@ -241,6 +263,7 @@ export async function runSeoAgentFor(
           const errors = [
             ...validateSeoDraft(draft, target.facts),
             ...(rewrite ? validateListingRewrite(draft as ListingRewrite, target.facts) : []),
+            ...(profileCopy ? validateProfileCopy(draft as ProfileCopy, target.facts) : []),
           ];
           if (errors.length) {
             results.push({
@@ -261,6 +284,7 @@ export async function runSeoAgentFor(
                     listingDescription: String(draft.listingDescription).trim(),
                   }
                 : {}),
+              ...(profileCopy ? { headline: String(draft.headline).trim(), intro: String(draft.intro).trim() } : {}),
             };
             results.push({ type: 'tool_result', tool_use_id: call.id, content: 'Saved.' });
           }

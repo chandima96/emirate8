@@ -119,6 +119,29 @@ function groundingProblems(fields: [string, string][], facts: Record<string, unk
   return errors;
 }
 
+/** Profile builder limits for a broker's or agency's headline and short introduction (fields max 120 / 280). */
+export const PROFILE_COPY_LIMITS = { headline: [20, 120], intro: [80, 280] } as const;
+
+export type ProfileCopy = { headline: string; intro: string };
+
+/** Checks the SEO-written headline and short introduction with the same grounding rules as the SEO text. */
+export function validateProfileCopy(copy: ProfileCopy, facts: Record<string, unknown>): string[] {
+  const headline = String(copy?.headline || '').trim();
+  const intro = String(copy?.intro || '').trim();
+  return [
+    lengthError('The headline', headline, PROFILE_COPY_LIMITS.headline),
+    lengthError('The short introduction', intro, PROFILE_COPY_LIMITS.intro),
+    /emirate0?8/i.test(headline) ? 'Leave the site name out of the headline.' : '',
+    ...groundingProblems(
+      [
+        ['headline', headline],
+        ['short introduction', intro],
+      ],
+      facts,
+    ),
+  ].filter(Boolean);
+}
+
 /** Editor limits for the listing's own title and description (designer-schema: max 100 / 5000). */
 export const REWRITE_LIMITS = { listingTitle: [20, 100], listingDescription: [200, 5000] } as const;
 

@@ -77,12 +77,12 @@ const SECTIONS_AGENCY: [string, string, string][] = [
   ['visibility', 'Visibility & Optimization', 'Who can find the profile, its URL and readiness checks.'],
 ];
 const LABELS_AGENCY: Record<string, string> = {
-  displayName: 'Company name', intro: 'Short introduction', bio: 'Company biography', history: 'Company history', approach: 'Company mission / approach',
+  displayName: 'Company name', intro: 'SEO Optimized Short introduction', bio: 'Company biography', history: 'Company history', approach: 'Company mission / approach',
   whyPoints: 'Why work with us', founded: 'Year founded', location: 'Agency location', address: 'Business address',
 };
 const SECTION_ICON: Record<string, string> = { team: 'people', identity: 'person-badge', about: 'journal-richtext', areas: 'geo-alt', credentials: 'patch-check', contact: 'telephone', reviews: 'star', portfolio: 'buildings', visibility: 'globe2' };
 const LABELS: Record<string, string> = {
-  displayName: 'Display name', title: 'Professional title', headline: 'Professional headline', intro: 'Short professional description',
+  displayName: 'Display name', title: 'Professional title', headline: 'Professional headline', intro: 'SEO Optimized Short introduction',
   experience: 'Years of experience', languages: 'Spoken languages', location: 'Location', bio: 'Full biography', journey: 'Career introduction',
   experienceEntries: 'Professional journey', clients: 'Types of clients served', specialties: 'Property specializations', services: 'Services offered',
   whyPoints: 'Why work with me', approach: 'My professional approach', areas: 'Service areas', publicEmail: 'Business email', publicPhone: 'Business phone',
@@ -813,7 +813,7 @@ export function BrokerProfileBuilder() {
         <div className="fgrid" style={{ marginTop: 22 }}>
           {fText('displayName', 'Company name', { req: true, full: true, auto: 'organization', help: 'Your registered trading name. Used as the page title (H1).' })}
           {fText('headline', 'Professional headline', { req: true, full: true, max: 120, ph: 'e.g. Villas, waterfront homes and leasing across Dubai', help: 'The main value proposition in the hero, e.g. what you sell and where.' })}
-          {fArea('intro', 'Short introduction', { req: true, full: true, max: 280, rows: 3, help: 'Shown in the hero and in agency directory summaries.' })}
+          {fArea('intro', 'SEO Optimized Short introduction', { req: true, full: true, max: 280, rows: 3, help: 'Shown in the hero and in agency directory summaries. Generate SEO in Visibility & Optimization to get an SEO-optimised headline and introduction.' })}
           {fText('location', 'Agency location', { ph: 'e.g. Business Bay, Dubai, UAE', help: 'Shown in the hero label and the About the agency card.' })}
           {fText('founded', 'Year founded', { type: 'number', min: 1950, maxNum: new Date().getFullYear() })}
         </div>
@@ -822,7 +822,7 @@ export function BrokerProfileBuilder() {
         {fText('displayName', 'Display name', { req: true, auto: 'name', help: 'Used as your page title (H1) and across Emirate08.' })}
         {fText('title', 'Professional title', { req: true, ph: 'e.g. Senior Real Estate Consultant', help: 'Shown directly below your name.' })}
         {fText('headline', 'Professional headline', { req: true, full: true, max: 120, ph: 'One line about who you help and where', help: 'Your main value proposition in the hero.' })}
-        {fArea('intro', 'Short Professional Description', { req: true, full: true, max: 280, rows: 3, help: 'Shown in your public profile hero, directly below your title, and in Find an Agent summaries. Two sentences. Your longer story goes in About.' })}
+        {fArea('intro', 'SEO Optimized Short introduction', { req: true, full: true, max: 280, rows: 3, help: 'Shown in your public profile hero, directly below your title, and in Find an Agent summaries. Two sentences. Your longer story goes in About. Generate SEO in Visibility & Optimization to get an SEO-optimised headline and introduction.' })}
         {fText('location', 'Location', { ph: 'e.g. Dubai, UAE', help: 'Shown under your name on the public profile.' })}
         {fText('experience', 'Years of experience', { type: 'number', min: 0, maxNum: 60, help: 'Years working in real estate.' })}
         {fTags('languages', 'Spoken languages', LANG_SUG, { help: 'Only languages you can advise clients in.' })}
@@ -1745,9 +1745,15 @@ export function BrokerProfileBuilder() {
         </div>
         <ProfileSeo
           seo={D.seo && typeof D.seo === 'object' ? D.seo : null}
-          profile={{ ...brokerFromUser({ ...currentUser(), portfolio: D }), ...(isA && currentUser().agency?.name ? { name: currentUser().agency.name } : {}) }}
+          profile={{ ...brokerFromUser({ ...currentUser(), portfolio: D }), ...(isA && empty(D.displayName) && currentUser().agency?.name ? { name: currentUser().agency.name } : {}) }}
           agency={isA}
           onChange={(seo) => set('seo', seo)}
+          onCopy={({ headline, intro }) => {
+            // SEO-written hero copy replaces the Identity fields only when the member applies it; marked AI-filled.
+            commit({ ...D, headline: headline.slice(0, 120), intro: intro.slice(0, 280) });
+            setFs((s) => ({ ...s, headline: 'filled', intro: 'filled' }));
+            toast('SEO headline and short introduction applied. Review them in Identity & Branding before publishing.');
+          }}
           confirm={confirm}
         />
         <p className="sub-h" id="readiness">

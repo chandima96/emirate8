@@ -12,7 +12,8 @@ export const maxDuration = 300;
 /*
  * SEO for a broker or agency portfolio in the profile builder: runs the SEO content agent on the draft
  * profile and returns `seo` (SEO title, meta description and FAQ, saved on the portfolio as `seo`) and
- * `issues` (what would make the profile stronger). The public page checks the saved text again against
+ * `issues` (what would make the profile stronger), plus `copy`: an SEO-written professional headline and
+ * short introduction the member can apply to the Identity fields (brokers and agencies alike). The public page checks the saved text again against
  * the published profile, the same way a listing's `seo` is checked. Charged to the member's AI credits
  * (feature `profile_seo`).
  */
@@ -48,6 +49,7 @@ export async function POST(request: Request) {
     const result = await runSeoAgentFor({ kind: 'broker', path, area: '', facts, hash: '' }, null, {
       ctx,
       feature: 'profile_seo',
+      profileCopy: true,
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(240_000)]),
     });
     const credits = await creditsAfter(ctx);
@@ -55,9 +57,14 @@ export async function POST(request: Request) {
       console.error('[profile-seo] no content:', result.error);
       return NextResponse.json({ error: 'SEO could not be written for this profile. Try again, or add more details first.', credits }, { status: 502 });
     }
-    const { title, metaDescription, faq, issues } = (result as Extract<typeof result, { ok: true }>).draft;
+    const { title, metaDescription, faq, issues, headline, intro } = (result as Extract<typeof result, { ok: true }>).draft;
     return NextResponse.json(
-      { seo: { title, metaDescription, faq, generatedAt: new Date().toISOString() }, issues, credits },
+      {
+        seo: { title, metaDescription, faq, generatedAt: new Date().toISOString() },
+        copy: headline && intro ? { headline, intro } : null,
+        issues,
+        credits,
+      },
       { headers: { 'Cache-Control': 'no-store' } },
     );
   } catch (error) {
