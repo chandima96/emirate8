@@ -57,10 +57,17 @@ function MegaPanel({ id, role, onKeyDown }) {
   );
 }
 
-function AccountMenu({ user, role }) {
+function accountLabel(user, role) {
+  if (role === 'buyer') return 'Buyer & tenant account';
+  return user?.type === 'agency' ? 'Agency account' : 'Broker account';
+}
+
+function AccountMenu({ user, role, onHover }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const router = useRouter();
+  const hoverable = () => window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
   useEffect(() => {
     if (!open) return undefined;
     const onDoc = (e) => !ref.current?.contains(e.target) && setOpen(false);
@@ -83,32 +90,42 @@ function AccountMenu({ user, role }) {
           { icon: 'box-arrow-up-right', label: 'View my portfolio', href: '/brokers/me', key: 'portfolio' },
         ];
   return (
-    <div className="relative ml-2" ref={ref}>
+    <div
+      className="relative ml-2"
+      ref={ref}
+      onMouseEnter={() => {
+        if (!hoverable()) return;
+        clearTimeout(closeTimer.current);
+        onHover?.();
+        setOpen(true);
+      }}
+      onMouseLeave={() => {
+        if (!hoverable()) return;
+        closeTimer.current = setTimeout(() => setOpen(false), 160);
+      }}
+    >
       <button
         type="button"
         className="hdr-account flex items-center gap-2 rounded px-1.5 py-1 hover:bg-mist"
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label="Account menu"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => setOpen((v) => (hoverable() ? true : !v))}
       >
-        <UserAvatar user={user} className="h-9 w-9" />
-        <Icon name="chevron-down" className="hidden h-3.5 w-3.5 text-muted sm:inline-flex" />
+        <UserAvatar user={user} className="hdr-avatar h-9 w-9" />
+        <Icon name="chevron-down" className="hdr-chev hidden h-3.5 w-3.5 text-muted sm:inline-flex" />
       </button>
       {open && (
         <div
-          className="market-menu-surface absolute top-full right-0 z-50 mt-1 w-60 rounded-lg border border-line bg-white p-1 shadow-pop"
+          className="menu-drop absolute top-full right-0 z-50 mt-2 w-64 rounded-xl border border-line bg-white p-1.5 shadow-pop"
           role="menu"
         >
-          <div className="border-b border-line px-3 py-2.5">
-            <p className="truncate text-[13px] font-semibold text-ink">{user.name}</p>
-            <p className="truncate text-2xs text-muted">
-              {role === 'buyer'
-                ? 'Buyer & tenant account'
-                : user.type === 'agency'
-                  ? 'Agency account'
-                  : 'Broker account'}
-            </p>
+          <div className="mb-1 flex items-center gap-3 border-b border-line px-2.5 pt-1.5 pb-3">
+            <UserAvatar user={user} className="h-10 w-10" />
+            <div className="min-w-0">
+              <p className="truncate text-[14px] font-semibold text-ink">{user.name}</p>
+              <p className="truncate text-2xs text-muted">{accountLabel(user, role)}</p>
+            </div>
           </div>
           {items.map((it) => (
             <Link
@@ -172,12 +189,12 @@ function MobileMenu({ open, onClose, user, role }) {
       <div className="absolute inset-0 bg-ink-deep/50" onClick={onClose} />
       <div
         ref={panelRef}
-        className="market-menu-surface absolute inset-y-0 left-0 flex w-full max-w-[400px] flex-col bg-white"
+        className="absolute inset-y-0 left-0 flex w-full max-w-[400px] flex-col bg-white shadow-pop"
         role="dialog"
         aria-modal="true"
         aria-label="Menu"
       >
-        <div className="flex h-16 shrink-0 items-center justify-between border-b border-line px-5">
+        <div className="flex h-(--header-h) shrink-0 items-center justify-between border-b border-line px-5">
           <Wordmark size="text-[18px]" className="hdr-wordmark" />
           <button type="button" className="btn btn-outline h-11 w-11 px-0" onClick={onClose} aria-label="Close menu">
             <Icon name="x-lg" />
@@ -245,7 +262,16 @@ function MobileMenu({ open, onClose, user, role }) {
             Help &amp; contact
           </Link>
         </nav>
-        <div className="grid shrink-0 gap-2 border-t border-line p-5">
+        <div className="grid shrink-0 gap-2 border-t border-line bg-paper p-5">
+          {user && (
+            <div className="mb-2 flex items-center gap-3">
+              <UserAvatar user={user} className="h-11 w-11" />
+              <div className="min-w-0">
+                <p className="truncate text-[15px] font-semibold text-ink">{user.name}</p>
+                <p className="truncate text-xs text-muted">{accountLabel(user, role)}</p>
+              </div>
+            </div>
+          )}
           {!user ? (
             <>
               <Link href="/login" className="btn btn-dark btn-lg w-full" onClick={onClose}>
@@ -430,7 +456,7 @@ export function MarketHeader() {
             {!accountKnown ? (
               <span className="hdr-account-loading ml-2 h-9 w-[76px] animate-pulse rounded-full bg-mist" aria-hidden="true" />
             ) : account ? (
-              <AccountMenu user={account} role={accountRole} />
+              <AccountMenu user={account} role={accountRole} onHover={plainHover} />
             ) : (
               <Link href="/login" className="btn btn-dark btn-sm ml-2 h-9">
                 Sign In
