@@ -163,6 +163,7 @@ export function AgencyTeamDashboard() {
   const { toast, confirm } = useFeedback();
   const { data, failed, reload: load } = useAgencyWorkspace();
   const [form, setForm] = useState({ name: '', email: '', role: 'agency_broker' });
+  const [inviteError, setInviteError] = useState('');
   const [search, setSearch] = useState('');
   const [matches, setMatches] = useState<any[]>([]);
   const [searching, setSearching] = useState(false);
@@ -175,13 +176,14 @@ export function AgencyTeamDashboard() {
 
   const invite = async (event: React.FormEvent) => {
     event.preventDefault();
+    setInviteError('');
     setBusy(true); setMessage('');
     const response = await fetch('/api/role-workspace', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ action: 'invite-team', ...form }) });
     const result = await response.json();
     setBusy(false);
-    if (!response.ok) return setMessage(result.error || 'Could not create invitation.');
+    if (!response.ok) return setInviteError(result.error || 'Could not create invitation.');
     setForm({ name: '', email: '', role: 'agency_broker' });
-    setMessage(result.linkedExistingBroker ? result.message || 'Invitation sent to the broker.' : result.message || 'Invitation sent. They will choose their own password when they accept.');
+    setMessage(result.message || 'Invitation sent. They will choose their own password when they accept.');
     await load();
   };
 
@@ -202,8 +204,9 @@ export function AgencyTeamDashboard() {
   };
 
   const inviteBroker = async (broker: any) => {
+    setInviteError('');
     setBusy(true); setMessage('');
-    const response = await fetch('/api/role-workspace', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ action: 'invite-team', name: broker.name, email: broker.email, role: 'agency_broker' }) });
+    const response = await fetch('/api/role-workspace', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ action: 'invite-team', existingBrokerId: broker.id, name: broker.name, email: broker.email, role: 'agency_broker' }) });
     const result = await response.json();
     setBusy(false);
     setMessage(response.ok ? result.message || 'Invitation sent to the broker.' : (result.error || 'Could not invite this broker.'));
@@ -253,13 +256,14 @@ export function AgencyTeamDashboard() {
 
       {canManage && <><section className="card p-5 sm:p-6">
         <p className="eyebrow">Invite by email</p><h2 className="h3 mt-2">Add a team member</h2>
-        <p className="mt-1 text-sm text-muted">New team members receive sign-in details by email and set their password on first sign-in.</p>
+        <p className="mt-1 text-sm text-muted">Invite someone who hasn’t registered yet. For registered brokers, use Find a broker below.</p>
         <form className="mt-5 grid gap-3 sm:grid-cols-[1fr_1fr_180px_auto]" onSubmit={invite}>
           <input className="input" placeholder="Full name" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
-          <input className="input" type="email" placeholder="Email address" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} required />
+          <input className="input" type="email" placeholder="Email address" value={form.email} onChange={(event) => { setForm({ ...form, email: event.target.value }); setInviteError(''); }} required />
           <select className="select" value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })}><option value="agency_broker">Broker</option><option value="agency_manager">Manager</option><option value="agency_viewer">Viewer</option></select>
           <button className="btn btn-dark" disabled={busy}>{busy ? 'Sending…' : 'Send invite'}</button>
         </form>
+        {inviteError && <p className="mt-3 text-sm text-danger" role="alert">{inviteError}</p>}
       </section>
 
       <section className="card p-5 sm:p-6">

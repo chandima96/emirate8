@@ -2,7 +2,6 @@
 
 import { userMessage } from '@/lib/userError';
 import { useEffect, useState } from 'react';
-import { Subscribers, PaymentsBilling } from './MembershipDirectory';
 import { Icon } from '@/components/ui/Icon';
 import { ControlCardGridBones } from '@/components/workspace/PageSkeletons';
 import type { AccountPlan } from '@/config/plans';
@@ -39,7 +38,7 @@ async function request(action: string, values = {}) {
   return body;
 }
 
-function MembershipPlans() {
+export function MembershipPlans() {
   const [audience, setAudience] = useState('broker');
   const [plans, setPlans] = useState<EditablePlan[]>([]);
   const [error, setError] = useState('');
@@ -65,10 +64,9 @@ function MembershipPlans() {
   const update = (id: string, patch: Partial<EditablePlan>) =>
     setPlans((items) => items.map((item) => (item.id === id ? { ...item, ...patch } : item)));
   return (
-    <section className="mt-6 space-y-6">
+    <section className="space-y-6">
       <div>
-        <p className="eyebrow">Membership management</p>
-        <h2 className="mt-2 font-display text-2xl font-semibold">Plans and pricing</h2>
+        <h1 className="font-display text-3xl font-semibold">Plans &amp; pricing</h1>
         <p className="mt-2 text-sm text-muted">
           Manage Bronze, Silver and Gold packages for each professional account type.
         </p>
@@ -217,44 +215,5 @@ function MembershipPlans() {
         </div>
       )}
     </section>
-  );
-}
-
-export function MembershipManagement() {
-  const [step, setStep] = useState('plans');
-  return (
-    <div className="mt-6 grid items-start gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
-      <nav
-        className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 lg:sticky lg:top-24 lg:mx-0 lg:flex-col lg:overflow-visible lg:rounded-xl lg:border lg:border-line lg:bg-white lg:p-3"
-        aria-label="Membership management sections"
-      >
-        <p className="eyebrow hidden px-3 pt-1 pb-2 lg:block">Membership</p>
-        {(
-          [
-            ['plans', '1. Plans & pricing', 'gem'],
-            ['subscribers', '2. Subscribers', 'people'],
-            ['billing', '3. Payments & billing', 'credit-card'],
-          ] as const
-        ).map(([id, label, icon]) => (
-          <button
-            key={id}
-            type="button"
-            aria-current={step === id ? 'page' : undefined}
-            className={`btn btn-sm shrink-0 whitespace-nowrap lg:w-full lg:justify-start ${
-              step === id ? 'btn-dark' : 'btn-outline bg-white lg:border-transparent lg:hover:bg-mist'
-            }`}
-            onClick={() => setStep(id)}
-          >
-            <Icon name={icon} />
-            {label}
-          </button>
-        ))}
-      </nav>
-      <div className="min-w-0 space-y-6">
-        {step === 'plans' && <MembershipPlans />}
-        {step === 'subscribers' && <Subscribers />}
-        {step === 'billing' && <PaymentsBilling />}
-      </div>
-    </div>
   );
 }

@@ -5,37 +5,40 @@ import Link from 'next/link';
 import { Icon } from '@/components/ui/Icon';
 import { LogoMark } from '@/components/layout/Wordmark';
 
-export type ControlSection = 'overview' | 'verification' | 'properties' | 'accounts' | 'membership' | 'promotions';
-
-type NavItem = { key: ControlSection; label: string; icon: string; adminOnly?: boolean };
-
-const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
-  { title: 'Dashboard', items: [{ key: 'overview', label: 'Overview', icon: 'grid-1x2', adminOnly: true }] },
-  {
-    title: 'Operations',
-    items: [
-      { key: 'verification', label: 'Verifications', icon: 'person-check' },
-      { key: 'properties', label: 'Properties', icon: 'building', adminOnly: true },
-    ],
-  },
-  {
-    title: 'Growth',
-    items: [
-      { key: 'membership', label: 'Membership', icon: 'gem', adminOnly: true },
-      { key: 'promotions', label: 'Promotions', icon: 'megaphone', adminOnly: true },
-    ],
-  },
-  { title: 'Administration', items: [{ key: 'accounts', label: 'Accounts', icon: 'people', adminOnly: true }] },
-];
-
-export const SECTION_LABELS: Record<ControlSection, string> = {
+export const SECTION_LABELS = {
   overview: 'Overview',
   verification: 'Verifications',
   properties: 'Properties',
-  membership: 'Membership',
+  membership: 'Plans & pricing',
+  subscribers: 'Subscribers',
+  billing: 'Payments & billing',
   promotions: 'Promotions',
   accounts: 'Accounts',
-};
+} as const;
+
+export type ControlSection = keyof typeof SECTION_LABELS;
+type NavItem = { key: ControlSection; icon: string; adminOnly?: boolean };
+
+const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
+  { title: 'Dashboard', items: [{ key: 'overview', icon: 'grid-1x2', adminOnly: true }] },
+  {
+    title: 'Operations',
+    items: [
+      { key: 'verification', icon: 'person-check' },
+      { key: 'properties', icon: 'building', adminOnly: true },
+    ],
+  },
+  {
+    title: 'Subscriptions',
+    items: [
+      { key: 'membership', icon: 'gem', adminOnly: true },
+      { key: 'subscribers', icon: 'people', adminOnly: true },
+      { key: 'billing', icon: 'credit-card', adminOnly: true },
+    ],
+  },
+  { title: 'Growth', items: [{ key: 'promotions', icon: 'megaphone', adminOnly: true }] },
+  { title: 'Administration', items: [{ key: 'accounts', icon: 'people', adminOnly: true }] },
+];
 
 const COLLAPSE_KEY = 'control-room:sidebar-collapsed';
 
@@ -178,6 +181,7 @@ export function ControlSidebar({
                 {rail && groupIndex > 0 && <span className="mx-auto mb-3 hidden h-px w-8 bg-white/10 lg:block" />}
                 <ul className="space-y-1">
                   {group.items.map((item) => {
+                    const label = SECTION_LABELS[item.key];
                     const active = section === item.key;
                     const badge = item.key === 'verification' && pendingCount ? pendingCount : 0;
                     return (
@@ -189,6 +193,8 @@ export function ControlSidebar({
                           }}
                           type="button"
                           onClick={() => onNavigate(item.key)}
+                          aria-label={label}
+                          title={rail ? label : undefined}
                           aria-current={active ? 'page' : undefined}
                           className={`group relative flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm transition-colors duration-200 ${active ? 'text-white' : 'text-white/60 hover:bg-white/[0.04] hover:text-white'} ${rail ? 'lg:justify-center lg:px-0' : ''}`}
                         >
@@ -200,7 +206,7 @@ export function ControlSidebar({
                               <span className="absolute -right-1.5 -top-1.5 hidden h-2.5 w-2.5 rounded-full bg-[#f2b544] ring-2 ring-ink-deep lg:block" />
                             )}
                           </span>
-                          <span className={`truncate font-medium transition-opacity duration-200 ${rail ? 'lg:hidden' : ''}`}>{item.label}</span>
+                          <span className={`truncate font-medium transition-opacity duration-200 ${rail ? 'lg:hidden' : ''}`}>{label}</span>
                           {badge > 0 && (
                             <span
                               className={`ml-auto rounded-full bg-[#f2b544]/15 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[#f6c86a] ring-1 ring-[#f2b544]/30 ${rail ? 'lg:hidden' : ''}`}
@@ -210,7 +216,7 @@ export function ControlSidebar({
                           )}
                           {rail && (
                             <span className="pointer-events-none absolute left-full top-1/2 z-10 ml-3 hidden -translate-x-1 -translate-y-1/2 whitespace-nowrap rounded-md bg-ink px-2.5 py-1.5 text-xs font-medium text-white opacity-0 shadow-lg ring-1 ring-white/10 transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100 lg:block">
-                              {item.label}
+                              {label}
                               {badge > 0 && <span className="ml-1.5 text-[#f6c86a]">{badge}</span>}
                             </span>
                           )}

@@ -236,7 +236,7 @@ export async function fulfilCheckoutSession(payload: Payload, session: Stripe.Ch
         // A free-trial checkout charges nothing; the record still acts as the lock below.
         status: amount > 0 ? 'paid' : 'trial',
         transactionDate: new Date().toISOString(),
-        recordedBy: 'stripe',
+        recordedBy: session.livemode ? 'stripe-live' : 'stripe-test',
       } as any,
     });
   } catch {
@@ -252,6 +252,7 @@ export async function fulfilCheckoutSession(payload: Payload, session: Stripe.Ch
       ...(session.metadata?.promo ? { promotion: { code: session.metadata.promo, appliedAt: new Date().toISOString() } } : {}),
       billing: {
         provider: 'stripe',
+        livemode: session.livemode,
         customerId: typeof session.customer === 'string' ? session.customer : session.customer?.id || null,
         subscriptionId: typeof session.subscription === 'string' ? session.subscription : session.subscription?.id || null,
         checkoutSessionId: session.id,
@@ -304,7 +305,7 @@ export async function recordRenewalPayment(payload: Payload, invoice: Stripe.Inv
         currency: (invoice.currency || 'aed').toUpperCase(),
         status: 'paid',
         transactionDate: new Date().toISOString(),
-        recordedBy: 'stripe',
+        recordedBy: invoice.livemode ? 'stripe-live' : 'stripe-test',
       } as any,
     });
   } catch {

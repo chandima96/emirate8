@@ -1,3 +1,27 @@
+export const billingSources = {
+  live: 'Stripe live',
+  test: 'Stripe test',
+  unknown: 'Stripe (mode unknown)',
+  unlinked: 'No Stripe subscription',
+} as const;
+
+type SubscriptionSource = keyof typeof billingSources;
+type StripeMode = Exclude<SubscriptionSource, 'unlinked'>;
+
+function checkoutMode(reference?: string): StripeMode {
+  if (reference?.startsWith('cs_live_')) return 'live';
+  if (reference?.startsWith('cs_test_')) return 'test';
+  return 'unknown';
+}
+
+export function subscriptionSource(
+  billing?: { subscriptionId?: string; livemode?: boolean; checkoutSessionId?: string } | null,
+): SubscriptionSource {
+  if (!billing?.subscriptionId) return 'unlinked';
+  if (typeof billing.livemode === 'boolean') return billing.livemode ? 'live' : 'test';
+  return checkoutMode(billing.checkoutSessionId);
+}
+
 export type Subscriber = {
   id: number | string;
   name: string;
@@ -7,6 +31,7 @@ export type Subscriber = {
   memberType?: string;
   plan: string;
   planName: string;
+  billingSource: SubscriptionSource;
   price: number | null;
   status: string;
   createdAt: string;
@@ -15,6 +40,7 @@ export type Subscriber = {
 export type Payment = {
   id: number | string;
   reference: string;
+  recordedBy: string;
   subscriberName: string;
   subscriberEmail: string;
   planName: string;
@@ -23,6 +49,17 @@ export type Payment = {
   transactionDate: string;
   status: string;
 };
+export function paymentSource(payment: Payment): StripeMode | 'manual' {
+  if (payment.recordedBy === 'stripe-live') return 'live';
+  if (payment.recordedBy === 'stripe-test') return 'test';
+  if (payment.recordedBy === 'stripe') return checkoutMode(payment.reference);
+  return 'manual';
+}
+
+export function paymentSourceLabel(payment: Payment) {
+  const source = paymentSource(payment);
+  return source === 'manual' ? 'Manually recorded' : billingSources[source];
+}
 export const memberTypes: Record<string, string> = {
   broker: 'Licensed Broker',
   agency: 'Real Estate Agency',
@@ -44,7 +81,10 @@ export const statuses: Record<string, string> = {
 export function monthlySummary(payments: Payment[], now = new Date()) {
   const month = (date: Date) =>
     new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo', year: 'numeric', month: '2-digit' }).format(date);
-  const current = payments.filter((payment) => month(new Date(payment.transactionDate)) === month(now));
+  const current = payments.filter((payment) => {
+    const source = paymentSource(payment);
+    return (source === 'live' || source === 'manual') && month(new Date(payment.transactionDate)) === month(now);
+  });
   return {
     revenue:
       current

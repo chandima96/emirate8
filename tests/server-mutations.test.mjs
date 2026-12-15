@@ -59,6 +59,92 @@ const agencyMember = (id, agencyRole, agencyId = 7) => ({
   id, collection: 'members', accountType: 'agency', profile: { agency: { agencyRole, agencyId } },
 });
 
+test('staff invitations check both account directories before creating credentials', async () => {
+  const admin = { id: 1, collection: 'users', role: 'admin' };
+  let registeredIn;
+  const writes = [], sent = [];
+  const { adminRequest } = services({
+    auth: async () => ({ user: admin }),
+    findByID: async () => admin,
+    find: async ({ collection, where }) => {
+      assert.equal(where.email.equals, 'invitee@example.com');
+      return { docs: collection === registeredIn ? [{ id: 2 }] : [] };
+    },
+    create: async ({ collection, data }) => { writes.push(collection); return { id: 3, ...data }; },
+  }, {}, {
+    './trial': {}, './promotions': { PROMOTION_ACTIONS: [] },
+    './mailer': { generateTemporaryPassword: () => 'temporary', sendNewMemberCredentials: async ({ to }) => sent.push(to) },
+  })('admin');
+  const invite = () => adminRequest({
+    action: 'create-member', name: 'Invitee', email: '  Invitee@Example.COM ', controlRole: 'verifier',
+  }, new Headers());
+  for (registeredIn of ['members', 'users']) assert.equal((await invite()).status, 409);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(sent, []);
+  registeredIn = undefined;
+  assert.equal((await invite()).status, 201);
+  assert.deepEqual(writes, ['users']);
+  assert.deepEqual(sent, ['invitee@example.com']);
+});
+
+test('agency email invitations require a new address and broker search requires a matching eligible broker', async () => {
+  const writes = [], sent = [];
+  let existingMember, hasStaff = false, linkedToTeam = false, pending = false;
+  const email = 'invitee@example.com';
+  const payload = {
+    find: async ({ collection, where }) => {
+      if (where.email) {
+        assert.equal(where.email.equals, email);
+        const match = collection === 'users' ? (hasStaff && { id: 1 }) : existingMember;
+        return { docs: match ? [match] : [] };
+      }
+      return { docs: collection === 'agency-invitations' && pending ? [{ id: 1 }] : [], totalDocs: 0 };
+    },
+    findByID: async () => ({ name: 'Agency' }),
+    db: { pool: { query: async () => ({ rows: [], rowCount: Number(linkedToTeam) }) } },
+    create: async ({ collection, data }) => { writes.push(collection); return { id: 8, ...data }; },
+  };
+  const { inviteTeam } = services(payload, {}, {
+    '@/lib/server/mailer': { sendNewMemberCredentials: async (mail) => sent.push(mail) },
+  })('roleWorkspace/team');
+  const invite = (options = {}) => inviteTeam({ payload, member: agencyMember(11, 'agency_admin') }, {
+    role: 'agency_broker', email: ' Invitee@Example.COM ', ...options,
+  });
+  const selection = { existingBrokerId: 2 };
+  hasStaff = true;
+  assert.equal((await invite()).status, 409);
+  hasStaff = false;
+  assert.equal((await invite(selection)).status, 409);
+  existingMember = { id: 2, accountType: 'buyer' };
+  assert.equal((await invite()).status, 409);
+  assert.equal((await invite(selection)).status, 409);
+  existingMember = { id: 2, accountType: 'broker' };
+  assert.equal((await invite()).status, 409);
+  assert.equal((await invite({ existingBrokerId: 99 })).status, 409);
+  assert.equal((await invite({ ...selection, role: 'agency_manager' })).status, 409);
+  hasStaff = true;
+  assert.equal((await invite(selection)).status, 409);
+  hasStaff = false;
+  linkedToTeam = true;
+  assert.equal((await invite(selection)).status, 409);
+  linkedToTeam = false;
+  pending = true;
+  assert.equal((await invite(selection)).status, 409);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(sent, []);
+
+  pending = false;
+  existingMember = agencyMember(2, 'agency_broker', 99);
+  assert.equal((await invite(selection)).status, 201);
+  assert.deepEqual(writes, ['agency-invitations', 'notifications']);
+  assert.equal(sent[0].to, email);
+  existingMember = undefined;
+  assert.equal((await invite({ role: 'agency_manager' })).status, 201);
+  assert.deepEqual(writes, ['agency-invitations', 'notifications', 'agency-invitations']);
+  assert.equal(sent[1].to, email);
+  assert.equal(sent[1].newAccount, true);
+});
+
 test('agency viewers can load inventory and cannot mutate workspace data through the routes', async () => {
   const viewer = agencyMember(21, 'agency_viewer');
   const payload = {

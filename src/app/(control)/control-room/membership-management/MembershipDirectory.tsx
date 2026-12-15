@@ -5,6 +5,10 @@ import { useEffect, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { Modal } from '@/components/ui/Modal';
 import { Bone, ControlStatBones } from '@/components/workspace/PageSkeletons';
+import {
+  billingSources, csvText, memberTypes, money, monthlySummary, paymentSourceLabel, statuses,
+  type Subscriber, type Payment,
+} from '@/lib/membership';
 
 /** Placeholder table rows while subscribers or payments load. */
 function RowBones({ rows = 5, columns = 6 }: { rows?: number; columns?: number }) {
@@ -23,7 +27,6 @@ function RowBones({ rows = 5, columns = 6 }: { rows?: number; columns?: number }
     </>
   );
 }
-import { csvText, memberTypes, money, monthlySummary, statuses, type Subscriber, type Payment } from '@/lib/membership';
 
 export async function membershipRequest(action: string, values = {}) {
   const response = await fetch('/api/admin', {
@@ -68,6 +71,7 @@ export function Subscribers() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [type, setType] = useState('');
+  const [source, setSource] = useState('live');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -96,6 +100,7 @@ export function Subscribers() {
   }, []);
   const filtered = items.filter(
     (item) =>
+      (!source || item.billingSource === source) &&
       (!status || item.status === status) &&
       (!type || (item.memberType || item.accountType) === type) &&
       `${item.name} ${item.email}`.toLowerCase().includes(search.toLowerCase().trim()),
@@ -104,9 +109,7 @@ export function Subscribers() {
     <section className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="eyebrow text-emerald-600">Member directory</p>
-          <h2 className="mt-2 font-display text-3xl font-semibold">Subscribers</h2>
-          <p className="mt-2 text-sm text-muted">Manage memberships across every account type.</p>
+          <h1 className="font-display text-3xl font-semibold">Subscribers</h1>
         </div>
         <button
           type="button"
@@ -114,12 +117,13 @@ export function Subscribers() {
           disabled={loading || !filtered.length}
           onClick={() =>
             download('subscribers.csv', [
-              ['Subscriber', 'Email', 'Member type', 'Plan', 'Status', 'Monthly price (AED)', 'Joined'],
+              ['Subscriber', 'Email', 'Member type', 'Plan', 'Billing source', 'Status', 'Monthly price (AED)', 'Joined'],
               ...filtered.map((item) => [
                 item.name,
                 item.email,
                 memberTypes[item.memberType || item.accountType],
                 item.planName,
+                billingSources[item.billingSource],
                 statuses[item.status],
                 item.price,
                 item.createdAt,
@@ -151,6 +155,19 @@ export function Subscribers() {
               onChange={(e) => setSearch(e.target.value)}
             />
           </label>
+          <select
+            className="input w-auto"
+            aria-label="Filter by billing source"
+            value={source}
+            onChange={(e) => setSource(e.target.value)}
+          >
+            <option value="">All billing sources</option>
+            {Object.entries(billingSources).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
           <select
             className="input w-auto"
             aria-label="Filter by status"
@@ -208,7 +225,10 @@ export function Subscribers() {
                     </div>
                   </td>
                   <td className={td}>{memberTypes[item.memberType || item.accountType]}</td>
-                  <td className={td}>{item.planName}</td>
+                  <td className={td}>
+                    {item.planName}
+                    <span className="mt-1 block text-xs text-muted">{billingSources[item.billingSource]}</span>
+                  </td>
                   <td className={td}>
                     <Status value={item.status} />
                   </td>
@@ -230,19 +250,21 @@ export function Subscribers() {
                 </tr>
               ))}
               {loading && <RowBones rows={6} columns={6} />}
-              {!loading && !filtered.length && (
+              {!loading && !error && !filtered.length && (
                 <tr>
                   <td colSpan={6} className="p-12 text-center text-sm text-muted">
-                    {items.length ? 'No subscribers match your filters.' : 'No professional subscribers have registered yet.'}
+                    {source === 'live' && !items.some((item) => item.billingSource === 'live')
+                      ? 'No live Stripe subscriptions are recorded. Choose another billing source to view other accounts.'
+                      : 'No subscribers match your filters.'}
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
-        <p className="mt-4 text-xs text-muted">
-          {filtered.length} of {items.length} subscribers. Monthly prices reflect each member’s agreed rate.
-        </p>
+        {!loading && !error && (
+          <p className="mt-4 text-xs text-muted">{filtered.length} of {items.length} professional accounts.</p>
+        )}
       </div>
       <Modal
         open={Boolean(selected)}
@@ -283,6 +305,8 @@ export function Subscribers() {
               <dd>{memberTypes[selected.memberType || selected.accountType]}</dd>
               <dt>Plan</dt>
               <dd>{selected.planName}</dd>
+              <dt>Billing source</dt>
+              <dd>{billingSources[selected.billingSource]}</dd>
               <dt>Agreed monthly price</dt>
               <dd>{money(selected.price)}</dd>
               <dt>Registered</dt>
@@ -373,9 +397,7 @@ export function PaymentsBilling() {
     <section className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="eyebrow text-emerald-600">Financial operations</p>
-          <h2 className="mt-2 font-display text-3xl font-semibold">Payments &amp; Billing</h2>
-          <p className="mt-2 text-sm text-muted">Review subscription charges, billing records and payment outcomes.</p>
+          <h1 className="font-display text-3xl font-semibold">Payments &amp; billing</h1>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
@@ -384,7 +406,7 @@ export function PaymentsBilling() {
             disabled={loading || !items.length}
             onClick={() =>
               download('membership-transactions.csv', [
-                ['Transaction', 'Subscriber', 'Email', 'Plan', 'Amount', 'Currency', 'Date', 'Status'],
+                ['Transaction', 'Subscriber', 'Email', 'Plan', 'Amount', 'Currency', 'Date', 'Status', 'Source'],
                 ...items.map((item) => [
                   item.reference,
                   item.subscriberName,
@@ -394,6 +416,7 @@ export function PaymentsBilling() {
                   item.currency,
                   item.transactionDate,
                   statuses[item.status],
+                  paymentSourceLabel(item),
                 ]),
               ])
             }
@@ -432,8 +455,7 @@ export function PaymentsBilling() {
         )}
       </div>
       <p className="text-sm text-muted">
-        Payments are recorded manually from external payment confirmations. Recording a payment does not charge a card.
-        Monthly totals use Sri Lanka time.
+        Monthly totals include live Stripe payments and manually recorded payments, using Sri Lanka time.
       </p>
       {error && (
         <p role="alert" className="text-sm text-danger">
@@ -467,6 +489,7 @@ export function PaymentsBilling() {
                   >
                     {item.reference}
                   </button>
+                  <span className="mt-1 block text-xs text-muted">{paymentSourceLabel(item)}</span>
                 </td>
                 <td className={td}>{item.subscriberName}</td>
                 <td className={td}>{item.planName}</td>
@@ -478,7 +501,7 @@ export function PaymentsBilling() {
               </tr>
             ))}
             {loading && <RowBones rows={5} columns={6} />}
-            {!loading && !items.length && (
+            {!loading && !error && !items.length && (
               <tr>
                 <td colSpan={6} className="p-12 text-center text-sm text-muted">
                   No payments recorded yet. Record a confirmed payment to start the billing history.
@@ -605,7 +628,7 @@ export function PaymentsBilling() {
               <dt>Date</dt>
               <dd>{dateText(selected.transactionDate)}</dd>
             </dl>
-            <p className="text-xs text-muted">Manually recorded external payment outcome.</p>
+            <p className="text-xs text-muted">{paymentSourceLabel(selected)}</p>
             <button type="button" className="btn btn-outline" onClick={() => setSelected(null)}>
               Close
             </button>

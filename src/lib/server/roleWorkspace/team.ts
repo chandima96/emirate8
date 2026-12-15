@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { sendNewMemberCredentials, smtpFailureHint } from '@/lib/server/mailer';
 import { syncMemberBroker } from '@/lib/server/member-brokers';
 import { declineInvitation, invitationByToken, joinInvitationAsNewMember, pendingInvitationsFor } from '@/lib/server/agencyInvitations';
-import { agencyRosterWhere, brokerAgencies } from '../brokerMemberships';
+import { agencyRosterWhere, belongsToAgency, brokerAgencies } from '../brokerMemberships';
+import { findInvitationAccounts } from '../invitationAccounts';
 import { invalidateCmsCache } from '@/lib/payloadCacheHooks';
 import { removeTeamMember } from '@/lib/server/agencyTeam';
 import { agencyAccount } from '../agencyAccount';
@@ -32,6 +33,21 @@ export async function inviteTeam({ payload, member }: MemberContext, body: Recor
     overrideAccess: true,
   });
   if (existing.docs[0]) return NextResponse.json({ error: 'This email already has a pending invitation.' }, { status: 409 });
+  const { hasStaffAccount, member: existingMember } = await findInvitationAccounts(payload, email);
+  if (hasStaffAccount) return NextResponse.json({ error: 'An account with this email already exists.' }, { status: 409 });
+  if (body.existingBrokerId != null) {
+    if (!existingMember || String(existingMember.id) !== String(body.existingBrokerId) || memberRole(existingMember) !== 'broker' || body.role !== 'agency_broker') {
+      return NextResponse.json({ error: 'Select a registered broker from Find a broker.' }, { status: 409 });
+    }
+    if (await belongsToAgency(payload, existingMember, currentAgencyId)) {
+      return NextResponse.json({ error: 'This broker is already on your team.' }, { status: 409 });
+    }
+  } else if (existingMember) {
+    const error = memberRole(existingMember) === 'broker'
+      ? 'This email belongs to a registered broker. Use Find a broker in Team management to invite them.'
+      : 'An account with this email already exists.';
+    return NextResponse.json({ error }, { status: 409 });
+  }
   const invitation = await payload.create({
     collection: 'agency-invitations',
     data: {
@@ -46,17 +62,8 @@ export async function inviteTeam({ payload, member }: MemberContext, body: Recor
     },
     overrideAccess: true,
   });
-  const existingMember = (await payload.find({ collection: 'members', where: { email: { equals: email } }, limit: 1, overrideAccess: true })).docs[0] as any;
   const agencyDoc: any = await payload.findByID({ collection: 'agencies', id: currentAgencyId, overrideAccess: true });
   if (existingMember) {
-    const affiliations = await brokerAgencies(payload, existingMember);
-    const alreadyOnTeam = affiliations.some((agency) => String(agency.id) === String(currentAgencyId));
-    // Brokers and buyer accounts can be invited; a buyer becomes the invited role when they accept.
-    const eligible = ['broker', 'buyer'].includes(memberRole(existingMember));
-    if (!eligible || alreadyOnTeam || (invitation.role !== 'agency_broker' && affiliations.length)) {
-      await payload.delete({ collection: 'agency-invitations', id: invitation.id, overrideAccess: true });
-      return NextResponse.json({ error: 'This account is already on your team or is ineligible for the selected role.' }, { status: 409 });
-    }
     const agencyName = agencyDoc?.name || 'the agency';
     const [notification, emailDelivery] = await Promise.allSettled([
       payload.create({

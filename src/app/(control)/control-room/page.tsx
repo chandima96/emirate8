@@ -3,7 +3,8 @@
 import { memberTypeLabel } from '@/lib/memberType';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { MembershipManagement } from './membership-management/MembershipManagement';
+import { MembershipPlans } from './membership-management/MembershipManagement';
+import { PaymentsBilling, Subscribers } from './membership-management/MembershipDirectory';
 import { Promotions } from './promotions/Promotions';
 import {
   AccountTypeDonutChart,
@@ -57,7 +58,7 @@ type Property = {
   visible: boolean;
 };
 
-const SECTION_INTROS = {
+const SECTION_INTROS: Partial<Record<ControlSection, { eyebrow: string; title: string; description: string }>> = {
   overview: {
     eyebrow: 'Platform operations',
     title: 'Overview',
@@ -142,13 +143,11 @@ function brokerEvidence(member: Member) {
   ].map((check) => ({ ...check, evidence: cardFile || 'No RERA card uploaded' }));
 }
 
-const SECTIONS: ControlSection[] = ['overview', 'verification', 'properties', 'membership', 'promotions', 'accounts'];
-
 /** Reads ?section= and falls back to the role's home; verifiers only ever see the verification queue. */
-function sectionFromUrl(role: string): ControlSection {
+function sectionFromUrl(role?: string): ControlSection {
   if (role === 'verifier') return 'verification';
   const value = new URLSearchParams(window.location.search).get('section');
-  return SECTIONS.includes(value as ControlSection) ? (value as ControlSection) : 'overview';
+  return value && Object.hasOwn(SECTION_LABELS, value) ? (value as ControlSection) : 'overview';
 }
 
 async function control(action: string, payload = {}) {
@@ -201,15 +200,16 @@ export default function ControlRoomPage() {
     const timer = window.setTimeout(() => {
       void (async () => {
         const session = await control('session');
+        const initial = sectionFromUrl(session.user?.role);
+        const next = encodeURIComponent(sectionUrl(initial));
         if (session.user) {
           if (session.user.mustChangePassword) {
-            router.replace('/change-password?next=%2Fcontrol-room');
+            router.replace(`/change-password?next=${next}`);
             return;
           }
           setUser(session.user);
           // The open section lives in the URL, so refreshes and new tabs land where you were.
           const params = new URLSearchParams(window.location.search);
-          const initial = sectionFromUrl(session.user.role);
           setSection(initial);
           const decision = params.get('decision');
           if (decision === 'verified') setNotice('Member verification approved.');
@@ -217,7 +217,7 @@ export default function ControlRoomPage() {
           window.history.replaceState({ section: initial }, '', sectionUrl(initial));
           await loadDashboard();
         } else {
-          router.replace('/login?next=%2Fcontrol-room');
+          router.replace(`/login?next=${next}`);
         }
       })();
     }, 0);
@@ -335,13 +335,14 @@ export default function ControlRoomPage() {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const publishRate = stats?.properties ? Math.round(((stats.publishedProperties ?? 0) / stats.properties) * 100) : 0;
-  const intro = section !== 'membership' && section !== 'promotions' ? SECTION_INTROS[section] : null;
+  const intro = SECTION_INTROS[section];
+  const subscriptionSection = section === 'membership' || section === 'subscribers' || section === 'billing';
 
   return (
     <ControlShell
       user={user}
       section={section}
-      crumbs={[{ label: SECTION_LABELS[section] }]}
+      crumbs={[...(subscriptionSection ? [{ label: 'Subscriptions' }] : []), { label: SECTION_LABELS[section] }]}
       pendingCount={stats?.pendingMembers}
       onNavigate={navigate}
       onSignOut={signOut}
@@ -372,7 +373,9 @@ export default function ControlRoomPage() {
         </p>
       )}
 
-      {section === 'membership' && user.role !== 'verifier' && <MembershipManagement />}
+      {section === 'membership' && user.role !== 'verifier' && <MembershipPlans />}
+      {section === 'subscribers' && user.role !== 'verifier' && <Subscribers />}
+      {section === 'billing' && user.role !== 'verifier' && <PaymentsBilling />}
       {section === 'promotions' && user.role !== 'verifier' && <Promotions />}
 
       {section === 'overview' && !dashboardLoaded && (
@@ -463,7 +466,7 @@ export default function ControlRoomPage() {
               {(
                 [
                   ['properties', 'Manage properties', 'building'],
-                  ['membership', 'Membership', 'gem'],
+                  ['membership', 'Subscriptions', 'gem'],
                   ['promotions', 'Promotions', 'megaphone'],
                   ['accounts', 'Staff accounts', 'people'],
                 ] as const

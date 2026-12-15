@@ -1,4 +1,5 @@
 import { memberType } from '@/lib/memberType';
+import { subscriptionSource } from '@/lib/membership';
 import { agencyBrokerReview } from '@/lib/agencyBrokerReview';
 import 'server-only';
 import { PLAN_CATALOG, planIdForAudience } from '@/config/plans';
@@ -7,6 +8,7 @@ import configPromise from '@payload-config';
 import { getPayload } from 'payload';
 import { generateExpiredPayloadCookie, generatePayloadCookie } from 'payload/shared';
 import { result, isRecord } from './result';
+import { findInvitationAccounts } from './invitationAccounts';
 import { generateTemporaryPassword, sendCredentialApproval, sendCredentialRejection,sendNewMemberCredentials, smtpFailureHint } from './mailer';
 import { PROMOTION_ACTIONS, promotionsControlRequest } from './promotions';
 
@@ -313,6 +315,7 @@ export async function adminRequest(body: unknown, headers: Headers) {
       const plan = planIdForAudience(member.plan, member.accountType);
       return { id: member.id, name: member.name, email: member.email, accountType: member.accountType, memberType: memberType(member), plan,
         planName: member.membership?.name || PLAN_CATALOG[plan]?.name || 'Unassigned', price: member.membership?.price ?? null,
+        billingSource: subscriptionSource(member.profile?.billing),
         status: member.isSuspended ? 'suspended' : member.membershipStatus || 'pending', suspended: Boolean(member.isSuspended), createdAt: member.createdAt };
     }) });
   }
@@ -561,6 +564,11 @@ export async function adminRequest(body: unknown, headers: Headers) {
     }
     if (!['subadmin', 'verifier'].includes(String(body.controlRole)))
       return result({ error: 'Select either Subadmin or Verifier.' }, { status: 400 });
+    const email = body.email.trim().toLowerCase();
+    const existing = await findInvitationAccounts(payload, email);
+    if (existing.hasStaffAccount || existing.member) {
+      return result({ error: 'An account with this email already exists.' }, { status: 409 });
+    }
     const temporaryPassword = generateTemporaryPassword();
     let member: any;
     try {
@@ -569,7 +577,7 @@ export async function adminRequest(body: unknown, headers: Headers) {
         overrideAccess: true,
         data: {
           name: body.name.trim(),
-          email: body.email.trim().toLowerCase(),
+          email,
           password: temporaryPassword,
           role: body.controlRole,
           mustChangePassword: true,
