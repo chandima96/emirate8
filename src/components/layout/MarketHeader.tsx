@@ -316,7 +316,7 @@ export function MarketHeader() {
   useEffect(() => {
     if (pathname !== '/') return;
     const header = headerRef.current;
-    const syncHeader = () => header.toggleAttribute('data-scrolled', window.scrollY > 32);
+    const syncHeader = () => header.toggleAttribute('data-scrolled', window.scrollY > 0);
     syncHeader();
     window.addEventListener('scroll', syncHeader, { passive: true });
     return () => {

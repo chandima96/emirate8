@@ -3,6 +3,7 @@
 import { Fragment, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
 import { Icon } from '@/components/ui/Icon';
+import { CardSkeletons } from '@/components/ui/CardSkeletons';
 import { PropertyCard } from '@/components/property/PropertyCard';
 import { useSession } from '@/components/providers/SessionProvider';
 import { useStoreVersion } from '@/hooks/useStore';
@@ -124,7 +125,7 @@ export function BudgetExplorer() {
                 type="button"
                 className="icon-round"
                 onClick={prev}
-                disabled={prevDisabled}
+                disabled={!ready || prevDisabled}
                 aria-label="Previous matches"
               >
                 <Icon name="chevron-left" className="h-5 w-5" />
@@ -133,7 +134,7 @@ export function BudgetExplorer() {
                 type="button"
                 className="icon-round"
                 onClick={next}
-                disabled={nextDisabled}
+                disabled={!ready || nextDisabled}
                 aria-label="Next matches"
               >
                 <Icon name="chevron-right" className="h-5 w-5" />
@@ -141,10 +142,11 @@ export function BudgetExplorer() {
             </div>
             <div
               ref={track}
-              className="no-scrollbar flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2"
+              className="no-scrollbar -mx-3 -mt-3 flex snap-x snap-mandatory scroll-px-3 gap-4 overflow-x-auto p-3"
               tabIndex={0}
               aria-label="Properties within budget"
             >
+              {!ready && <CardSkeletons count={4} className={`${CARD} ${styles.skeleton}`} />}
               <Fragment key={filterKey}>
                 {list.slice(0, 6).map((listing, index) => (
                   <div key={listing.id} className={`rec-card-in ${CARD}`} style={{ '--i': index } as CSSProperties}>
