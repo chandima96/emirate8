@@ -26,7 +26,7 @@ export function QuickRail() {
   const { ready, accountKnown, accountRole: role } = useSession();
   const pathname = usePathname();
   useStoreVersion();
-  if (!accountKnown || role === 'guest') return null;
+  if (pathname === '/' || !accountKnown || role === 'guest') return null;
   const items = role === 'buyer' ? RAIL_BUYER : RAIL_BROKER;
   const counts = !ready ? {} : {
     saved: read('saved', []).length,

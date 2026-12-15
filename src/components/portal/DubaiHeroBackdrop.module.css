@@ -1,0 +1,75 @@
+.scene {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  /* The zooming image is a moving reference point when the browser restores scroll on reload. */
+  overflow-anchor: none;
+  pointer-events: none;
+  background: #153e50;
+}
+
+.city {
+  object-fit: cover;
+  object-position: 74% 48%;
+  transform-origin: 74% 48%;
+  transform: scale(1.17);
+}
+
+.clouds {
+  display: none;
+}
+
+.scene::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgb(5 19 32 / 70%), transparent calc(var(--header-h) + 5rem)),
+    radial-gradient(ellipse at center, rgb(5 19 32 / 62%), transparent 85%),
+    linear-gradient(to bottom, rgb(5 19 32 / 26%), rgb(5 19 32 / 23%) 55%, rgb(5 19 32 / 44%));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .city {
+    transform: scale(1);
+    animation: descend 3.6s cubic-bezier(0.2, 0.66, 0.24, 1) forwards;
+  }
+
+  .clouds {
+    display: block;
+  }
+
+  .clouds::before,
+  .clouds::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: #c5d1d9 url('/hero/cloud-cover.webp') center / cover;
+    animation: clear-clouds 3s 160ms cubic-bezier(0.45, 0, 0.25, 1) forwards;
+  }
+
+  .clouds::before {
+    --drift: -26%;
+    transform-origin: right center;
+    mask-image: linear-gradient(to right, black 40%, transparent 65%);
+  }
+
+  .clouds::after {
+    --drift: 26%;
+    transform-origin: left center;
+    mask-image: linear-gradient(to right, transparent 35%, black 60%);
+  }
+
+}
+
+@keyframes descend {
+  to { transform: scale(1.17); }
+}
+
+@keyframes clear-clouds {
+  to {
+    transform: translateX(var(--drift)) scale(1.35);
+    opacity: 0;
+    visibility: hidden;
+  }
+}

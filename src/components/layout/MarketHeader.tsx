@@ -24,7 +24,7 @@ function MegaPanel({ id, role, onKeyDown }) {
   const m = MEGA[id];
   return (
     <div
-      className="mega-panel is-open"
+      className="mega-panel is-open market-menu-surface"
       id={'mega-' + id}
       role="region"
       aria-label={m.label + ' menu'}
@@ -86,7 +86,7 @@ function AccountMenu({ user, role }) {
     <div className="relative ml-2" ref={ref}>
       <button
         type="button"
-        className="flex items-center gap-2 rounded px-1.5 py-1 hover:bg-mist"
+        className="hdr-account flex items-center gap-2 rounded px-1.5 py-1 hover:bg-mist"
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label="Account menu"
@@ -97,7 +97,7 @@ function AccountMenu({ user, role }) {
       </button>
       {open && (
         <div
-          className="absolute top-full right-0 z-50 mt-1 w-60 rounded-lg border border-line bg-white p-1 shadow-pop"
+          className="market-menu-surface absolute top-full right-0 z-50 mt-1 w-60 rounded-lg border border-line bg-white p-1 shadow-pop"
           role="menu"
         >
           <div className="border-b border-line px-3 py-2.5">
@@ -172,13 +172,13 @@ function MobileMenu({ open, onClose, user, role }) {
       <div className="absolute inset-0 bg-ink-deep/50" onClick={onClose} />
       <div
         ref={panelRef}
-        className="absolute inset-y-0 left-0 flex w-full max-w-[400px] flex-col bg-white"
+        className="market-menu-surface absolute inset-y-0 left-0 flex w-full max-w-[400px] flex-col bg-white"
         role="dialog"
         aria-modal="true"
         aria-label="Menu"
       >
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-line px-5">
-          <Wordmark size="text-[18px]" />
+          <Wordmark size="text-[18px]" className="hdr-wordmark" />
           <button type="button" className="btn btn-outline h-11 w-11 px-0" onClick={onClose} aria-label="Close menu">
             <Icon name="x-lg" />
           </button>
@@ -313,6 +313,17 @@ export function MarketHeader() {
   useEffect(() => {
     canHover.current = window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
   }, []);
+  useEffect(() => {
+    if (pathname !== '/') return;
+    const header = headerRef.current;
+    const syncHeader = () => header.toggleAttribute('data-scrolled', window.scrollY > 32);
+    syncHeader();
+    window.addEventListener('scroll', syncHeader, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', syncHeader);
+      header.removeAttribute('data-scrolled');
+    };
+  }, [pathname]);
   // Close menus on navigation
   const [lastPath, setLastPath] = useState(pathname);
   if (pathname !== lastPath) {
@@ -405,7 +416,7 @@ export function MarketHeader() {
               <Icon name="list" />
             </button>
           </div>
-          <Wordmark className="justify-self-center" />
+          <Wordmark className="hdr-wordmark justify-self-center" />
           <div className="flex items-center justify-self-end">
             <div className="hidden items-center xl:flex">
               <Link className="hdr-link" href="/sell" onMouseEnter={plainHover}>
@@ -417,7 +428,7 @@ export function MarketHeader() {
               </Link>
             </div>
             {!accountKnown ? (
-              <span className="ml-2 h-9 w-[76px] animate-pulse rounded-full bg-mist" aria-hidden="true" />
+              <span className="hdr-account-loading ml-2 h-9 w-[76px] animate-pulse rounded-full bg-mist" aria-hidden="true" />
             ) : account ? (
               <AccountMenu user={account} role={accountRole} />
             ) : (

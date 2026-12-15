@@ -1,0 +1,145 @@
+.footer {
+  --night: color-mix(in srgb, var(--navy) 55%, #071c24);
+  --panorama-min-width: 46rem;
+  color: rgb(241 247 252 / 92%);
+}
+
+.skyline {
+  overflow: hidden;
+}
+
+.panorama {
+  position: relative;
+  width: max(100%, var(--panorama-min-width));
+  left: 64%;
+  transform: translateX(-64%);
+}
+
+.skylinePhoto {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.buildingGroups {
+  display: none;
+}
+
+.water {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  background: var(--night);
+}
+
+.water::before,
+.water::after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to bottom, transparent, rgb(5 13 32 / 82%) 4rem, rgb(5 13 32 / 76%) 72%, rgb(5 13 32 / 64%)),
+    url('/images/dubai-footer-water.webp');
+  background-size: 100% 100%, max(100%, var(--panorama-min-width)) 100%;
+  background-position: center, 64% top;
+  background-repeat: no-repeat;
+  transform-origin: center top;
+}
+
+.water::before {
+  content: '';
+}
+
+.link:hover,
+.link:focus-visible {
+  color: var(--white);
+  text-decoration: underline;
+  text-decoration-color: var(--mint);
+  text-underline-offset: 0.25em;
+}
+
+.social {
+  display: inline-grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 24%);
+  border-radius: var(--radius);
+  color: var(--white);
+}
+
+.social:hover {
+  border-color: var(--mint);
+  color: var(--mint);
+}
+
+.footer :focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 3px;
+}
+
+/* Keep the shoreline aligned while the deeper water fills a tall mobile footer. */
+@media (max-width: 47.99rem) {
+  .water {
+    background-image:
+      linear-gradient(rgb(5 13 32 / 80%), rgb(5 13 32 / 72%)),
+      url('/images/dubai-footer-water.webp');
+    background-size: cover;
+    background-position: 64% center;
+  }
+  .water::before,
+  .water::after {
+    bottom: auto;
+    height: 11rem;
+    --shore-fade: linear-gradient(black 35%, transparent);
+  }
+  .water::before {
+    mask-image: var(--shore-fade);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Keep the photographed quay in place while the towers rise behind it. */
+  .panorama[data-stagger] .skylinePhoto {
+    clip-path: inset(96% 0 0);
+  }
+
+  .buildingGroups {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    clip-path: inset(0 0 4%);
+  }
+
+  .buildings {
+    flex-basis: 0;
+    background-image: var(--skyline-photo);
+    background-size: auto 100%;
+    background-repeat: no-repeat;
+  }
+
+  .water::before {
+    animation: tide 7s ease-in-out infinite alternate;
+  }
+
+  /* Shift narrow bands of the photographed reflections across the slower swell. */
+  .water::after {
+    content: '';
+    mask-image:
+      var(--shore-fade, linear-gradient(black, black)),
+      repeating-radial-gradient(ellipse 100% 12px at 28% 0, transparent 0% 18%, black 42% 58%, transparent 84% 100%);
+    mask-composite: intersect;
+    animation: ripple 3.8s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes tide {
+  from { transform: scaleY(1); }
+  to { transform: scaleY(1.035); }
+}
+
+@keyframes ripple {
+  from { transform: translateX(-4px) skewX(1deg) scaleY(1.015); opacity: 0.65; }
+  to { transform: translateX(4px) skewX(-1deg) scaleY(1.045); opacity: 0.95; }
+}

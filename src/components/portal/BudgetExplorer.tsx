@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { Fragment, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
 import { Icon } from '@/components/ui/Icon';
 import { PropertyCard } from '@/components/property/PropertyCard';
@@ -8,6 +8,7 @@ import { useSession } from '@/components/providers/SessionProvider';
 import { useStoreVersion } from '@/hooks/useStore';
 import { publicListings } from '@/lib/store';
 import { useCarousel } from './useCarousel';
+import styles from './BudgetExplorer.module.css';
 
 const CARD = 'w-[78vw] max-w-[300px] shrink-0 snap-start sm:w-[290px]';
 const MAX = {
@@ -48,13 +49,14 @@ export function BudgetExplorer() {
         .filter((n) => n.purpose === purpose && Number(n.price) <= Number(max) && (!area || n.area === area))
         .sort((a, b) => Number(b.price) - Number(a.price))
     : [];
-  const { track, prev, next, prevDisabled, nextDisabled } = useCarousel(`${ready}|${purpose}|${max}|${area}`);
+  const filterKey = `${purpose}|${max}|${area}`;
+  const { track, prev, next, prevDisabled, nextDisabled } = useCarousel(`${ready}|${filterKey}`);
   const href = `/properties?purpose=${purpose}&max=${max}${area ? '&q=' + encodeURIComponent(area) : ''}`;
 
   return (
     <section className="pb-14 sm:pb-16" aria-labelledby="bud-title">
       <div className="wrap">
-        <div className="grid gap-6 rounded-lg bg-mist p-5 sm:p-8 lg:grid-cols-[340px_1fr] lg:gap-10 lg:p-10">
+        <div className={`${styles.panel} grid gap-6 rounded-2xl p-5 sm:p-8 lg:grid-cols-[340px_1fr] lg:gap-10 lg:p-10`}>
           <div className="flex flex-col">
             <p className="eyebrow">Budget explorer</p>
             <h2 id="bud-title" className="h3 mt-3">
@@ -110,7 +112,7 @@ export function BudgetExplorer() {
               <span className="text-[13px] font-semibold text-ink" aria-live="polite">
                 {ready ? `${list.length} match${list.length === 1 ? '' : 'es'}` : ''}
               </span>
-              <Link href={href} className="btn btn-dark btn-sm">
+              <Link href={href} className={`btn btn-sm ${styles.matchesLink}`}>
                 See all matches
                 <Icon name="arrow-right" />
               </Link>
@@ -139,20 +141,23 @@ export function BudgetExplorer() {
             </div>
             <div
               ref={track}
-              className="no-scrollbar flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth pb-2"
+              className="no-scrollbar flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2"
               tabIndex={0}
               aria-label="Properties within budget"
             >
-              {list.length
-                ? list
-                    .slice(0, 6)
-                    .map((n) => <PropertyCard key={n.id} listing={n} tag="Within budget" className={CARD} />)
-                : ready && (
-                    <div className="flex w-full min-w-[260px] flex-col items-start justify-center rounded-lg border border-dashed border-line bg-white p-8">
-                      <p className="font-display text-[16px] font-semibold text-ink">No listings in this range yet</p>
-                      <p className="mt-1 text-[13px] text-muted">Try a higher budget or another community.</p>
-                    </div>
-                  )}
+              <Fragment key={filterKey}>
+                {list.slice(0, 6).map((listing, index) => (
+                  <div key={listing.id} className={`rec-card-in ${CARD}`} style={{ '--i': index } as CSSProperties}>
+                    <PropertyCard listing={listing} tag="Within budget" className="h-full" />
+                  </div>
+                ))}
+                {ready && !list.length && (
+                  <div className={`${styles.empty} rec-swap flex w-full min-w-[260px] flex-col items-start justify-center border border-dashed p-8`}>
+                    <p className="font-display text-[16px] font-semibold text-ink">No listings in this range yet</p>
+                    <p className="mt-1 text-[13px] text-muted">Try a higher budget or another community.</p>
+                  </div>
+                )}
+              </Fragment>
             </div>
           </div>
         </div>

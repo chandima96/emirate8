@@ -1,0 +1,26 @@
+.panel {
+  background:
+    radial-gradient(ellipse at 0% 100%, color-mix(in srgb, var(--sky) 20%, transparent), transparent 55%),
+    radial-gradient(ellipse at 55% 0%, color-mix(in srgb, var(--mint) 20%, transparent), transparent 54%),
+    var(--ink-deep);
+  box-shadow: 0 16px 40px -24px color-mix(in srgb, var(--navy) 48%, transparent);
+}
+
+.skyline {
+  display: block;
+  width: 100%;
+  height: clamp(11rem, 44vw, 18rem);
+  object-fit: cover;
+  object-position: center top;
+  mask-image: linear-gradient(to bottom, black 45%, transparent);
+}
+
+@media (min-width: 48rem) {
+  .skyline {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 64%;
+    height: 100%;
+    mask-image: linear-gradient(to right, transparent, rgb(0 0 0 / 10%) 10%, black 40%);
+  }
+}

@@ -1,0 +1,77 @@
+.panel {
+  --color-ink: var(--white);
+  --color-text: #e1e8f0;
+  --color-muted: #bdcad9;
+  color: var(--white);
+  background-color: #090f21;
+  background-image:
+    radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--mint) 18%, transparent), transparent 58%),
+    radial-gradient(ellipse at 0% 100%, color-mix(in srgb, var(--sky) 12%, transparent), transparent 55%);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 12%),
+    0 12px 36px -20px color-mix(in srgb, var(--navy) 45%, transparent);
+}
+
+/* Photo captions and status badges carry their own light and dark backgrounds. */
+.panel :is(:global(.pcard) > [aria-hidden='true'], :global(.ptag-dark), :global(.ptag-light)) {
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+}
+
+.panel :is(:global(.border-line), :global(.border-mist)) {
+  border-color: rgb(211 231 244 / 17%);
+}
+
+.panel :global(.pcard),
+.empty {
+  border-radius: 12px;
+  border-color: rgb(211 231 244 / 20%);
+  background: linear-gradient(145deg, rgb(33 51 70 / 88%), rgb(20 30 48 / 86%));
+  -webkit-backdrop-filter: blur(14px) saturate(125%);
+  backdrop-filter: blur(14px) saturate(125%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 9%), 0 4px 12px -6px rgb(0 0 0 / 40%);
+}
+
+.panel :is(button, select, :global(.pcard-more)),
+.matchesLink {
+  color: var(--white);
+  background-color: rgb(255 255 255 / 8%);
+  border: 1px solid rgb(211 231 244 / 28%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 8%);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.panel :global(.fav) {
+  background-color: rgb(12 23 39 / 85%);
+}
+
+.matchesLink {
+  color: var(--ink-deep);
+  background-color: var(--mint);
+}
+
+.panel :is(button:enabled, select, :global(.pcard-more)):hover {
+  color: var(--white);
+  background-color: #34475b;
+  border-color: rgb(211 231 244 / 48%);
+}
+
+.matchesLink:hover {
+  background-color: color-mix(in srgb, var(--mint) 82%, white);
+}
+
+.panel select {
+  color-scheme: dark;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23bdcad9' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+.panel select option {
+  color: var(--white);
+  background-color: #172437;
+}
+
+.panel :focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}
