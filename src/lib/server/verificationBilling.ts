@@ -28,6 +28,22 @@ async function cardSummary(member: any) {
   }
 }
 
+function paymentSummary(payment: Record<string, unknown> | undefined): string {
+  if (!payment) return 'No membership payment recorded';
+  const { status, currency, amount, transactionDate, reference, recordedBy } = payment;
+  if (
+    typeof status !== 'string' || typeof currency !== 'string' || typeof amount !== 'number' ||
+    typeof transactionDate !== 'string' || typeof reference !== 'string' || typeof recordedBy !== 'string'
+  ) return 'Payment details unavailable';
+
+  return [
+    statuses[status] || status,
+    `${currency} ${amount}`,
+    transactionDate.slice(0, 10),
+    paymentSourceLabel({ recordedBy, reference }),
+  ].join(' · ');
+}
+
 export async function verificationBilling(payload: Payload, member: any): Promise<BillingReview> {
   if (isAgencySeat(member)) {
     return { membership: 'Agency team seat', cardDetails: 'Managed by the agency', payments: 'Billed to the agency' };
@@ -46,13 +62,9 @@ export async function verificationBilling(payload: Payload, member: any): Promis
   const audience = member.accountType === 'owner' ? 'developer' : member.accountType;
   const plan = PLAN_CATALOG[planIdForAudience(member.plan, audience)];
   const status = member.isSuspended ? 'suspended' : member.membershipStatus || 'pending';
-  const payment = latest.docs[0];
   return {
     membership: `${member.membership?.name || plan.name} · ${statuses[status] || status}`,
     cardDetails,
-    payments: payment
-      ? [statuses[payment.status] || payment.status, `${payment.currency} ${payment.amount}`,
-          payment.transactionDate.slice(0, 10), paymentSourceLabel(payment)].join(' · ')
-      : 'No membership payment recorded',
+    payments: paymentSummary(latest.docs[0]),
   };
 }

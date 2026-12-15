@@ -65,6 +65,7 @@ export async function inviteTeam({ payload, member }: MemberContext, body: Recor
   const agencyDoc: any = await payload.findByID({ collection: 'agencies', id: currentAgencyId, overrideAccess: true });
   if (existingMember) {
     const agencyName = agencyDoc?.name || 'the agency';
+    const name = typeof existingMember.name === 'string' ? existingMember.name : email.split('@')[0];
     const [notification, emailDelivery] = await Promise.allSettled([
       payload.create({
         collection: 'notifications',
@@ -74,7 +75,7 @@ export async function inviteTeam({ payload, member }: MemberContext, body: Recor
         },
         overrideAccess: true,
       }),
-      sendNewMemberCredentials({ to: email, name: existingMember.name, agencyName, invitationToken: invitation.token }),
+      sendNewMemberCredentials({ to: email, name, agencyName, invitationToken: invitation.token }),
     ]);
     if (notification.status === 'rejected') console.error('[agency-team] Invitation notification failed:', notification.reason);
     if (emailDelivery.status === 'rejected') {

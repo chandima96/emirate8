@@ -114,6 +114,8 @@ test('member verification shows the individual membership, masked billing card a
   subscription.metadata.memberId = '99';
   assert.match((await verificationBilling(payload, member)).cardDetails, /unavailable/);
   member.profile = {};
+  payment = { ...payment, transactionDate: null };
+  assert.equal((await verificationBilling(payload, member)).payments, 'Payment details unavailable');
   payment = undefined;
   const missing = await verificationBilling(payload, member);
   assert.match(missing.cardDetails, /No Stripe subscription/);
@@ -204,6 +206,7 @@ test('agency email invitations require a new address and broker search requires 
   assert.equal((await invite(selection)).status, 201);
   assert.deepEqual(writes, ['agency-invitations', 'notifications']);
   assert.equal(sent[0].to, email);
+  assert.equal(sent[0].name, 'invitee');
   existingMember = undefined;
   assert.equal((await invite({ role: 'agency_manager' })).status, 201);
   assert.deepEqual(writes, ['agency-invitations', 'notifications', 'agency-invitations']);
