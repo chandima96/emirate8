@@ -1,6 +1,7 @@
 'use client';
 
 import { userMessage } from '@/lib/userError';
+import { verificationLabels } from '@/lib/memberVerification';
 import { MEMBER_TYPE_SHORT, memberType, isAgencyViewer } from '@/lib/memberType';
 import { authenticateAction } from '@/app/actions';
 
@@ -446,7 +447,7 @@ function Credentials({ user }) {
   const credentialReview = user.credentialReview || {};
   const rejectedFields = Object.entries(credentialReview.checks || {})
     .filter(([, passed]) => passed !== true)
-    .map(([key]) => ({ fullName: 'Full Name', brn: 'RERA BRN', expiry: 'RERA Expire Date' }[key] || key));
+    .map(([key]) => verificationLabels[key] || key);
   /*
    * Read-only progress tracker (not choices): each step is 'done', 'current', 'blocked' (needs
    * correction) or 'todo'. Nothing is marked done until the documents have actually been submitted.

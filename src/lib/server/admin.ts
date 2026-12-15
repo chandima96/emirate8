@@ -1,4 +1,6 @@
 import { memberType } from '@/lib/memberType';
+import { verificationKeys, verificationLabels } from '../memberVerification';
+import { verificationBilling } from './verificationBilling';
 import { subscriptionSource } from '@/lib/membership';
 import { agencyBrokerReview } from '@/lib/agencyBrokerReview';
 import 'server-only';
@@ -36,14 +38,12 @@ function controlUser(user: any) {
   };
 }
 
-const CREDENTIAL_FIELD_LABELS: Record<string, string> = { fullName: 'Full Name', brn: 'RERA BRN', expiry: 'RERA Expire Date' };
-
 /** Tells a member their credentials were rejected: an in-app notification plus an email. Never fails the review. */
 async function notifyCredentialRejection(payload: any, member: Record<string, any>, review: { checks?: Record<string, boolean>; reason?: string; reviewedAt?: string }) {
   const reason = review.reason || 'Your credentials could not be verified.';
   const fields = Object.entries(review.checks || {})
     .filter(([, passed]) => passed !== true)
-    .map(([key]) => CREDENTIAL_FIELD_LABELS[key] || key);
+    .map(([key]) => verificationLabels[key] || key);
   const [notification, email] = await Promise.allSettled([
     payload.create({
       collection: 'notifications',
@@ -381,7 +381,9 @@ export async function adminRequest(body: unknown, headers: Headers) {
     ]);
     const member = matches.docs[0];
     if (!member) return result({ error: 'This member could not be found.', pendingMembers: pending.totalDocs }, { status: 404 });
-    return result({ member: serializeControlMember(member), pendingMembers: pending.totalDocs });
+    if (verifierUser(current) && member.adminCreated === true) return result({ error: 'Verifiers can only review public member accounts.' }, { status: 403 });
+    const billingReview = await verificationBilling(payload, member);
+    return result({ member: { ...serializeControlMember(member), billingReview }, pendingMembers: pending.totalDocs });
   }
 
   if (body.action === 'dashboard') {
@@ -464,6 +466,10 @@ export async function adminRequest(body: unknown, headers: Headers) {
     if (verifierUser(current) && existingMember.adminCreated === true) {
       return result({ error: 'Verifiers can only review public member accounts.' }, { status: 403 });
     }
+    const requiredChecks = verificationKeys(existingMember);
+    if (body.credentialStatus === 'verified' && !requiredChecks.every((key) => body.credentialReview?.checks?.[key] === true)) {
+      return result({ error: 'Tick each verification item before approving this member.' }, { status: 400 });
+    }
     const data: Record<string, any> = {};
     if (
       typeof body.credentialStatus === 'string' &&
@@ -491,7 +497,7 @@ export async function adminRequest(body: unknown, headers: Headers) {
       data.profile = {
         ...previousProfile,
         credentialReview: {
-          checks: Object.fromEntries(Object.entries(checks).map(([key, value]) => [key, value === true])),
+          checks: Object.fromEntries(requiredChecks.map((key) => [key, checks[key] === true])),
           reason,
           status: data.credentialStatus || existingMember.credentialStatus || 'pending',
           reviewedAt: new Date().toISOString(),

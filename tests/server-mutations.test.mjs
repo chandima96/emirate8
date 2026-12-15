@@ -72,7 +72,7 @@ test('staff invitations check both account directories before creating credentia
     },
     create: async ({ collection, data }) => { writes.push(collection); return { id: 3, ...data }; },
   }, {}, {
-    './trial': {}, './promotions': { PROMOTION_ACTIONS: [] },
+    './trial': {}, './stripe': {}, './promotions': { PROMOTION_ACTIONS: [] },
     './mailer': { generateTemporaryPassword: () => 'temporary', sendNewMemberCredentials: async ({ to }) => sent.push(to) },
   })('admin');
   const invite = () => adminRequest({
@@ -85,6 +85,72 @@ test('staff invitations check both account directories before creating credentia
   assert.equal((await invite()).status, 201);
   assert.deepEqual(writes, ['users']);
   assert.deepEqual(sent, ['invitee@example.com']);
+});
+
+test('member verification shows the individual membership, masked billing card and latest payment', async () => {
+  const member = { id: 42, accountType: 'broker', plan: 'broker-silver', membershipStatus: 'trialing', profile: { billing: { subscriptionId: 'sub_42' } } };
+  const subscription = {
+    metadata: { memberId: '42' }, livemode: false,
+    customer: { invoice_settings: { default_payment_method: { card: { brand: 'visa', last4: '4242' } } } },
+  };
+  let payment = { amount: 0, currency: 'AED', status: 'trial', transactionDate: '2026-12-01T10:00:00Z', reference: 'cs_test_1', recordedBy: 'stripe' };
+  const payload = { find: async ({ collection, where, sort, limit }) => {
+    assert.equal(collection, 'membership-payments');
+    assert.equal(where.member.equals, member.id);
+    assert.equal(sort, '-transactionDate');
+    assert.equal(limit, 1);
+    return { docs: payment ? [payment] : [] };
+  } };
+  const { verificationBilling } = services(payload, {}, {
+    './stripe': { getStripe: () => ({ subscriptions: { retrieve: async (id) => {
+      assert.equal(id, 'sub_42');
+      return subscription;
+    } } }) },
+  })('verificationBilling');
+  const summary = await verificationBilling(payload, member);
+  assert.equal(summary.membership, 'Silver · Free trial');
+  assert.equal(summary.cardDetails, 'VISA ending in 4242 (Stripe test)');
+  assert.match(summary.payments, /Trial \(no charge\).*AED 0.*Stripe test/);
+  subscription.metadata.memberId = '99';
+  assert.match((await verificationBilling(payload, member)).cardDetails, /unavailable/);
+  member.profile = {};
+  payment = undefined;
+  const missing = await verificationBilling(payload, member);
+  assert.match(missing.cardDetails, /No Stripe subscription/);
+  assert.match(missing.payments, /No membership payment/);
+  assert.equal((await verificationBilling(payload, agencyMember(17, 'agency_manager'))).payments, 'Billed to the agency');
+  assert.equal((await verificationBilling(payload, { accountType: 'buyer' })).payments, 'No payment required');
+});
+
+test('verifiers must tick the billing checks to approve and can reopen a saved review', async () => {
+  const verifier = { id: 1, collection: 'users', role: 'verifier' };
+  let member = { id: 42, accountType: 'broker', email: 'broker@example.com', credentialStatus: 'pending', profile: {} };
+  const payload = {
+    auth: async () => ({ user: verifier }),
+    findByID: async ({ collection }) => collection === 'users' ? verifier : member,
+    find: async ({ collection }) => ({ docs: collection === 'members' ? [member] : [] }),
+    count: async () => ({ totalDocs: 0 }),
+    create: async () => ({}),
+    update: async ({ data }) => (member = { ...member, ...data }),
+  };
+  const { adminRequest } = services(payload, {}, {
+    './stripe': {}, './trial': { trialProfileOnApproval: () => null }, './promotions': { PROMOTION_ACTIONS: [] },
+    './mailer': { sendCredentialApproval: async () => {}, sendCredentialRejection: async () => {} },
+  })('admin');
+  const checks = { fullName: true, brn: true, expiry: true, membership: true, cardDetails: true, payments: true };
+  const review = (credentialStatus, checks) => adminRequest({
+    action: 'update-member', id: 42, credentialStatus, credentialReview: { checks, reason: 'Review billing' },
+  }, new Headers());
+  for (const key of ['membership', 'cardDetails', 'payments']) {
+    assert.equal((await review('verified', { ...checks, [key]: false })).status, 400);
+  }
+  assert.equal(member.credentialStatus, 'pending');
+  assert.equal((await review('rejected', { fullName: true })).status, 200);
+  assert.equal(member.profile.credentialReview.checks.payments, false);
+  assert.equal((await review('verified', checks)).status, 200);
+  const reopened = await adminRequest({ action: 'member', id: 42 }, new Headers());
+  assert.deepEqual({ ...reopened.data.member.profile.credentialReview.checks }, checks);
+  assert.match(reopened.data.member.billingReview.payments, /No membership payment/);
 });
 
 test('agency email invitations require a new address and broker search requires a matching eligible broker', async () => {

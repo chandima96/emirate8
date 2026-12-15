@@ -1,6 +1,7 @@
 'use client';
 
 import { memberTypeLabel } from '@/lib/memberType';
+import { reviewsReraCard, verificationKeys, verificationLabels, type BillingReview } from '@/lib/memberVerification';
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { Icon } from '@/components/ui/Icon';
@@ -17,9 +18,8 @@ type Member = {
   adminCreated: boolean;
   mobile?: string;
   profile?: Record<string, any>;
+  billingReview: BillingReview;
 };
-
-type Check = { key: string; label: string; submitted: string; ok: boolean; evidence?: any };
 
 async function control(action: string, payload = {}) {
   const response = await fetch('/api/admin', {
@@ -31,57 +31,26 @@ async function control(action: string, payload = {}) {
   return response.json();
 }
 
-function brokerChecks(member: Member): Check[] {
+function documentValues(member: Member): Record<string, string> {
   const profile = member.profile || {};
   const credentials = profile.credentials && typeof profile.credentials === 'object' ? profile.credentials : {};
-  return [
-    { key: 'fullName', label: 'Full Name', submitted: member.name || profile.legalName || 'Name missing', ok: Boolean(member.name) },
-    { key: 'brn', label: 'RERA BRN', submitted: credentials.brn || 'BRN not supplied', ok: Boolean(credentials.brn) },
-    {
-      key: 'expiry',
-      label: 'RERA Expire Date',
-      submitted: credentials.expiry || 'Expiry date not supplied',
-      ok: Boolean(credentials.expiry),
-    },
-  ];
-}
-
-function memberChecks(member: Member): Check[] {
-  const profile = member.profile || {};
-  const credentials = profile.credentials && typeof profile.credentials === 'object' ? profile.credentials : {};
+  if (reviewsReraCard(member)) {
+    return {
+      fullName: member.name || profile.legalName || 'Name missing',
+      brn: credentials.brn || 'BRN not supplied',
+      expiry: credentials.expiry || 'Expiry date not supplied',
+    };
+  }
   const credentialValue = Object.entries(credentials)
     .filter(([key, value]) => value && !/file$/i.test(key))
     .map(([key, value]) => `${key}: ${value}`)
     .join(' · ');
-  return [
-    {
-      key: 'identity',
-      label: 'Identity',
-      submitted: `${member.name || 'Name missing'} · ${profile.legalName || 'Legal name not supplied'}`,
-      ok: Boolean(member.name && profile.legalName),
-    },
-    {
-      key: 'contact',
-      label: 'Contact',
-      submitted: `${member.email || 'Email missing'} · ${member.mobile || 'Mobile missing'}`,
-      ok: Boolean(member.email && member.mobile),
-    },
-    {
-      key: 'credentials',
-      label: 'Professional credentials',
-      submitted: credentialValue || 'No credential values supplied',
-      ok:
-        member.accountType === 'buyer' ||
-        member.accountType === 'developer' ||
-        Boolean(credentialValue && (credentials.cardFile || credentials.licenceFile)),
-    },
-    {
-      key: 'profile',
-      label: 'Profile readiness',
-      submitted: profile.portfolio?.displayName || profile.portfolio?.title || 'Professional profile not started',
-      ok: member.accountType === 'buyer' || member.accountType === 'developer' || Boolean(profile.portfolio),
-    },
-  ];
+  return {
+    identity: `${member.name || 'Name missing'} · ${profile.legalName || 'Legal name not supplied'}`,
+    contact: `${member.email || 'Email missing'} · ${member.mobile || 'Mobile missing'}`,
+    credentials: credentialValue || 'No credential values supplied',
+    profile: profile.portfolio?.displayName || profile.portfolio?.title || 'Professional profile not started',
+  };
 }
 
 function EvidenceView({ value }: { value: any }) {
@@ -296,7 +265,7 @@ export default function MemberVerificationPage() {
     })();
   }, [params.id, router]);
 
-  const reviewingBroker = member?.accountType === 'broker' || member?.profile?.agency?.agencyRole === 'agency_broker';
+  const reviewingBroker = member && reviewsReraCard(member);
 
   const decide = async (status: 'verified' | 'rejected') => {
     if (!member) return;
@@ -304,9 +273,8 @@ export default function MemberVerificationPage() {
       setError('Enter a reason so the member knows what must be corrected.');
       return;
     }
-    const checks = reviewingBroker ? brokerChecks(member) : memberChecks(member);
-    if (status === 'verified' && !checks.every((check) => checkedFields[check.key] === true)) {
-      setError('Tick every verification field after comparing it with the document.');
+    if (status === 'verified' && !verificationKeys(member).every((key) => checkedFields[key] === true)) {
+      setError('Tick each verification item before approving this member.');
       return;
     }
     setBusy(true);
@@ -355,7 +323,8 @@ export default function MemberVerificationPage() {
   }
 
   const credentials = member.profile?.credentials && typeof member.profile.credentials === 'object' ? member.profile.credentials : {};
-  const checks = reviewingBroker ? brokerChecks(member) : memberChecks(member);
+  const documents = documentValues(member);
+  const values = { ...documents, ...member.billingReview };
 
   return (
     <ControlShell {...shell} crumbs={[{ label: 'Verifications', href: sectionUrl('verification') }, { label: member.name || 'Review' }]}>
@@ -363,7 +332,7 @@ export default function MemberVerificationPage() {
         <div className="min-w-0">
           <p className="eyebrow text-sage-deep">Verification review</p>
           <h1 className="mt-2 font-display text-[30px] font-semibold leading-tight">{member.name}&apos;s evidence</h1>
-          <p className="mt-2 text-sm text-muted">Compare the submitted registration values with the uploaded evidence.</p>
+          <p className="mt-2 text-sm text-muted">Review the evidence and tick each item you have checked.</p>
         </div>
         <div className="flex items-center gap-3">
           <span className={`badge ${member.credentialStatus === 'verified' ? 'badge-ok' : member.credentialStatus === 'rejected' ? 'badge-danger' : 'badge-warn'}`}>
@@ -399,35 +368,28 @@ export default function MemberVerificationPage() {
         </section>
 
         <section className="rounded-2xl border border-line bg-white p-5 sm:p-6">
-          <p className="eyebrow">Submitted values</p>
-          <h2 className="mt-2 font-display text-2xl font-semibold">
-            {reviewingBroker ? 'RERA card checks' : 'Member checks'}
-          </h2>
-          <p className="mt-2 text-sm text-muted">
-            {reviewingBroker ? 'Check these three values directly against the card.' : 'Review the submitted data and available evidence.'}
-          </p>
+          <h2 className="font-display text-2xl font-semibold">Verification checklist</h2>
           <div className="mt-6 space-y-3">
-            {checks.map((check) => (
-              <label key={check.key} className={`block cursor-pointer rounded-lg border p-4 ${checkedFields[check.key] ? 'border-sage/30 bg-sage/10' : 'border-amber-300/50 bg-amber-50'}`}>
+            {verificationKeys(member).map((key) => (
+              <label key={key} className={`block cursor-pointer rounded-lg border p-4 ${checkedFields[key] ? 'border-sage/30 bg-sage/10' : 'border-amber-300/50 bg-amber-50'}`}>
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <input
                       type="checkbox"
                       className="h-5 w-5 accent-sage-deep"
-                      checked={checkedFields[check.key] === true}
-                      onChange={(event) => setCheckedFields((current) => ({ ...current, [check.key]: event.target.checked }))}
+                      checked={checkedFields[key] === true}
+                      onChange={(event) => setCheckedFields((current) => ({ ...current, [key]: event.target.checked }))}
                     />
-                    <p className="font-semibold">{check.label}</p>
+                    <p className="font-semibold">{verificationLabels[key]}</p>
                   </div>
-                  <Icon name={checkedFields[check.key] ? 'check-circle' : 'exclamation-circle'} className={checkedFields[check.key] ? 'text-sage-deep' : 'text-amber-700'} />
+                  <Icon name={checkedFields[key] ? 'check-circle' : 'exclamation-circle'} className={checkedFields[key] ? 'text-sage-deep' : 'text-amber-700'} />
                 </div>
-                <p className="mt-2 text-[10px] font-semibold tracking-[.12em] text-muted uppercase">Filled during registration</p>
-                <p className="mt-1 text-sm font-semibold">{check.submitted}</p>
-                {reviewingBroker && <p className="mt-2 text-xs text-muted">Compare with the RERA card shown beside this panel.</p>}
+                <p className="mt-2 text-[10px] font-semibold tracking-[.12em] text-muted uppercase">{Object.hasOwn(documents, key) ? 'Submitted details' : key === 'payments' ? 'Latest payment record' : 'Billing record'}</p>
+                <p className="mt-1 text-sm font-semibold">{values[key]}</p>
+                {reviewingBroker && Object.hasOwn(documents, key) && <p className="mt-2 text-xs text-muted">Compare with the RERA card shown beside this panel.</p>}
               </label>
             ))}
           </div>
-          <p className="mt-4 text-xs text-muted">Tick a field only after confirming it matches the uploaded document.</p>
         </section>
       </div>
 

@@ -49,14 +49,14 @@ export type Payment = {
   transactionDate: string;
   status: string;
 };
-export function paymentSource(payment: Payment): StripeMode | 'manual' {
+export function paymentSource(payment: Pick<Payment, 'recordedBy' | 'reference'>): StripeMode | 'manual' {
   if (payment.recordedBy === 'stripe-live') return 'live';
   if (payment.recordedBy === 'stripe-test') return 'test';
   if (payment.recordedBy === 'stripe') return checkoutMode(payment.reference);
   return 'manual';
 }
 
-export function paymentSourceLabel(payment: Payment) {
+export function paymentSourceLabel(payment: Pick<Payment, 'recordedBy' | 'reference'>) {
   const source = paymentSource(payment);
   return source === 'manual' ? 'Manually recorded' : billingSources[source];
 }
