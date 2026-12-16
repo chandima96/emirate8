@@ -8,7 +8,8 @@ import { memberPlan } from './planLimits';
 import { agencyAccount } from './agencyAccount';
 import { isAgencyViewer, AGENCY_READ_ONLY } from '../memberType';
 
-/* AI credits: 1 credit = 1,000 input-token equivalents (≈ US$0.001 on Claude Haiku 4.5).
+/* AI credits: 1 credit = US$0.001 of Claude spend, priced by the model that ran the call (1,000 input
+ * tokens on Claude Haiku 4.5, 250 on Opus 5.5; rates in src/lib/aiCreditMath.ts).
  * Balances are never stored: each account's monthly allowance minus the credits in its `ai-usage`
  * rows for the current month. Agency seats draw from the agency owner's pool. See AI-credits.md. */
 
@@ -130,7 +131,7 @@ export async function recordAiUsage(ctx: AiContext | null, entry: { feature: AiF
         cacheCreationTokens: usage.cache_creation_input_tokens || 0,
         cacheReadTokens: usage.cache_read_input_tokens || 0,
         webFetchRequests: usage.server_tool_use?.web_fetch_requests || 0,
-        credits: creditsFromUsage(usage),
+        credits: creditsFromUsage(usage, entry.model),
         status: entry.status,
         requestId: entry.requestId || '',
       } as any,

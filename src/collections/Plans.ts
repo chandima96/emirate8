@@ -25,7 +25,7 @@ export const Plans: CollectionConfig = {
     { name: 'price', type: 'number', min: 0, label: 'Monthly Price (AED)' },
     { name: 'seats', type: 'number', label: 'User Seats (null = unlimited)' },
     { name: 'listings', type: 'number', label: 'Active Listings Limit (null = unlimited)' },
-    { name: 'aiCredits', type: 'number', min: 0, label: 'AI Credits per Month', admin: { description: '1 credit ≈ 1,000 input tokens (output counts 5×). Agency and developer seats share the account allowance.' } },
+    { name: 'aiCredits', type: 'number', min: 0, label: 'AI Credits per Month', admin: { description: '1 credit = US$0.001 of AI spend (≈ 1,000 input tokens on Haiku 4.5; fewer on pricier models such as Opus 5.5 for SEO). Agency and developer seats share the account allowance.' } },
     {
       name: 'features',
       type: 'array',

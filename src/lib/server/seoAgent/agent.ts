@@ -27,7 +27,22 @@ import type { SeoTarget } from '@/lib/seoAgent/facts';
  * description; there is no live page to check yet).
  */
 
-export const seoAgentModel = () => process.env.SEO_AGENT_MODEL || 'claude-opus-5-5';
+// Haiku 5.5 matched Opus 5.5 on accuracy in a 10-listing comparison (2026-12-16) at about 1/15th of the cost;
+// the validator in src/lib/seoAgent/validate.ts guards numbers and claims whichever model runs.
+export const seoAgentModel = () => process.env.SEO_AGENT_MODEL || 'claude-haiku-5-5';
+
+/** Request options that only some models accept, so SEO_AGENT_MODEL can name any current model:
+ * `effort` is rejected by Haiku 4.5 and older; server-side refusal fallbacks exist only for the
+ * Opus 5+, Sonnet 5.5, Fable and Mythos models (not Haiku 5.5). */
+export function modelRequestOptions(model: string) {
+  const id = model.toLowerCase();
+  const effort = !/claude-(?:haiku-4|sonnet-4-5|opus-4-[015]|3)/.test(id);
+  const fallbacks = /claude-(?:opus-5|sonnet-5-5|fable|mythos)/.test(id);
+  return {
+    ...(effort ? { output_config: { effort: 'medium' as const } } : {}),
+    ...(fallbacks ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
+  };
+}
 
 /** Model turns per page: enough for area facts, a page check, one save and two corrections. */
 const MAX_TURNS = 6;
@@ -204,11 +219,9 @@ export async function runSeoAgentFor(
       {
         model,
         max_tokens: 16000,
-        // Opus 5.5 always thinks; effort sets how much. This is short, well-specified writing.
-        output_config: { effort: 'medium' },
-        // On a safety decline, the API re-runs the request on a fallback model it picks by category.
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
+        // Medium effort: this is short, well-specified writing. Where the model supports it, a safety
+        // decline is re-run by the API on a fallback model it picks by category.
+        ...(modelRequestOptions(model) as any),
         system: [
           { type: 'text', text: SYSTEM, ...(extra ? {} : { cache_control: { type: 'ephemeral' as const } }) },
           ...(extra ? [{ type: 'text' as const, text: extra, cache_control: { type: 'ephemeral' as const } }] : []),

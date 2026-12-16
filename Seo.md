@@ -124,7 +124,7 @@ The agent writes a title, meta description and FAQ for every public property and
 
 ### Model
 
-`claude-opus-5-5` at medium effort, with server-side refusal fallback (`fallbacks: "default"`). Change it with `SEO_AGENT_MODEL`. It uses the official `@anthropic-ai/sdk` (pinned to 1.5.0) and `ANTHROPIC_API_KEY`.
+`claude-haiku-5-5` at medium effort (switched from `claude-opus-5-5` on 2026-12-16: equal accuracy on a 10-listing comparison, ~2.5 credits per listing instead of ~37). Change it with `SEO_AGENT_MODEL`; models that support it (Opus 5+, Sonnet 5.5, Fable, Mythos) also get server-side refusal fallback (`fallbacks: "default"`). It uses the official `@anthropic-ai/sdk` (pinned to 1.5.0) and `ANTHROPIC_API_KEY`.
 
 ### Triggers (no schedule)
 
