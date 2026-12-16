@@ -4,6 +4,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import * as crypto from 'node:crypto';
 import { test } from 'node:test';
+import { PGlite } from '@electric-sql/pglite';
 import ts from 'typescript';
 import * as payloadCookies from 'payload/shared';
 
@@ -22,7 +23,7 @@ function services(payload, config = {}, overrides = {}) {
       if (id === 'node:crypto') return crypto;
       if (id === '@/lib/agencyBrokerReview') return load('../agencyBrokerReview');
       if (id === '@/config/plans') return load('../../config/plans');
-      if (id === '@/lib/payloadCacheHooks') return { invalidateCmsCache: async () => {} };
+      if (id === '@/lib/payloadCacheHooks') return { invalidateCmsCache: async () => {}, expireAccountPages: () => {} };
       if (id === 'next/server') return { NextResponse: Response };
       if (id === '@payloadcms/db-postgres') return { sql: (parts) => parts.join('?') };
       if (id === '@/lib/propertyBrokers') return load('../propertyBrokers');
@@ -49,7 +50,9 @@ test('workspace and session member context rejects suspended members and other c
     findByID: async () => ({ id: 42, isSuspended: true }),
   });
   const staff = services({ auth: async () => ({ user: { id: 42, collection: 'users' } }) });
-  for (const load of [suspended, staff]) {
+  const deleted = services({ auth: async () => ({ user: { id: 42, collection: 'members' } }), findByID: async () => null });
+  assert.equal((await deleted('session').updateSession({ name: 'Stale request' }, headers)).status, 401);
+  for (const load of [suspended, staff, deleted]) {
     assert.equal(await load('memberContext').getMemberContext(headers), null);
     assert.equal((await load('session').getSession(headers)).data.user, null);
   }
@@ -389,7 +392,8 @@ test('anonymous callers cannot change accounts, delete accounts, or update enqui
   const headers = new Headers();
   for (const response of await Promise.all([
     load('session').updateSession({ name: 'Another Person' }, headers),
-    load('session').deleteAccount({ password: 'anything' }, headers),
+    load('accountLifecycle').deleteAccount({ password: 'anything' }, headers),
+    load('accountLifecycle').deactivateAccount({ password: 'anything' }, headers),
     load('enquiries').updateEnquiryStatus({ id: '1', status: 'closed' }, headers),
   ]))
     assert.equal(response.status, 401);
@@ -469,8 +473,131 @@ test('account deletion requires the correct password before any records are dele
       assert.fail('Must not delete records');
     },
   });
-  const response = await load('session').deleteAccount({ password: 'wrong' }, new Headers());
+  const response = await load('accountLifecycle').deleteAccount({ password: 'wrong' }, new Headers());
   assert.equal(response.status, 401);
+});
+
+test('inactive members cannot obtain password or Google sessions or use a previously issued session', async () => {
+  const inactive = { id: 9, isSuspended: true, sessions: [{ id: 'previous-session' }] };
+  const load = services({}, {}, { payload: { APIError: Error }, crypto });
+  const hooks = load('../../collections/Members').Members.hooks;
+  assert.throws(() => hooks.beforeLogin[0]({ user: inactive }), /inactive/);
+  assert.equal(hooks.afterRead[0]({ doc: inactive }).sessions.length, 0);
+  const active = { ...inactive, isSuspended: false };
+  assert.equal(hooks.afterRead[0]({ doc: active }).sessions.length, 1);
+  const payload = { db: { findOne: async () => inactive } };
+  assert.equal(await load('googleSignIn').signInWithoutPassword(payload, { slug: 'members' }, inactive.id), null);
+});
+
+test('self-service account closure preserves shared inventory and rolls back when billing fails', async (t) => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  let actor = 1;
+  const config = { collections: [{ slug: 'members', auth: { cookies: {}, tokenExpiration: 7200 } }] };
+  const pool = {
+    query: (sql, args) => db.query(sql, args),
+    connect: async () => ({ query: (sql, args) => db.query(sql, args), release() {} }),
+  };
+  const payload = {
+    db: { pool },
+    auth: async () => ({ user: { id: actor, collection: 'members' } }),
+    findByID: async ({ id }) => (await db.query(
+      'SELECT id, email, profile, account_type AS "accountType", is_suspended AS "isSuspended" FROM members WHERE id = $1', [id],
+    )).rows[0],
+    login: async ({ data }) => {
+      assert.equal(data.email, 'member' + actor + '@example.test');
+      if (data.password !== 'test-password') throw new Error('Incorrect password');
+    },
+  };
+  let stripeOwner = 'unrelated';
+  const cancelled = [];
+  const stripe = { subscriptions: {
+    retrieve: async () => ({ metadata: { memberId: stripeOwner }, status: 'active' }),
+    cancel: async (id) => cancelled.push(id),
+  } };
+  const load = services(payload, config, { './stripe': { getStripe: () => stripe } });
+  for (const migration of load('../../migrations/index').migrations) {
+    await migration.up({ db: { execute: (sql) => db.exec(sql) } });
+  }
+  await db.exec(`
+    INSERT INTO members (id, name, email, account_type, profile) VALUES
+      (1, 'Team broker', 'member1@example.test', 'agency', '{"agency":{"agencyRole":"agency_broker"}}'),
+      (2, 'Developer', 'member2@example.test', 'developer', '{"billing":{"subscriptionId":"sub_2"}}'),
+      (3, 'Buyer', 'member3@example.test', 'buyer', '{}');
+    INSERT INTO agencies (id, name, slug) VALUES (7, 'Agency', 'agency');
+    INSERT INTO brokers (id, name, slug, app_data) VALUES (10, 'Broker', 'broker', '{"ownerMemberId":1}');
+    INSERT INTO properties (id, title, slug, area, type, purpose, price, owner_developer_id, owner_agency_id, app_data) VALUES
+      (11, 'Broker listing', 'broker-listing', 'Area', 'Apartment', 'sale', 100, NULL, NULL, '{"ownerMemberId":"1"}'),
+      (12, 'Developer listing', 'developer-listing', 'Area', 'Apartment', 'sale', 100, 2, NULL, NULL),
+      (13, 'Agency listing', 'agency-listing', 'Area', 'Apartment', 'sale', 100, NULL, 7, '{"ownerMemberId":1}');
+    INSERT INTO properties_rels (parent_id, path, brokers_id) VALUES (12, 'brokers', 10), (13, 'brokers', 10);
+    INSERT INTO member_state (member_id, key, state) VALUES (1, 'data:1', '{}'), (2, 'data:2', '{}');
+    INSERT INTO members_sessions (_order, _parent_id, id, expires_at) VALUES
+      (1, 1, 'one', now() + interval '1 day'), (2, 1, 'two', now() + interval '1 day'), (1, 2, 'three', now() + interval '1 day');
+    INSERT INTO enquiries (name, email, message, broker_member_id, agency_id) VALUES
+      ('Buyer', 'buyer@example.test', 'Personal enquiry', 1, NULL), ('Buyer', 'buyer@example.test', 'Agency enquiry', 1, 7);
+    INSERT INTO api_feeds (member_id) VALUES (1);
+    INSERT INTO broker_agency_memberships (member_id, agency_id) VALUES (1, 7);
+  `);
+  const { deactivateAccount, deleteAccount } = load('accountLifecycle');
+  const body = { password: 'test-password', id: 3 };
+  const headers = new Headers();
+  const values = async (sql) => (await db.query(sql)).rows.map((row) => Object.values(row)[0]);
+  const inactiveProperties = () => load('activeInventory').activeInventoryAccess('properties')({ req: { payload } });
+  const assertSignedOut = (res) => {
+    assert.equal(res.status, 200);
+    assert.equal(res.cookie.name, 'payload-token');
+    assert.ok(Date.parse(res.cookie.expires) < Date.now());
+  };
+
+  actor = 3;
+  assert.equal((await deactivateAccount(body, headers)).status, 403);
+  actor = 1;
+  assert.equal((await deactivateAccount({ password: 'wrong' }, headers)).status, 401);
+  assertSignedOut(await deactivateAccount(body, headers));
+  assert.deepEqual(await values('SELECT id FROM members WHERE is_suspended'), [1]);
+  assert.deepEqual(await values('SELECT id FROM members_sessions'), ['three']);
+  assert.deepEqual(await values('SELECT member_id FROM member_state ORDER BY 1'), [1, 2]);
+  assert.deepEqual(Array.from((await inactiveProperties()).id.not_in), [11]);
+  const inventory = load('activeInventory');
+  const visible = await inventory.findActiveInventory({
+    ...payload, find: async ({ where }) => {
+      assert.deepEqual(Array.from(where.and[1].id.not_in), [11]);
+      return { docs: [{ id: 12, brokers: [{ id: 10 }, { id: 20 }] }] };
+    },
+  }, { collection: 'properties' });
+  assert.deepEqual(visible.docs[0].brokers, [{ id: 20 }]);
+  assert.equal((await deleteAccount(body, headers)).status, 403);
+  await db.query('UPDATE members SET is_suspended = false WHERE id = 1');
+  assert.equal(await inactiveProperties(), true);
+
+  assertSignedOut(await deleteAccount(body, headers));
+  assert.deepEqual(await values('SELECT id FROM properties ORDER BY id'), [12, 13]);
+  assert.deepEqual(await values('SELECT message FROM enquiries'), ['Agency enquiry']);
+  assert.deepEqual(await values('SELECT member_id FROM member_state'), [2]);
+  assert.deepEqual(await values('SELECT id FROM brokers'), []);
+  assert.deepEqual(await values('SELECT id FROM properties_rels'), []);
+  assert.deepEqual(await values('SELECT id FROM api_feeds'), []);
+  assert.deepEqual(await values('SELECT member_id FROM broker_agency_memberships'), []);
+
+  actor = 2;
+  assertSignedOut(await deactivateAccount(body, headers));
+  assert.deepEqual(Array.from((await inactiveProperties()).id.not_in), [12]);
+  await db.query('UPDATE members SET is_suspended = false WHERE id = 2');
+  assert.equal((await deleteAccount(body, headers)).status, 503);
+  assert.deepEqual(cancelled, []);
+  assert.deepEqual(await values('SELECT member_id FROM member_state'), [2]);
+  assert.deepEqual(await values('SELECT id FROM properties ORDER BY id'), [12, 13]);
+  stripeOwner = '2';
+  assertSignedOut(await deleteAccount(body, headers));
+  assert.deepEqual(cancelled, ['sub_2']);
+  assert.deepEqual(await values('SELECT id FROM members'), [3]);
+  assert.deepEqual(await values('SELECT id FROM properties'), [13]);
+
+  // A late mirror write or a historical orphan must never bring a deleted member back into the directory.
+  await db.query("INSERT INTO brokers (id, name, slug, app_data) VALUES (50, 'Old profile', 'old', '{\"ownerMemberId\":1}')");
+  const hiddenBrokers = await inventory.activeInventoryAccess('brokers')({ req: { payload } });
+  assert.deepEqual(Array.from(hiddenBrokers.id.not_in), [50]);
 });
 
 test('invalid public submissions fail validation before creating records', async () => {
@@ -486,6 +613,7 @@ test('invalid public submissions fail validation before creating records', async
 
 function enquiryPayload(members, created, property = { ownerAgency: 7 }) {
   return {
+    db: { pool: { query: async () => ({ rows: [{ properties: [], brokers: [] }] }) } },
     auth: async () => ({ user: null }),
     find: async ({ collection, where }) => {
       if (collection === 'members') return { docs: members.filter((m) => String(m.id) === String(where.id.equals)) };
@@ -556,7 +684,7 @@ test('a broker on two agency teams uses the broker dashboard and enquiries reach
   const payload = enquiryPayload([member], created);
   const load = services({
     ...payload,
-    db: { pool: { query: async (_sql, [memberId, agencyId]) => ({ rowCount: memberId === 6 && Number(agencyId) === 7 ? 1 : 0 }) } },
+    db: { pool: { query: async (sql, args) => args ? { rowCount: args[0] === 6 && Number(args[1]) === 7 ? 1 : 0 } : payload.db.pool.query(sql) } },
   });
   assert.equal(load('session').toAppUser(member).type, 'broker');
   assert.equal(load('roleWorkspace/member').memberRole(member), 'broker');

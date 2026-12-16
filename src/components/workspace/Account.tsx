@@ -1,5 +1,6 @@
 'use client';
 
+import { agencyBrokerReview } from '@/lib/agencyBrokerReview';
 import { userMessage } from '@/lib/userError';
 import { verificationLabels } from '@/lib/memberVerification';
 import { MEMBER_TYPE_SHORT, memberType, isAgencyViewer } from '@/lib/memberType';
@@ -16,7 +17,7 @@ import {
   counts,
   currentUser,
   data,
-  deleteUser,
+  closeUserAccount,
   fmtDate,
   inbox,
   log,
@@ -606,7 +607,12 @@ function Credentials({ user }) {
 }
 
 /* ---------- Login & security ---------- */
-function DeleteModal({ open, onClose }) {
+type AccountOperation = 'deactivate' | 'delete';
+
+function AccountClosureModal({ operation, onClose }: { operation: AccountOperation; onClose: () => void }) {
+  const deleting = operation === 'delete';
+  const label = deleting ? 'Delete' : 'Deactivate';
+  const [busy, setBusy] = useState(false);
   const [f, setF] = useState({ confirm: '', pw: '' });
   const [err, setErr] = useState<Record<string, string>>({});
   const set = (k) => (e) => {
@@ -616,24 +622,24 @@ function DeleteModal({ open, onClose }) {
   const submit = async (e) => {
     e.preventDefault();
     const er: Record<string, string> = {};
-    if (f.confirm.trim() !== 'DELETE') er.confirm = 'Type DELETE in capital letters.';
+    if (busy) return;
+    if (deleting && f.confirm.trim() !== 'DELETE') er.confirm = 'Type DELETE in capital letters.';
     if (!f.pw) er.pw = 'Enter your password.';
     setErr(er);
     if (Object.keys(er).length) return;
-    const u = currentUser();
+    setBusy(true);
     try {
-      await deleteUser(u.id, f.pw);
-      // Full reload on purpose: the session is gone and the workspace guard must not redirect first.
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      window.location.href = '/?deleted=1';
+      await closeUserAccount(operation, f.pw);
+      window.location.replace(deleting ? '/?deleted=1' : '/?deactivated=1');
     } catch (error) {
-      setErr({ pw: userMessage(error, 'Could not delete the account.') });
+      setErr({ pw: userMessage(error, 'Could not complete your request.') });
+      setBusy(false);
     }
   };
   return (
     <Modal
-      open={open}
-      onClose={onClose}
+      open
+      onClose={() => { if (!busy) onClose(); }}
       role="alertdialog"
       labelledBy="del-title"
       panelClassName="p-6"
@@ -641,22 +647,25 @@ function DeleteModal({ open, onClose }) {
       panelProps={{ noValidate: true, onSubmit: submit }}
     >
       <h2 id="del-title" className="h4 text-danger">
-        Delete your account?
+        {label} your account?
       </h2>
       <p className="mt-2 text-[13px] leading-[1.6] text-muted">
-        Your account, public portfolio, listings and broker enquiries will be permanently removed from the platform.
-        Published listings disappear from search immediately.
+        {deleting
+          ? 'Your account will be permanently deleted. Any linked membership subscription will be cancelled.'
+          : 'Your public profile and your listings will be hidden, and you’ll be signed out on all devices. Contact support to reactivate your account. Any paid membership continues to renew.'}
       </p>
-      <Field id="del-confirm" label="Type DELETE to confirm" error={err.confirm} className="mt-4">
-        <input
-          id="del-confirm"
-          className="input"
-          autoComplete="off"
-          value={f.confirm}
-          onChange={set('confirm')}
-          {...invalidProps('del-confirm', err.confirm)}
-        />
-      </Field>
+      {deleting && (
+        <Field id="del-confirm" label="Type DELETE to confirm" error={err.confirm} className="mt-4">
+          <input
+            id="del-confirm"
+            className="input"
+            autoComplete="off"
+            value={f.confirm}
+            onChange={set('confirm')}
+            {...invalidProps('del-confirm', err.confirm)}
+          />
+        </Field>
+      )}
       <Field id="del-pw" label="Current password" error={err.pw} className="mt-3">
         <input
           id="del-pw"
@@ -669,22 +678,23 @@ function DeleteModal({ open, onClose }) {
         />
       </Field>
       <div className="mt-6 flex justify-end gap-2">
-        <button type="button" className="btn btn-outline" onClick={onClose}>
+        <button type="button" className="btn btn-outline" onClick={onClose} disabled={busy}>
           Cancel
         </button>
-        <button type="submit" className="btn btn-danger">
-          Delete account
+        <button type="submit" className="btn btn-danger" disabled={busy} aria-busy={busy}>
+          {busy ? (deleting ? 'Deleting…' : 'Deactivating…') : label + ' account'}
         </button>
       </div>
     </Modal>
   );
 }
 
-function Security({ user }) {
+function AccountSecurity({ user }) {
   const { toast, confirm } = useFeedback();
   const [pw, setPw] = useState({ cur: '', n1: '', n2: '' });
   const [pwErr, setPwErr] = useState<Record<string, string>>({});
-  const [delOpen, setDelOpen] = useState(false);
+  const [operation, setOperation] = useState<AccountOperation | null>(null);
+  const professional = ['broker', 'developer'].includes(user.type);
   const [s0] = useState(session);
 
   // Google sign-ups have no password of their own until they create one; then they can use either.
@@ -864,19 +874,31 @@ function Security({ user }) {
               Download
             </button>
           </div>
+          {professional && (
+            <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+              <div>
+                <p className="text-[13px] font-semibold text-ink">Deactivate account</p>
+                <p className="text-xs text-muted">Hide your profile and listings until you reactivate through support.</p>
+              </div>
+              <button type="button" className="btn btn-outline btn-sm" disabled={googleOnly} onClick={() => setOperation('deactivate')}>
+                Deactivate account
+              </button>
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-3 p-4">
             <div>
               <p className="text-[13px] font-semibold text-danger">Delete account</p>
               <p className="text-xs text-muted">
-                Permanently removes your account, public portfolio, listings and enquiries from the platform.
+                {professional ? 'Permanently delete your account, public profile, owned listings and personal broker inbox.' : 'Permanently delete your account.'}
               </p>
             </div>
-            <button type="button" className="btn btn-danger btn-sm" disabled={isAgencyViewer(user)} onClick={() => setDelOpen(true)}>
+            <button type="button" className="btn btn-danger btn-sm" disabled={isAgencyViewer(user) || googleOnly} onClick={() => setOperation('delete')}>
               <Icon name="trash3" />
               Delete account
             </button>
           </div>
         </div>
+        {googleOnly && <p className="mt-4 text-xs text-muted">Create a password above to confirm account changes.</p>}
         <p className="mt-4 text-xs text-muted">
           Need to clear your workspace?{' '}
           <button type="button" className="underline" disabled={isAgencyViewer(user)} onClick={reset}>
@@ -885,7 +907,7 @@ function Security({ user }) {
           from Supabase.
         </p>
       </div>
-      {delOpen && <DeleteModal open onClose={() => setDelOpen(false)} />}
+      {operation && <AccountClosureModal operation={operation} onClose={() => setOperation(null)} />}
     </section>
   );
 }
@@ -1239,6 +1261,8 @@ export function Account() {
   useStoreVersion();
   const [tab, go] = useHashTabs(TABS);
   const user = currentUser();
+  if (!user) return null;
+  if (agencyBrokerReview(user)) return <AccountSecurity user={user} />;
   const cs = credentialsSubmitted(user) ? credText(user) : ['Not submitted', 'badge-warn'];
   return (
     <div className="mx-auto max-w-[1100px]">
@@ -1277,7 +1301,7 @@ export function Account() {
             <Credentials user={user} />
           </div>
           <div hidden={tab !== 'security'}>
-            <Security user={user} />
+            <AccountSecurity user={user} />
           </div>
           <div hidden={tab !== 'privacy'}>
             <Privacy user={user} />

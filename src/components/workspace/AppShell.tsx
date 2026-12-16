@@ -79,7 +79,7 @@ export function AppShell({ children }) {
     if (!ready) return;
     if (!user) router.replace('/unauthorized?next=' + encodeURIComponent(pathname + window.location.search));
     else if (user.mustChangePassword && pathname !== '/change-password') router.replace('/change-password?next=' + encodeURIComponent('/dashboard'));
-    else if (review && pathname !== reviewPath) router.replace(reviewPath);
+    else if (review && pathname !== reviewPath && pathname !== '/account') router.replace(reviewPath);
     else if (!review && pathname === '/agency-verification') router.replace('/dashboard');
     else if (viewer && pathname === '/developer-dashboard') router.replace('/agency-dashboard');
     else if (viewer && listingEditor) router.replace(pathname === '/listings/new' ? '/listings' : pathname.replace(/\/edit\/?$/, ''));
@@ -209,17 +209,22 @@ export function AppShell({ children }) {
     return <WorkspacePageSkeleton pathname="/dashboard" role={role} />;
   }
   if (ready && user && (review || pathname === '/agency-verification')) {
-    if (user.mustChangePassword || pathname !== reviewPath || !review) return <WorkspacePageSkeleton pathname={pathname} role={role} />;
+    if (user.mustChangePassword || (pathname !== reviewPath && pathname !== '/account') || !review) return <WorkspacePageSkeleton pathname={pathname} role={role} />;
     return (
       <>
         <header className="border-b border-line bg-white">
           <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
             <Wordmark />
-            <button type="button" className="btn btn-outline" onClick={logout}>Sign out</button>
+            <div className="flex items-center gap-3">
+              <Link className="link text-sm" href={pathname === '/account' ? reviewPath : '/account#security'}>
+                {pathname === '/account' ? 'Back to verification' : 'Account settings'}
+              </Link>
+              <button type="button" className="btn btn-outline" onClick={logout}>Sign out</button>
+            </div>
           </div>
         </header>
         <main id="main" className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-12">
-          {review === 'submit' ? children : (
+          {pathname === '/account' || review === 'submit' ? children : (
             <BrokerRegistrationPanel agencyName={user.agency?.name} step="review">
               <span className="mb-5 grid size-12 place-items-center rounded-full bg-surface-mint text-success">
                 <Icon name="hourglass-split" className="h-6 w-6" />
@@ -450,7 +455,7 @@ export function AppShell({ children }) {
           )}
         </div>
       </header>
-      <main id="main" className="px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <main id="main" className="workspace-main px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         {!allowed || (viewer && (listingEditor || pathname === '/developer-dashboard')) ? <WorkspacePageSkeleton pathname={pathname} role={role} /> : role === 'agency' ? (
           <AgencyWorkspaceProvider key={JSON.stringify([user.id, user.agency?.agencyId || user.agencyId])}>
             {!viewer && <PortfolioCompletionBanner user={user} agency />}

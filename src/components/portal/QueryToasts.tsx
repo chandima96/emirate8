@@ -15,7 +15,8 @@ export function QueryToasts() {
     setTimeout(() => {
       if (q.get('welcome'))
         toast('Welcome to Emirate08 — your buyer account is ready. Save properties with the heart icon.');
-      if (q.get('deleted')) toast('Your account and its data were deleted.', { icon: 'trash3' });
+      if (q.get('deactivated')) toast('Your account has been deactivated.');
+      if (q.get('deleted')) toast('Your account has been deleted.', { icon: 'trash3' });
       if (q.get('workspace'))
         toast(
           <>

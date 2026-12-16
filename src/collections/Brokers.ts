@@ -1,3 +1,4 @@
+import { activeInventoryAccess } from '../lib/server/activeInventory';
 import type { CollectionConfig } from 'payload';
 import { invalidateCmsCache } from '@/lib/payloadCacheHooks';
 import { indexNowBroker } from '@/lib/server/indexNow';
@@ -9,7 +10,7 @@ export const Brokers: CollectionConfig = {
     defaultColumns: ['name', 'reraNumber', 'agency', 'verified', 'updatedAt'],
   },
   access: {
-    read: () => true,
+    read: activeInventoryAccess('brokers'),
     create: ({ req: { user } }) => user?.collection === 'users',
     update: ({ req: { user } }) => user?.collection === 'users',
     delete: ({ req: { user } }) => user?.collection === 'users',

@@ -56,7 +56,8 @@ export async function updateSession(patch: unknown, requestHeaders: Headers) {
   }
 
   if (!isRecord(patch)) return result({ error: 'Invalid account update.' }, { status: 400 });
-  const actor = await payload.findByID({ collection: 'members', id: user.id, overrideAccess: true });
+  const actor = await payload.findByID({ collection: 'members', id: user.id, overrideAccess: true, disableErrors: true });
+  if (!actor) return result({ error: 'Authentication required.' }, { status: 401 });
   if (actor.isSuspended) return result({ error: 'Account suspended.' }, { status: 403 });
   if (isAgencyViewer(actor)) return result({ error: AGENCY_READ_ONLY }, { status: 403 });
   const shared = isAgencySeat(actor) && (patch.scope === 'agency' || 'credentials' in patch);
@@ -241,37 +242,4 @@ export async function applyProfessionalUpgrade(
   });
   await syncMemberBroker(payload, updated);
   return updated as Record<string, any>;
-}
-
-export async function deleteAccount(body: unknown, requestHeaders: Headers) {
-  const config = await configPromise;
-  const payload = await getPayload({ config });
-  const { user } = await payload.auth({ headers: requestHeaders });
-  if (!user || user.collection !== 'members') {
-    return result({ error: 'Authentication required.' }, { status: 401 });
-  }
-
-  if (!isRecord(body)) return result({ error: 'Current password is required.' }, { status: 400 });
-  if (typeof body.password !== 'string' || !body.password) {
-    return result({ error: 'Current password is required.' }, { status: 400 });
-  }
-  const member = await payload.findByID({ collection: 'members', id: user.id, overrideAccess: true });
-  if (isAgencyViewer(member)) return result({ error: AGENCY_READ_ONLY }, { status: 403 });
-  try {
-    await payload.login({
-      collection: 'members',
-      data: { email: member.email, password: body.password },
-      overrideAccess: true,
-    });
-  } catch {
-    return result({ error: 'Current password is incorrect.' }, { status: 401 });
-  }
-
-  await payload.delete({
-    collection: 'member-state',
-    where: { member: { equals: user.id } },
-    overrideAccess: true,
-  });
-  await payload.delete({ collection: 'members', id: user.id, overrideAccess: true });
-  return result({ ok: true });
 }

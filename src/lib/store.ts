@@ -1,6 +1,7 @@
 import { userMessage } from '@/lib/userError';
 import {
   updateAccountAction,
+  deactivateAccountAction,
   deleteAccountAction,
   authenticateAction,
   createEnquiryAction,
@@ -367,14 +368,12 @@ export async function submitCredentials(credentials, extra = {}) {
   write('session', { userId: activeUser.id });
   return activeUser;
 }
-export async function deleteUser(id, password) {
-  if (!activeUser || activeUser.id !== id) return false;
-  const result = await deleteAccountAction(password);
-  if (!result.ok) {
-    throw new Error(result?.error || `Account deletion failed (${result.status}).`);
-  }
-  signOut();
-  return true;
+export async function closeUserAccount(operation: 'deactivate' | 'delete', password: string) {
+  if (!activeUser) throw new Error('Sign in to manage your account.');
+  await accountSaveQueue;
+  const result = operation === 'deactivate' ? await deactivateAccountAction(password) : await deleteAccountAction(password);
+  if (!result.ok) throw new Error(result.error || 'Could not complete your request.');
+  clearLocalSession();
 }
 export function findByLogin(login) {
   var v = String(login || '')
@@ -413,6 +412,10 @@ export function signIn(userId, remember) {
 }
 export function signOut() {
   authenticateAction({ action: 'logout' }).catch(() => undefined);
+  clearLocalSession();
+}
+
+function clearLocalSession() {
   activeUser = null;
   resetAiCredits({ reload: false });
   setAuthenticated(false);

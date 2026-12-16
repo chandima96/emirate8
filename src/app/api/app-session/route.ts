@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { getSession, updateSession, deleteAccount } from '@/lib/server/session';
+import { deleteAccount } from '@/lib/server/accountLifecycle';
+import { getSession, updateSession } from '@/lib/server/session';
 import { httpResult, readBody } from '@/lib/server/http';
 
 export async function GET(request: Request) {

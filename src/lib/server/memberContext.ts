@@ -7,8 +7,8 @@ export async function getMemberContext(headers: Headers) {
   const payload = await getPayload({ config });
   const { user } = await payload.auth({ headers });
   if (!user || user.collection !== 'members') return null;
-  const member: any = await payload.findByID({ collection: 'members', id: user.id, overrideAccess: true });
-  if (member.isSuspended === true) return null;
+  const member: any = await payload.findByID({ collection: 'members', id: user.id, overrideAccess: true, disableErrors: true });
+  if (!member || member.isSuspended === true) return null;
   return { payload, member };
 }
 

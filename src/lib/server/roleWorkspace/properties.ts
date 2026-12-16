@@ -1,3 +1,4 @@
+import { findActiveInventory } from '@/lib/server/activeInventory';
 import 'server-only';
 import { NextResponse } from 'next/server';
 import { memberPlan, limitLabel } from '@/lib/server/planLimits';
@@ -16,7 +17,7 @@ export async function createDeveloperProperty({ payload, member }: MemberContext
   const propertyLimit = developerPlan.listings;
   if (propertyLimit != null && owned.totalDocs >= propertyLimit) return NextResponse.json({ error: `Your developer ${limitLabel(developerPlan)} has reached its ${propertyLimit}-unit limit.` }, { status: 403 });
   if (requestedBrokers.length) {
-    const found = await payload.find({ collection: 'brokers', where: { id: { in: requestedBrokers } }, limit: requestedBrokers.length, depth: 0, overrideAccess: true });
+    const found = await findActiveInventory(payload, { collection: 'brokers', where: { id: { in: requestedBrokers } }, limit: requestedBrokers.length, depth: 0, overrideAccess: true });
     if (found.docs.length !== requestedBrokers.length) return NextResponse.json({ error: 'One of the selected brokers was not found.' }, { status: 400 });
   }
   const slug = String(body.slug || body.title).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + Date.now().toString(36);

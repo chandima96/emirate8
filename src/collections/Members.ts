@@ -1,4 +1,4 @@
-import type { CollectionConfig } from 'payload';
+import { APIError, type CollectionConfig } from 'payload';
 import { PLAN_CATALOG, planIdForAudience } from '@/config/plans';
 
 export const Members: CollectionConfig = {
@@ -23,6 +23,11 @@ export const Members: CollectionConfig = {
     delete: ({ req: { user } }) => Boolean(user && user.collection === 'users' && user.role === 'admin'),
   },
   hooks: {
+    beforeLogin: [({ user }) => {
+      if (user.isSuspended) throw new APIError('This account is inactive. Contact support to reactivate it.', 403);
+    }],
+    // Payload verifies JWT session IDs against the member returned by findByID.
+    afterRead: [({ doc }) => doc.isSuspended ? { ...doc, sessions: [] } : doc],
     beforeChange: [
       async ({ data, originalDoc, req, operation }) => {
         const audience = data.accountType || originalDoc?.accountType;

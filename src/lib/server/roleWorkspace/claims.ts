@@ -1,20 +1,26 @@
+import { findActiveInventory } from '@/lib/server/activeInventory';
 import 'server-only';
 import { NextResponse } from 'next/server';
 import { MAX_PROPERTY_BROKERS, brokerIdsOf } from '@/lib/propertyBrokers';
 import type { MemberContext } from '../memberContext';
+import { isRecord } from '../result';
 import { memberRole } from './member';
 import { memberPlan, monthStart, limitLabel } from '../planLimits';
 
 export async function createClaim({ payload, member }: MemberContext, body: Record<string, any>) {
   if (memberRole(member) !== 'broker') return NextResponse.json({ error: 'Only brokers can request representation.' }, { status: 403 });
-  const property: any = await payload.findByID({ collection: 'properties', id: body.propertyId, overrideAccess: true });
+  if (!body.propertyId) return NextResponse.json({ error: 'Choose a property.' }, { status: 400 });
+  const { docs: [property] } = await findActiveInventory(payload, {
+    collection: 'properties', where: { id: { equals: body.propertyId } }, limit: 1, depth: 0,
+  });
   // Open for claims until the property has the maximum number of brokers (claimable is switched off then).
   if (!property?.claimable) return NextResponse.json({ error: 'This property is not open for claims.' }, { status: 400 });
   const currentBrokers = brokerIdsOf(property);
   if (currentBrokers.length >= MAX_PROPERTY_BROKERS) return NextResponse.json({ error: `This property already has ${MAX_PROPERTY_BROKERS} brokers.` }, { status: 409 });
   const ownBroker = await payload.find({ collection: 'brokers', where: { 'appData.ownerMemberId': { equals: member.id } }, limit: 1, depth: 0, overrideAccess: true });
   if (ownBroker.docs[0] && currentBrokers.includes(String(ownBroker.docs[0].id))) return NextResponse.json({ error: 'You already represent this property.' }, { status: 409 });
-  const developerId = property.ownerDeveloper || property.appData?.ownerMemberId;
+  const snapshot: Record<string, any> = isRecord(property.appData) ? property.appData : {};
+  const developerId = property.ownerDeveloper || snapshot.ownerMemberId;
   if (!developerId) return NextResponse.json({ error: 'The property has no developer owner.' }, { status: 400 });
   const existing = await payload.find({
     collection: 'property-broker-claims',

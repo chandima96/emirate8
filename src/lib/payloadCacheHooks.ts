@@ -17,3 +17,8 @@ export async function invalidateCmsCache() {
     throw error;
   }
 }
+
+/** Account visibility changes take effect on the next request, including cached profiles. */
+export function expireAccountPages() {
+  revalidateTag('cms', { expire: 0 });
+}

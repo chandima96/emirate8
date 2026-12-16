@@ -1,3 +1,4 @@
+import { findActiveInventory } from '@/lib/server/activeInventory';
 import 'server-only';
 import { AGENCY_READ_ONLY, isAgencyViewer, canManageAgency } from '../memberType';
 import { agencyAccount } from './agencyAccount';
@@ -94,7 +95,7 @@ const NO_RECIPIENT = { brokerMember: undefined, agency: undefined, agencyName: '
 
 /** Read current assignments when saving, including when an embed was rendered from the public cache. */
 async function propertyRecipient(payload: any, listingId: string, chosen: string, fallback = '') {
-  const found = await payload.find({
+  const found = await findActiveInventory(payload, {
     collection: 'properties',
     where: { or: [{ 'appData.id': { equals: listingId } }, ...(/^\d+$/.test(listingId) ? [{ id: { equals: listingId } }] : [])] },
     limit: 1,
@@ -107,13 +108,14 @@ async function propertyRecipient(payload: any, listingId: string, chosen: string
   const choices = enquiryBrokers({ brokerProfiles: brokerProfilesOf(property) });
   const selected = choices.find((p) => p.id === chosen) || (!chosen && choices.length === 1 ? choices[0] : null);
   if (choices.length && !selected) return { error: 'Choose an assigned broker to receive your enquiry.' };
-  const legacyContact = property.appData?.ownerMemberId ?? property.appData?.broker?.id ?? property.appData?.brokerId;
+  const snapshot: Record<string, any> = isRecord(property.appData) ? property.appData : {};
+  const legacyContact = snapshot.ownerMemberId ?? snapshot.broker?.id ?? snapshot.brokerId;
   if (!selected && legacyContact != null && chosen && chosen !== String(legacyContact)) {
     return { error: 'The property contacts have changed. Refresh the listing and choose a broker.' };
   }
   const brokerId = selected?.id ?? String(legacyContact ?? (chosen || fallback));
   const recipient = await resolveRecipient(payload, brokerId, relationId(property.ownerAgency));
-  if (selected && /^\d+$/.test(brokerId) && !recipient.brokerMember) {
+  if (/^\d+$/.test(brokerId) && !recipient.brokerMember) {
     return { error: 'This broker is no longer available for enquiries.' };
   }
   return { brokerId, broker: selected?.cmsId, ...recipient };
@@ -134,7 +136,7 @@ async function resolveRecipient(payload: any, brokerId: string, listingAgencyId:
     overrideAccess: true,
   });
   const member = found.docs[0];
-  if (!member) return NO_RECIPIENT;
+  if (!member || member.isSuspended) return NO_RECIPIENT;
 
   const agencyId = listingAgencyId;
   if (!agencyId || !(await belongsToAgency(payload, member, agencyId))) return { ...NO_RECIPIENT, brokerMember: Number(member.id) };
@@ -172,6 +174,10 @@ export async function createEnquiry(body: unknown, requestHeaders: Headers) {
     ? await propertyRecipient(payload, listingId, chosen)
     : { brokerId: chosen, broker: undefined, ...await resolveRecipient(payload, chosen, null) };
   if ('error' in recipient) return result({ error: recipient.error }, { status: 400 });
+
+  if (/^\d+$/.test(recipient.brokerId) && !recipient.brokerMember) {
+    return result({ error: 'This broker is no longer available for enquiries.' }, { status: 400 });
+  }
 
   const created = await payload.create({
     collection: 'enquiries',

@@ -33,9 +33,11 @@ export function LoginForm() {
       ? 'Google sign-in is not configured yet. Please sign in with your email and password.'
       : authError === 'google-email-exists'
         ? 'That email already has an account. Sign in with your email and password instead.'
-        : authError?.startsWith('google-')
-          ? 'Google sign-in could not be completed. Please try again or use your email and password.'
-          : '';
+        : authError === 'google-inactive'
+          ? 'This account is inactive. Contact support to reactivate it.'
+          : authError?.startsWith('google-')
+            ? 'Google sign-in could not be completed. Please try again or use your email and password.'
+            : '';
 
   useEffect(() => {
     if (q.get('signedout') && !toasted.current) {

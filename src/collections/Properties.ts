@@ -1,3 +1,4 @@
+import { activeInventoryAccess } from '../lib/server/activeInventory';
 import type { CollectionConfig } from 'payload';
 import { invalidateCmsCache } from '@/lib/payloadCacheHooks';
 import { indexNowProperty, indexNowPropertyDelete } from '@/lib/server/indexNow';
@@ -13,7 +14,7 @@ export const Properties: CollectionConfig = {
     listSearchableFields: ['title', 'ref', 'area', 'community'],
   },
   access: {
-    read: () => true,
+    read: activeInventoryAccess('properties'),
     create: ({ req: { user } }) => user?.collection === 'users',
     update: ({ req: { user } }) => user?.collection === 'users',
     delete: ({ req: { user } }) => user?.collection === 'users',

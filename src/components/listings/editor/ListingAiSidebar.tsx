@@ -9,7 +9,7 @@ import { cx } from '@/lib/utils';
  * collapses to a narrow rail; below that it is a drawer over the form. The panel stays mounted while closed, so
  * attachments, replies and a run in progress are kept. */
 
-const WIDE = '(min-width: 1280px)';
+const WIDE = '(min-width: 80rem)'; // Tailwind's xl dock breakpoint.
 const STORAGE_KEY = 'e8:listing-ai-sidebar';
 /** The composer's textarea (AiAutofill with id "listing-ai"). */
 const FOCUS_ID = 'listing-ai-t';
@@ -114,7 +114,7 @@ export function ListingAiSidebar({ sidebar, reviewCount, children }: Props) {
         aria-label="AI assistant"
         inert={!open}
         className={cx(
-          'fixed inset-y-0 right-0 z-[60] w-[min(400px,100vw)] border-l border-[#d6daf5] bg-white xl:top-16 xl:z-30 xl:w-[372px]',
+          'fixed inset-y-0 right-0 z-[60] w-[min(400px,100vw)] border-l border-[#d6daf5] bg-white xl:top-16 xl:z-30 xl:w-(--listing-ai-panel-width)',
           'duration-200 ease-out',
           // Visible at once on opening (so it can take focus); hidden only after sliding out.
           open ? 'visible translate-x-0 transition-[translate]' : 'invisible translate-x-full transition-[translate,visibility]',
@@ -126,7 +126,7 @@ export function ListingAiSidebar({ sidebar, reviewCount, children }: Props) {
 
       {!open && (
         <>
-          <div className="fixed top-16 right-0 bottom-0 z-30 hidden w-14 justify-center border-l border-[#d6daf5] bg-gradient-to-b from-[#f3f2ff] to-white pt-3 xl:flex">
+          <div className="fixed top-16 right-0 bottom-0 z-30 hidden w-(--listing-ai-rail-width) justify-center border-l border-[#d6daf5] bg-gradient-to-b from-[#f3f2ff] to-white pt-3 xl:flex">
             <button
               data-ai-launcher
               type="button"

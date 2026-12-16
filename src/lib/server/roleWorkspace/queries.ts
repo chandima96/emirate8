@@ -1,3 +1,4 @@
+import { findActiveInventory } from '@/lib/server/activeInventory';
 import 'server-only';
 import { brokerIdsOf } from '@/lib/propertyBrokers';
 import { publicListing } from '@/lib/publicListing';
@@ -56,6 +57,7 @@ export async function readWorkspace({ payload, member }: MemberContext, params: 
       collection: 'members',
       where: {
         and: [
+          { isSuspended: { not_equals: true } },
           { or: [{ accountType: { equals: 'broker' } }, { 'profile.agency.agencyRole': { equals: 'agency_broker' } }] },
           { or: [
             { name: { like: search } },
@@ -113,7 +115,7 @@ export async function readWorkspace({ payload, member }: MemberContext, params: 
       id: item.id, name: item.profile?.portfolio?.displayName || item.name, email: item.email,
       agencyRole: item.profile?.agency?.agencyRole || (isAgencyAdmin(item) ? 'agency_admin' : 'agency_broker'), properties: assignments.get(String(item.id)) || [],
     }));
-    const eligibleMembers = new Map(members.filter((item: any) => memberRole(item) === 'broker')
+    const eligibleMembers = new Map(members.filter((item: any) => !item.isSuspended && memberRole(item) === 'broker')
       .map((item) => [String(item.id), item]));
     const teamBrokers = brokers.docs.flatMap((broker: any) => {
       const teamMember: any = eligibleMembers.get(String(broker.appData?.ownerMemberId));
@@ -129,7 +131,7 @@ export async function readWorkspace({ payload, member }: MemberContext, params: 
     return NextResponse.json({ team, teamBrokers }, { headers: { 'Cache-Control': 'no-store' } });
   }
   if (role === 'developer' && params.get('editorContext') === '1') {
-    const brokers = await payload.find({ collection: 'brokers', limit: 500, depth: 0, overrideAccess: true });
+    const brokers = await findActiveInventory(payload, { collection: 'brokers', limit: 500, depth: 0, overrideAccess: true });
     return NextResponse.json({ brokers: brokers.docs.filter((item: any) => item.type !== 'buyer' && item.verified !== false).map((item: any) => ({ id: item.id, name: item.name, verified: item.verified !== false })) });
   }
   if (role === 'developer' && params.get('developerDashboard') === '1') {
@@ -171,8 +173,8 @@ export async function readWorkspace({ payload, member }: MemberContext, params: 
     const account = await agencyAccount(payload, member);
     const previewOnly = developerNetworkMode === 'preview';
     const [developers, propertyResult, subscriptions] = await Promise.all([
-      previewOnly ? Promise.resolve({ docs: [] as any[] }) : payload.find({ collection: 'members', where: { accountType: { equals: 'developer' } }, limit: 200, depth: 0, overrideAccess: true }),
-      payload.find({ collection: 'properties', where: { and: [{ ownerType: { equals: 'developer' } }, { status: { equals: 'published' } }] }, sort: '-updatedAt', limit: previewOnly ? 3 : 500, depth: 1, overrideAccess: true }),
+      previewOnly ? Promise.resolve({ docs: [] as any[] }) : payload.find({ collection: 'members', where: { accountType: { equals: 'developer' }, isSuspended: { not_equals: true } }, limit: 200, depth: 0, overrideAccess: true }),
+      findActiveInventory(payload, { collection: 'properties', where: { and: [{ ownerType: { equals: 'developer' } }, { status: { equals: 'published' } }] }, sort: '-updatedAt', limit: previewOnly ? 3 : 500, depth: 1, overrideAccess: true }),
       previewOnly || !account ? Promise.resolve({ docs: [] as any[] }) : payload.find({ collection: 'developer-subscriptions', where: { broker: { equals: account.id } }, sort: '-createdAt', limit: 200, depth: 0, overrideAccess: true }),
     ]);
     const visibleDevelopers = (developers.docs as any[]).filter((item) => item.credentialStatus !== 'rejected' && item.profile?.developer?.public !== false).map((item) => ({ id: item.id, name: item.name, profile: item.profile || {} }));
@@ -234,10 +236,10 @@ async function readDashboard({ payload, member }: MemberContext, role: string) {
     });
   }
   const developerResult = role === 'broker' || role === 'agency'
-    ? await payload.find({ collection: 'members', where: { accountType: { equals: 'developer' } }, limit: 200, depth: 0, overrideAccess: true })
+    ? await payload.find({ collection: 'members', where: { accountType: { equals: 'developer' }, isSuspended: { not_equals: true } }, limit: 200, depth: 0, overrideAccess: true })
     : { docs: [] };
   const developerPropertyResult = role === 'broker' || role === 'agency'
-    ? await payload.find({
+    ? await findActiveInventory(payload, {
         collection: 'properties',
         where: { and: [{ ownerType: { equals: 'developer' } }, { status: { equals: 'published' } }] },
         sort: '-updatedAt',
@@ -247,7 +249,7 @@ async function readDashboard({ payload, member }: MemberContext, role: string) {
       })
     : { docs: [] };
   const brokerResult = role === 'developer'
-    ? await payload.find({ collection: 'brokers', limit: 500, depth: 0, overrideAccess: true })
+    ? await findActiveInventory(payload, { collection: 'brokers', limit: 500, depth: 0, overrideAccess: true })
     : { docs: [] };
   return NextResponse.json({
     role,

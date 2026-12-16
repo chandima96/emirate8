@@ -1036,8 +1036,6 @@ export function ListingEditor({ id = undefined }) {
 
   return (
     <AiReviewContext.Provider value={aiReview}>
-    {/* Room for the docked AI panel (372px) or its rail (56px), less the workspace's own 32px padding. */}
-    <div className={cx('transition-[padding] duration-200 ease-out', aiSidebar.open ? 'xl:pr-[340px]' : 'xl:pr-6')}>
     <div className="listing-editor mx-auto max-w-[1080px] px-4 pb-16 sm:px-6 lg:px-12 xl:px-6" inert={aiSidebar.drawer}>
       <nav className="mb-3 text-xs text-muted" aria-label="Breadcrumb">
         <Link href="/listings" className="hover:text-ink">
@@ -1264,7 +1262,6 @@ export function ListingEditor({ id = undefined }) {
         onPublish={publish}
         publishing={publishing}
       />
-    </div>
     </div>
     <ListingAiSidebar sidebar={aiSidebar} reviewCount={Object.keys(aiSuggestions).length}>
       <AiAutofill

@@ -1,3 +1,4 @@
+import { findActiveInventory } from '@/lib/server/activeInventory';
 import { publicListing } from './publicListing';
 /**
  * cms.ts — Payload Local API wrapper for server components.
@@ -36,7 +37,7 @@ export const getProperties = nextCache(
         'display.visible': { not_equals: false },
       };
       if (opts.purpose) where.purpose = { equals: opts.purpose };
-      const { docs } = await payload.find({
+      const { docs } = await findActiveInventory(payload, {
         collection: 'properties',
         where,
         limit: opts.limit ?? 100,
@@ -60,7 +61,7 @@ export const getProperties = nextCache(
 export async function getProperty(slug: string) {
   try {
     const payload = await getPayloadClient();
-    const { docs } = await payload.find({
+    const { docs } = await findActiveInventory(payload, {
       collection: 'properties',
       where: {
         and: [
@@ -86,7 +87,7 @@ export const getBrokers = nextCache(
   async () => {
     try {
       const payload = await getPayloadClient();
-      const { docs } = await payload.find({
+      const { docs } = await findActiveInventory(payload, {
         collection: 'brokers',
         limit: 200,
         sort: '-featured,name',
@@ -107,7 +108,7 @@ export const getBroker = nextCache(
   async (slug: string) => {
     try {
       const payload = await getPayloadClient();
-      const { docs } = await payload.find({
+      const { docs } = await findActiveInventory(payload, {
         collection: 'brokers',
         where: { slug: { equals: slug } },
         limit: 1,
@@ -182,7 +183,7 @@ export const getDevelopers = nextCache(
       const payload = await getPayloadClient();
       const { docs } = await payload.find({
         collection: 'members',
-        where: { accountType: { equals: 'developer' } },
+        where: { accountType: { equals: 'developer' }, isSuspended: { not_equals: true } },
         limit: 200,
         depth: 0,
       });
@@ -205,7 +206,7 @@ export const getDeveloper = nextCache(
       const developer = developers.find((item) => item.slug === slug);
       if (!developer) return null;
       const payload = await getPayloadClient();
-      const { docs: properties } = await payload.find({
+      const { docs: properties } = await findActiveInventory(payload, {
         collection: 'properties',
         where: {
           and: [
@@ -242,7 +243,7 @@ export const getPropertySitemapCount = nextCache(
   async () => {
     try {
       const payload = await getPayloadClient();
-      const { totalDocs } = await payload.count({ collection: 'properties', where: PUBLISHED_PROPERTY as any });
+      const { totalDocs } = await payload.count({ collection: 'properties', where: PUBLISHED_PROPERTY as any, overrideAccess: false });
       return Math.max(1, Math.ceil(totalDocs / SITEMAP_CHUNK));
     } catch (err) {
       console.error('[cms] getPropertySitemapCount error:', err);
@@ -258,7 +259,7 @@ export const getPropertySitemapPage = nextCache(
   async (page: number) => {
     try {
       const payload = await getPayloadClient();
-      const { docs } = await payload.find({
+      const { docs } = await findActiveInventory(payload, {
         collection: 'properties',
         where: PUBLISHED_PROPERTY as any,
         sort: 'createdAt',
@@ -284,7 +285,7 @@ export const getBrokerSitemap = nextCache(
   async () => {
     try {
       const payload = await getPayloadClient();
-      const { docs } = await payload.find({ collection: 'brokers', limit: 0, pagination: false, depth: 0 });
+      const { docs } = await findActiveInventory(payload, { collection: 'brokers', limit: 0, pagination: false, depth: 0 });
       return (docs as any[])
         .filter((b) => b.slug && b.appData?.isPublic !== false && b.appData?.searchable !== false)
         .map((b) => ({ slug: String(b.slug), updatedAt: b.updatedAt as string | undefined }));

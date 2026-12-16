@@ -112,6 +112,7 @@ export async function GET(request: Request) {
       if (existingProfile.googleSubject !== profile.sub) {
         return redirectWithError(origin, 'google-email-exists', professional);
       }
+      if (member.isSuspended) return redirectWithError(origin, 'google-inactive');
     } else {
       createdAccount = true;
       await payload.create({

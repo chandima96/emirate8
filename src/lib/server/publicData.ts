@@ -1,3 +1,4 @@
+import { findActiveInventory } from '@/lib/server/activeInventory';
 import { memberRole } from './roleWorkspace/member';
 import { unstable_cache } from 'next/cache';
 import configPromise from '@payload-config';
@@ -17,7 +18,7 @@ export const loadPublicData = unstable_cache(async () => {
   const config = await configPromise;
   const payload = await getPayload({ config });
   const [propertyResult, brokerResult, memberResult, planResult, agencyResult, affiliations] = await Promise.all([
-    payload.find({
+    findActiveInventory(payload, {
       collection: 'properties',
       where: {
         and: [{ status: { equals: 'published' } }, { 'display.visible': { not_equals: false } }],
@@ -26,11 +27,11 @@ export const loadPublicData = unstable_cache(async () => {
       depth: 1,
       overrideAccess: true,
     }),
-    payload.find({ collection: 'brokers', limit: 500, depth: 0, overrideAccess: true }),
+    findActiveInventory(payload, { collection: 'brokers', limit: 500, depth: 0, overrideAccess: true }),
     payload.find({
       collection: 'members',
       where: {
-      and: [{ accountType: { in: ['broker', 'agency', 'developer'] } }, { adminCreated: { not_equals: true } }],
+        and: [{ isSuspended: { not_equals: true } }, { accountType: { in: ['broker', 'agency', 'developer'] } }, { adminCreated: { not_equals: true } }],
       },
       limit: 500,
       depth: 0,

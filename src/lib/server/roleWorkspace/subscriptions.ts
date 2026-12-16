@@ -10,6 +10,10 @@ export async function subscribeDeveloper({ payload, member }: MemberContext, bod
   if (!body.developerId) return NextResponse.json({ error: 'Developer is required.' }, { status: 400 });
   const account = await agencyAccount(payload, member);
   if (!account) return NextResponse.json({ error: 'Agency owner not found.' }, { status: 409 });
+  const developer = await payload.findByID({ collection: 'members', id: body.developerId, depth: 0, disableErrors: true });
+  if (!developer || developer.isSuspended || memberRole(developer) !== 'developer') {
+    return NextResponse.json({ error: 'This developer is unavailable.' }, { status: 404 });
+  }
   const existing = await payload.find({
     collection: 'developer-subscriptions',
     where: { and: [{ developer: { equals: body.developerId } }, { broker: { equals: account.id } }] },

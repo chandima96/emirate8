@@ -66,6 +66,16 @@ export async function createMemberAgency(
   return { agencyId: agency.id, agencyRole: 'agency_admin', name, slug };
 }
 
+export function signedOutResult(config: Awaited<typeof configPromise>) {
+  const response = result({ ok: true });
+  response.cookie = generateExpiredPayloadCookie({
+    returnCookieAsObject: true,
+    collectionAuthConfig: config.collections.find((collection) => collection.slug === 'members')!.auth,
+    cookiePrefix: config.cookiePrefix || 'payload',
+  });
+  return response;
+}
+
 export async function authenticate(body: unknown, requestHeaders: Headers) {
   const config = await configPromise;
   const payload = await getPayload({ config });
@@ -74,15 +84,7 @@ export async function authenticate(body: unknown, requestHeaders: Headers) {
 
   if (!isRecord(body)) return result({ error: 'Invalid authentication request.' }, { status: 400 });
 
-  if (body.action === 'logout') {
-    const response = result({ ok: true });
-    response.cookie = generateExpiredPayloadCookie({
-      returnCookieAsObject: true,
-      collectionAuthConfig: members.auth,
-      cookiePrefix: config.cookiePrefix || 'payload',
-    });
-    return response;
-  }
+  if (body.action === 'logout') return signedOutResult(config);
 
   if (body.action === 'forgot-password') {
     if (typeof body.email !== 'string' || !body.email.includes('@')) {
@@ -314,7 +316,7 @@ export async function authenticate(body: unknown, requestHeaders: Headers) {
       return result({ error: 'We could not find an account with that email or mobile number.' }, { status: 401 });
     }
     if (member.isSuspended === true)
-      return result({ error: 'This account has been suspended. Contact an administrator.' }, { status: 403 });
+      return result({ error: 'This account is inactive. Contact support to reactivate it.' }, { status: 403 });
 
     const loggedIn = await payload.login({
       collection: 'members',

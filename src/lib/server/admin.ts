@@ -1,3 +1,4 @@
+import { expireAccountPages } from '@/lib/payloadCacheHooks';
 import { memberType } from '@/lib/memberType';
 import { verificationKeys, verificationLabels } from '../memberVerification';
 import { verificationBilling } from './verificationBilling';
@@ -532,7 +533,8 @@ export async function adminRequest(body: unknown, headers: Headers) {
     const account: any = await payload.findByID({ collection, id: body.id, overrideAccess: true });
     if (collection === 'users' && !['subadmin', 'verifier'].includes(account.role)) return result({ error: 'Only subadmin and verifier accounts can be managed here.' }, { status: 400 });
     if (body.actionType === 'suspend' || body.actionType === 'unsuspend') {
-      const updated = await payload.update({ collection, id: account.id, data: { isSuspended: body.actionType === 'suspend' }, overrideAccess: true });
+      const updated = await payload.update({ collection, id: account.id, data: { isSuspended: body.actionType === 'suspend', ...(collection === 'members' ? { sessions: [] } : {}) }, overrideAccess: true });
+      if (collection === 'members') expireAccountPages();
       return result({ ok: true, isSuspended: updated.isSuspended === true });
     }
     if (body.actionType === 'delete') {

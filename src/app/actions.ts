@@ -2,7 +2,8 @@
 
 import { cookies, headers } from 'next/headers';
 import { authenticate } from '@/lib/server/auth';
-import { updateSession, deleteAccount } from '@/lib/server/session';
+import { deactivateAccount, deleteAccount } from '@/lib/server/accountLifecycle';
+import { updateSession } from '@/lib/server/session';
 import { startProfessionalCheckout, completeProfessionalCheckout, changePlan } from '@/lib/server/professionalCheckout';
 import { cancelTrial } from '@/lib/server/trial';
 import { sendEmailCode, confirmEmailCode } from '@/lib/server/emailVerification';
@@ -80,6 +81,10 @@ export async function changePlanAction(planId: string) {
 
 export async function cancelTrialAction() {
   return run(async () => cancelTrial(await headers()), 'Could not cancel your trial. Please try again.');
+}
+
+export async function deactivateAccountAction(password: string) {
+  return run(async () => deactivateAccount({ password }, await headers()), 'Could not deactivate your account. Please try again.');
 }
 
 export async function deleteAccountAction(password: string) {

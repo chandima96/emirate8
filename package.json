@@ -59,6 +59,7 @@
     "zustand": "^5.0.15"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.3.15",
     "@tailwindcss/postcss": "4.3.3",
     "@types/node": "22.15.21",
     "@types/react": "19.3.0",

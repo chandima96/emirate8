@@ -2015,6 +2015,22 @@ html.is-embed .home-hero {
 }
 
 /* ---------- Listing wizard: stepper rail, progress and step transitions ---------- */
+.workspace-main {
+  --listing-ai-panel-width: 372px;
+  --listing-ai-rail-width: 3.5rem;
+}
+
+@variant xl {
+  .workspace-main:has(#listing-ai-sidebar) {
+    --listing-ai-inset: var(--listing-ai-rail-width);
+    padding-right: calc(var(--listing-ai-inset) + --spacing(8));
+    transition: padding-right 200ms var(--ease-out);
+  }
+  .workspace-main:has(#listing-ai-sidebar:not([inert])) {
+    --listing-ai-inset: var(--listing-ai-panel-width);
+  }
+}
+
 .listing-editor-panel {
   --wz-pad: 20px;
 }
