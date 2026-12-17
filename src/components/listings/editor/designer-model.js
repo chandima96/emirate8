@@ -19,6 +19,39 @@ const optionValue = (key, value) => {
 };
 
 /** Upgrade old listings without discarding any of their existing fields. */
+/**
+ * The one title format used whenever AI fills the listing title (autofill and the SEO assistant):
+ * "{Bedrooms} {Type} for {Sale|Rent} in {Building}, {Community}", e.g.
+ * "2 Bedroom Apartment for Sale in Marina Gate, Dubai Marina". Returns '' when the type or purpose is missing.
+ */
+export function formatListingTitle(d) {
+  d = d || {};
+  const typeLabel = S.PTYPE_LABEL[d.ptype];
+  const purpose = d.purpose === 'sale' ? 'Sale' : d.purpose === 'rent' ? 'Rent' : '';
+  if (!typeLabel || !purpose) return '';
+  const words = (s) => text(s).trim().replace(/\s+/g, ' ').replace(/(^|[\s/-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+  const c = S.ctxOf(d);
+  let beds = '';
+  if (c.resUnit) {
+    if (d.bedrooms === 'studio') beds = 'Studio';
+    else {
+      const n = decimal(d.bedrooms === 'custom' ? d.bedroomsCustom : d.bedrooms);
+      if (n !== '') beds = `${n} Bedroom`;
+    }
+  }
+  const building = words(d.proposing ? d.propName : d.buildingName);
+  const community = words(d.communityId);
+  const sameName = building && community && (building.toLowerCase().includes(community.toLowerCase()) || community.toLowerCase().includes(building.toLowerCase()));
+  const head = [beds, words(typeLabel), 'for', purpose].filter(Boolean).join(' ');
+  const full = [building, sameName ? '' : community].filter(Boolean).join(', ');
+  const short = building || community;
+  for (const place of [full, short, '']) {
+    const title = place ? `${head} in ${place}` : head;
+    if (title.length <= 100) return title;
+  }
+  return head.slice(0, 100);
+}
+
 export function hydrateEditor(l) {
   if (l.editor?.version === 2) return l;
   const o = l.offplan || {},

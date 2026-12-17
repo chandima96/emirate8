@@ -33,7 +33,7 @@ import { flushWrites } from '@/lib/storage';
 import { focusListingField } from './EditorSection';
 import { listingSchema as S } from './designer-schema';
 import { DesignerStep } from './DesignerStep';
-import { hydrateEditor, projectListing, validateEditorStep, editorReadiness } from './designer-model';
+import { formatListingTitle, hydrateEditor, projectListing, validateEditorStep, editorReadiness } from './designer-model';
 import { publicListing } from '@/lib/publicListing';
 import { PreviewModal } from './PreviewModal';
 import { finishListingAutofill, hasPublished } from '@/lib/listingPublication';
@@ -325,7 +325,9 @@ export function ListingEditor({ id = undefined }) {
       const current = Lref.current.editor.d;
       const fills: Record<string, string> = {};
       const pending: Record<string, AiSuggestion> = {};
-      for (const [key, value] of [['title', out.listingTitle], ['description', out.listingDescription]] as const) {
+      // The title keeps the same fixed format as autofill rather than the assistant's free wording.
+      const listingTitle = formatListingTitle(current) || out.listingTitle;
+      for (const [key, value] of [['title', listingTitle], ['description', out.listingDescription]] as const) {
         if (typeof value !== 'string' || !value.trim() || value === current[key]) continue;
         if (current[key] == null || String(current[key]).trim() === '') fills[key] = value;
         else pending['designer-' + key] = { value, sources: ['SEO assistant'], options: [] };
@@ -763,6 +765,17 @@ export function ListingEditor({ id = undefined }) {
       const sel = selected.map((k) => (k === other ? want : k === other + 'Max' ? want + 'Max' : k));
       return { suggestions: s2, selected: [...new Set(sel)], candidates: c2 };
     })());
+    // Every autofilled title uses the same format, built from the listing's own fields (the form's
+    // values, with this run's answers for the fields that are still empty).
+    if (Object.prototype.hasOwnProperty.call(suggestions, 'title')) {
+      const merged = { ...data };
+      for (const [k, v] of Object.entries(suggestions)) if (isBlank(merged[k]) && !isBlank(v)) merged[k] = v;
+      const title = formatListingTitle(merged);
+      if (title) {
+        suggestions = { ...suggestions, title };
+        if (candidates?.title) candidates = { ...candidates, title: [{ value: title, sources: [...new Set(candidates.title.flatMap((o) => o.sources || []))] }] };
+      }
+    }
     for (const key of selected) {
       if (!Object.prototype.hasOwnProperty.call(suggestions, key)) continue;
       if (key === 'milestones') {
