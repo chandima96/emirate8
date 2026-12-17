@@ -8,7 +8,7 @@ import { brokerIdsOf } from '@/lib/propertyBrokers';
 import { brokerProfilesOf } from '@/lib/brokerRelation';
 import { SITE_URL as SITE } from '@/lib/siteUrl';
 import { seoForAgency } from '@/lib/server/seoContent';
-import { SeoFaq } from '@/components/portal/SeoFaq';
+import { SeoFaq, SeoKeyFacts } from '@/components/portal/SeoFaq';
 
 function decodeSlug(value: string) {
   try {
@@ -264,6 +264,7 @@ export default async function AgencyPage({ params }) {
       <Suspense fallback={<BrokerPortfolioSkeleton />}>
         <BrokerPortfolio initialBroker={initialAgency} initialListings={initialListings} profilePath={path} />
       </Suspense>
+      <SeoKeyFacts seo={own} heading={`Key facts about ${initialAgency.name}`} />
       <SeoFaq seo={own} heading={`Questions about ${initialAgency.name}`} />
     </>
   );

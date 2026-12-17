@@ -4,10 +4,12 @@ import { useMemo } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { publicListing } from '@/lib/publicListing';
 import { propertyFacts } from '@/lib/seoAgent/facts';
-import { LIMITS, validateSeoDraft } from '@/lib/seoAgent/validate';
+import { currentExtras, EXTRA_LIMITS, LIMITS, validateSeoDraft, type SeoExtras } from '@/lib/seoAgent/validate';
 
 type Faq = { question: string; answer: string };
-type Seo = { title: string; metaDescription: string; faq: Faq[]; generatedAt?: string };
+type Seo = { title: string; metaDescription: string; faq: Faq[]; generatedAt?: string } & Partial<
+  Omit<SeoExtras, 'imageAlts'> & { imageAlts: { photo: number; alt: string; src?: string }[] }
+>;
 
 /**
  * Search & AI visibility (Marketing › Title & description). Shows the SEO title, meta description and FAQ
@@ -19,10 +21,12 @@ export function SeoAssistant({ ed }) {
   const l = ed.L;
   const seo: Seo | null = l.seo && typeof l.seo === 'object' ? l.seo : null;
   const run = ed.seo || {};
-  const problems = useMemo(
-    () => (seo ? validateSeoDraft({ ...seo, faq: seo.faq || [], issues: [] }, propertyFacts(publicListing(l))) : []),
-    [seo, l],
-  );
+  const facts = useMemo(() => propertyFacts(publicListing(l)), [l]);
+  const problems = useMemo(() => (seo ? validateSeoDraft({ ...seo, faq: seo.faq || [], issues: [] }, facts) : []), [seo, facts]);
+  // Extras are checked one by one: anything quoting details the listing no longer has is left off the page.
+  const shown = useMemo(() => (seo ? currentExtras(seo, facts) : {}), [seo, facts]);
+  const hiddenFacts = (seo?.keyFacts || []).filter((f) => f.trim() && !shown.keyFacts?.includes(f.trim()));
+  const keywordList = seo?.keywords ? [seo.keywords.primary, ...(seo.keywords.secondary || [])].filter(Boolean) : [];
   const setSeo = (patch: Partial<Seo>) => ed.set('seo', { ...seo, ...patch });
   const setFaq = (i: number, patch: Partial<Faq>) => setSeo({ faq: (seo?.faq || []).map((f, j) => (i === j ? { ...f, ...patch } : f)) });
 
@@ -31,7 +35,7 @@ export function SeoAssistant({ ed }) {
       seo &&
       !(await ed.confirm({
         title: 'Write the SEO content again?',
-        body: 'The SEO title, meta description and FAQ below will be replaced.' + (ed.suggestSeoFields ? ' You can review the suggested listing title and description in their fields.' : ''),
+        body: 'The SEO title, meta description, FAQ, keywords, key facts and Arabic title below will be replaced.' + (ed.suggestSeoFields ? ' You can review the suggested listing title and description in their fields.' : ''),
         ok: 'Generate SEO',
         cancel: 'Keep it',
       }))
@@ -48,8 +52,8 @@ export function SeoAssistant({ ed }) {
             Search &amp; AI visibility
           </h3>
           <p className="mt-1 text-xs text-muted">
-            An SEO title, meta description and FAQ for search engines and AI assistants, written only from this
-            listing’s details. Generating SEO uses AI credits.
+            An SEO title, meta description, FAQ, search keywords, key facts, photo descriptions and Arabic title for
+            search engines and AI assistants, written only from this listing’s details. Generating SEO uses AI credits.
           </p>
         </div>
         <button type="button" className="btn btn-outline btn-sm" disabled={run.busy} onClick={generate}>
@@ -134,6 +138,71 @@ export function SeoAssistant({ ed }) {
               </button>
             )}
           </fieldset>
+          <label className="field block">
+            <span className="label">
+              Search keywords <span className="opt">first is the main phrase, separated by commas</span>
+            </span>
+            <input
+              className="input"
+              value={keywordList.join(', ')}
+              onChange={(e) => {
+                const [primary = '', ...secondary] = e.target.value.split(',').map((k) => k.trimStart());
+                setSeo({ keywords: { primary, secondary } });
+              }}
+            />
+          </label>
+          <label className="field block">
+            <span className="label">
+              Key facts <span className="opt">one per line, shown on the page and quoted by AI assistants</span>
+            </span>
+            <textarea
+              className="textarea"
+              rows={Math.min(8, Math.max(3, (seo.keyFacts || []).length + 1))}
+              value={(seo.keyFacts || []).join('\n')}
+              onChange={(e) => setSeo({ keyFacts: e.target.value.split('\n').slice(0, EXTRA_LIMITS.keyFacts[1]) })}
+            />
+            {hiddenFacts.length > 0 && (
+              <span className="mt-1 block text-xs text-warn">
+                {hiddenFacts.length === 1 ? '1 key fact quotes' : `${hiddenFacts.length} key facts quote`} details this listing no longer has and
+                won’t be shown.
+              </span>
+            )}
+          </label>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="field block">
+              <span className="label">
+                Arabic SEO title <span className="opt">{(seo.titleAr || '').length} / {EXTRA_LIMITS.titleAr[1]}</span>
+              </span>
+              <input className="input" dir="rtl" lang="ar" value={seo.titleAr || ''} maxLength={EXTRA_LIMITS.titleAr[1]} onChange={(e) => setSeo({ titleAr: e.target.value })} />
+            </label>
+            <label className="field block">
+              <span className="label">
+                Arabic meta description <span className="opt">{(seo.metaDescriptionAr || '').length} / {EXTRA_LIMITS.metaDescriptionAr[1]}</span>
+              </span>
+              <textarea
+                className="textarea"
+                dir="rtl"
+                lang="ar"
+                rows={2}
+                value={seo.metaDescriptionAr || ''}
+                maxLength={EXTRA_LIMITS.metaDescriptionAr[1]}
+                onChange={(e) => setSeo({ metaDescriptionAr: e.target.value })}
+              />
+            </label>
+          </div>
+          {(seo.imageAlts || []).length > 0 && (
+            <details className="text-[13px]">
+              <summary className="cursor-pointer font-semibold text-ink">Photo descriptions for search and screen readers ({seo.imageAlts.length})</summary>
+              <ol className="mt-2 list-decimal space-y-1 pl-5 text-text">
+                {seo.imageAlts.map((a) => (
+                  <li key={a.photo} value={a.photo}>
+                    {a.alt}
+                  </li>
+                ))}
+              </ol>
+              <p className="mt-1 text-xs text-muted">A caption you add to a photo is used instead.</p>
+            </details>
+          )}
         </div>
       )}
 

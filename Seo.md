@@ -111,7 +111,10 @@ The agent writes a title, meta description and FAQ for every public property and
 - [x] FAQ block (3–5 questions), visible on the page and as `FAQPage` JSON-LD
 - [x] Issues found (missing price, thin description, page problems), stored for admins only
 - [ ] ~~Short neighbourhood summary~~: dropped. Area figures change daily, so per-listing text would go stale. The Part 1 landing pages already give exact, current area figures.
-- [ ] ~~Alt text for images~~: dropped. The agent doesn't see the photos, so it would be guessing. Card alt text comes from the title and captions (Part 1). Writing alt text from the photos would need image input for every photo.
+- [x] Search keywords: a primary phrase plus 3–8 variations, from the facts and the approved vocabulary ([vocabulary.ts](src/lib/seoAgent/vocabulary.ts)). They go into the page's `keywords` meta tag and the JSON-LD `keywords` property.
+- [x] Key facts: 3–8 short sentences, one fact each, that always name their subject, so an AI assistant can quote one on its own. They're shown on the page under **Key facts**, used as the JSON-LD `abstract`, and listed in `/llms.txt` for the 50 latest listings.
+- [x] Arabic SEO title and meta description, written with Western digits so the number check still applies. The title is used as the JSON-LD `alternateName`.
+- [x] Photo alt text, written from each photo's **category, kind and caption** (the agent still never sees the pixels). It's matched to photos by `src` and used when a photo has no caption, and it appears as the `ImageObject` caption in the JSON-LD. Renders must say "Artist's impression".
 
 ### Rules (enforced by the validator, not just the prompt)
 
@@ -119,6 +122,8 @@ The agent writes a title, meta description and FAQ for every public property and
 - [x] No yields, returns, appreciation, guarantees, mortgage or visa claims, superlatives or market comparisons, unless the record says so.
 - [x] No links, emails or UAE phone numbers.
 - [x] Length limits for title (20–60), description (70–160) and FAQ (3–5 entries).
+- [x] Keywords only use words from the facts, the page's approved vocabulary or generic search words. "Dubai Marina" is rejected on a JVC listing, and so is "cheap". The title and the primary keyword must include a place from the vocabulary.
+- [x] Key facts, alt text and the Arabic copy follow the same number, claim and contact rules. The page checks each extra separately, so a price change only hides the key fact that quotes the old price.
 - [x] Human review by default; `SEO_AGENT_AUTO_APPROVE=true` publishes validated content directly.
 - [x] Usage logged in `ai-usage` as `seo_content` with no member, so no one's AI credits are charged.
 
@@ -143,7 +148,7 @@ The agent writes a title, meta description and FAQ for every public property and
 
 ### Setup
 
-1. `npm run migrate` (creates the `seo_content` table).
+1. `npm run migrate` (creates the `seo_content` table; `20261217_000000_seo_content_extras` adds keywords, key facts, alt text and the Arabic columns).
 2. Optionally set `SEO_AGENT_MODEL` and `SEO_AGENT_AUTO_APPROVE` (admin-generated content only). `CRON_SECRET` is only needed for scripted runs.
 3. Run it once by hand, review the drafts in Payload admin → SEO content, and approve the good ones.
 

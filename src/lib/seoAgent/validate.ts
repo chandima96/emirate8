@@ -2,6 +2,7 @@
  * Deterministic checks on what the SEO content agent wants to save. Failures go back to the agent as
  * tool errors so it can correct itself; content that never passes is not stored.
  */
+import { GENERIC_WORDS, searchVocabulary, vocabularyWords, words, type SearchVocabulary } from './vocabulary';
 
 export type SeoDraft = {
   title: string;
@@ -117,6 +118,143 @@ function groundingProblems(fields: [string, string][], facts: Record<string, unk
     if (CONTACT.test(text)) errors.push(`The ${label} contains a link, email address or phone number; leave contact details out.`);
   }
   return errors;
+}
+
+/* ---------- Search and AI extras: keywords, key facts, photo alt text, Arabic title and meta ---------- */
+
+export type SeoKeywords = { primary: string; secondary: string[] };
+export type ImageAlt = { photo: number; alt: string };
+/** What the agent writes beyond the core SEO draft. Every part is optional on stored content. */
+export type SeoExtras = {
+  keywords: SeoKeywords;
+  keyFacts: string[];
+  imageAlts: ImageAlt[];
+  titleAr: string;
+  metaDescriptionAr: string;
+};
+/** One photo as the agent sees it: its position (1-based), category and kind; never the image itself. */
+export type PhotoBrief = { photo: number; category?: string; kind?: string; caption?: string };
+
+export const EXTRA_LIMITS = {
+  keyword: [3, 60],
+  secondary: [3, 8],
+  keyFacts: [3, 8],
+  keyFact: [15, 160],
+  alt: [10, 125],
+  titleAr: [15, 70],
+  metaDescriptionAr: [50, 170],
+} as const;
+
+const ARABIC_LETTERS = /[ء-ي]/;
+const ARABIC_DIGITS = /[٠-٩۰-۹]/;
+const ALT_FILLER = /^(an? )?(image|photo|picture) of\b/i;
+
+/** Keyword words must come from the facts, the page's approved vocabulary or generic search words. */
+function keywordProblems(label: string, keyword: string, facts: Record<string, unknown>, vocab: SearchVocabulary) {
+  const errors: string[] = [lengthError(label, keyword, EXTRA_LIMITS.keyword)];
+  const allowed = vocabularyWords(vocab);
+  const factWords = new Set(words(JSON.stringify(facts)));
+  const known = factNumbers(facts);
+  const stray = words(keyword).filter((w) => !/^\d/.test(w) && !GENERIC_WORDS.has(w) && !allowed.has(w) && !factWords.has(w));
+  if (stray.length) errors.push(`${label} uses ${stray.map((w) => `"${w}"`).join(', ')}, which is not in the facts or the approved vocabulary.`);
+  const numbers = numbersIn(keyword.replace(/(\d)\s*br\b/gi, '$1 ')).filter((n) => !known.has(n));
+  if (numbers.length) errors.push(`${label} contains ${numbers.join(', ')}, which is not in the facts.`);
+  return errors;
+}
+
+/** Returns a list of problems with the extras; empty means they can be saved. */
+export function validateSeoExtras(
+  extras: Partial<SeoExtras>,
+  facts: Record<string, unknown>,
+  ctx: { title: string; vocab?: SearchVocabulary; photos?: PhotoBrief[] },
+): string[] {
+  const vocab = ctx.vocab || searchVocabulary(facts);
+  const errors: string[] = [];
+  const primary = String(extras?.keywords?.primary || '').trim();
+  const secondary = Array.isArray(extras?.keywords?.secondary) ? extras.keywords.secondary.map((k) => String(k || '').trim()) : [];
+  errors.push(...keywordProblems('The primary keyword', primary, facts, vocab));
+  if (secondary.length < EXTRA_LIMITS.secondary[0] || secondary.length > EXTRA_LIMITS.secondary[1])
+    errors.push(`Write ${EXTRA_LIMITS.secondary[0]}–${EXTRA_LIMITS.secondary[1]} secondary keywords (got ${secondary.length}).`);
+  secondary.forEach((k, i) => errors.push(...keywordProblems(`Secondary keyword ${i + 1}`, k, facts, vocab)));
+  if (new Set([primary, ...secondary].map((k) => k.toLowerCase())).size !== 1 + secondary.length)
+    errors.push('Keywords must not repeat.');
+
+  // The SEO title carries the page's location: a canonical place name or one of its aliases.
+  const placeTerms = vocab.places.flatMap((p) => [p.canonical, ...p.aliases]).filter((t) => t.length > 1);
+  const has = (text: string, term: string) => new RegExp(`(^|[^a-z0-9])${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`, 'i').test(text);
+  if (placeTerms.length && !placeTerms.some((t) => has(ctx.title, t)))
+    errors.push(`Put the location in the title, using one of: ${vocab.places.map((p) => p.canonical).join(', ')}.`);
+  if (placeTerms.length && !placeTerms.some((t) => has(primary, t)))
+    errors.push('The primary keyword must include the location (a place name from the approved vocabulary).');
+
+  const keyFacts = Array.isArray(extras?.keyFacts) ? extras.keyFacts.map((f) => String(f || '').trim()) : [];
+  if (keyFacts.length < EXTRA_LIMITS.keyFacts[0] || keyFacts.length > EXTRA_LIMITS.keyFacts[1])
+    errors.push(`Write ${EXTRA_LIMITS.keyFacts[0]}–${EXTRA_LIMITS.keyFacts[1]} key facts (got ${keyFacts.length}).`);
+  keyFacts.forEach((f, i) => errors.push(lengthError(`Key fact ${i + 1}`, f, EXTRA_LIMITS.keyFact)));
+
+  const photos = ctx.photos || [];
+  const alts = Array.isArray(extras?.imageAlts) ? extras.imageAlts : [];
+  const byPhoto = new Map(photos.map((p) => [p.photo, p]));
+  const seen = new Set<number>();
+  alts.forEach((a, i) => {
+    const alt = String(a?.alt || '').trim();
+    const photo = byPhoto.get(Number(a?.photo));
+    if (!photo) return errors.push(`Alt text ${i + 1} is for photo ${a?.photo}, which does not exist.`);
+    if (seen.has(photo.photo)) errors.push(`Photo ${photo.photo} has more than one alt text.`);
+    seen.add(photo.photo);
+    errors.push(lengthError(`The alt text for photo ${photo.photo}`, alt, EXTRA_LIMITS.alt));
+    if (ALT_FILLER.test(alt)) errors.push(`Start the alt text for photo ${photo.photo} with what it shows, not "image of" or "photo of".`);
+    if (photo.kind === 'render' && !/render|impression|cgi|visuali[sz]ation/i.test(alt))
+      errors.push(`Photo ${photo.photo} is a developer render; say so in its alt text (e.g. "Artist's impression of…").`);
+  });
+  if (photos.length && seen.size < Math.min(photos.length, 30)) errors.push(`Write alt text for every photo (${photos.length} photos, ${seen.size} written).`);
+
+  const titleAr = String(extras?.titleAr || '').trim();
+  const metaAr = String(extras?.metaDescriptionAr || '').trim();
+  errors.push(lengthError('The Arabic title', titleAr, EXTRA_LIMITS.titleAr), lengthError('The Arabic meta description', metaAr, EXTRA_LIMITS.metaDescriptionAr));
+  for (const [label, text] of [['Arabic title', titleAr], ['Arabic meta description', metaAr]] as const) {
+    if (text && !ARABIC_LETTERS.test(text)) errors.push(`The ${label} must be written in Arabic.`);
+    if (ARABIC_DIGITS.test(text)) errors.push(`Use Western digits (0–9) in the ${label} so numbers can be checked.`);
+  }
+
+  errors.push(
+    ...groundingProblems(
+      [
+        ...keyFacts.map((f, i): [string, string] => [`key fact ${i + 1}`, f]),
+        ...alts.map((a): [string, string] => [`alt text for photo ${a?.photo}`, String(a?.alt || '')]),
+        ['Arabic title', titleAr],
+        ['Arabic meta description', metaAr],
+      ],
+      facts,
+    ),
+  );
+  return errors.filter(Boolean);
+}
+
+/**
+ * The parts of stored extras that still hold for the record's current facts: each part is kept or
+ * dropped on its own, so a changed price hides only the key fact that quotes the old one.
+ */
+export function currentExtras(extras: any, facts: Record<string, unknown>): Partial<SeoExtras> {
+  if (!extras || typeof extras !== 'object') return {};
+  const ok = (fields: [string, string][]) => !groundingProblems(fields, facts).length;
+  const out: Partial<SeoExtras> = {};
+  const vocab = searchVocabulary(facts);
+  const primary = String(extras.keywords?.primary || '').trim();
+  const secondary = (Array.isArray(extras.keywords?.secondary) ? extras.keywords.secondary : []).map((k: any) => String(k || '').trim());
+  const goodKeyword = (k: string) => !!k && !keywordProblems('Keyword', k, facts, vocab).filter(Boolean).length;
+  if (goodKeyword(primary)) out.keywords = { primary, secondary: secondary.filter(goodKeyword) };
+  const keyFacts = (Array.isArray(extras.keyFacts) ? extras.keyFacts : []).map((f: any) => String(f || '').trim()).filter((f: string) => f && ok([['key fact', f]]));
+  if (keyFacts.length) out.keyFacts = keyFacts;
+  const alts = (Array.isArray(extras.imageAlts) ? extras.imageAlts : []).filter(
+    (a: any) => a && Number(a.photo) > 0 && String(a.alt || '').trim() && ok([['alt text', String(a.alt)]]),
+  );
+  if (alts.length) out.imageAlts = alts.map((a: any) => ({ photo: Number(a.photo), alt: String(a.alt).trim(), ...(a.src ? { src: String(a.src) } : {}) }));
+  const titleAr = String(extras.titleAr || '').trim();
+  const metaAr = String(extras.metaDescriptionAr || '').trim();
+  if (titleAr && ARABIC_LETTERS.test(titleAr) && !ARABIC_DIGITS.test(titleAr) && ok([['Arabic title', titleAr]])) out.titleAr = titleAr;
+  if (metaAr && ARABIC_LETTERS.test(metaAr) && !ARABIC_DIGITS.test(metaAr) && ok([['Arabic meta description', metaAr]])) out.metaDescriptionAr = metaAr;
+  return out;
 }
 
 /** Profile builder limits for a broker's or agency's headline and short introduction (fields max 120 / 280). */

@@ -1,6 +1,8 @@
 import { loadPublicDataSafe } from '@/lib/server/publicData';
 import { publicBrokers } from '@/lib/server/landing';
-import { brokerAreas, listingAreas } from '@/lib/propertySearch';
+import { brokerAreas, isPublicListing, listingAreas } from '@/lib/propertySearch';
+import { ownContent } from '@/lib/server/seoContent';
+import { propertyFacts, propertyPath } from '@/lib/seoAgent/facts';
 import { SITE_URL } from '@/lib/siteUrl';
 
 /*
@@ -37,6 +39,19 @@ export async function GET() {
   if (agentAreas.length) {
     lines.push('## Agents by area', '');
     agentAreas.forEach((a) => lines.push(`- [Real estate agents in ${a.name}](${SITE_URL}/agents/${a.slug})`));
+    lines.push('');
+  }
+  // Latest listings with their checked key facts (or meta description), so an assistant can answer and
+  // cite from this file alone. Only content that still matches the listing's current facts is used.
+  const brokersById = new Map(publicBrokers(data).map((b: any) => [String(b.id), b]));
+  const latest = (data?.listings || []).filter((l: any) => isPublicListing(l) && (l.slug || l.id) && l.title).slice(0, 50);
+  if (latest.length) {
+    lines.push('## Latest properties', '');
+    for (const l of latest) {
+      const seo = ownContent(l.seo, propertyFacts(l, brokersById));
+      const summary = (seo?.keyFacts?.slice(0, 3).join(' ') || seo?.metaDescription || '').replace(/\s+/g, ' ').trim();
+      lines.push(`- [${String(l.title).replace(/[[\]]/g, '')}](${SITE_URL}${propertyPath(l.slug || l.id)})${summary ? ': ' + summary : ''}`);
+    }
     lines.push('');
   }
   lines.push('## Optional', '', `- [Sitemap](${SITE_URL}/sitemap.xml): every public property, broker, agency and area page`, '');

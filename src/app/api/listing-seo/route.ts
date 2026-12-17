@@ -6,7 +6,7 @@ import { creditsAfter, startAiRequest } from '@/lib/server/aiCredits';
 import { loadPublicDataSafe } from '@/lib/server/publicData';
 import { publicBrokers } from '@/lib/server/landing';
 import { runSeoAgentFor } from '@/lib/server/seoAgent/agent';
-import { areaFacts, propertyFacts } from '@/lib/seoAgent/facts';
+import { areaFacts, photoBriefs, propertyFacts } from '@/lib/seoAgent/facts';
 import { publicListing } from '@/lib/publicListing';
 
 export const runtime = 'nodejs';
@@ -14,7 +14,8 @@ export const maxDuration = 300;
 
 /*
  * SEO for a listing in the editor: runs the SEO content agent on the draft and returns
- *  - seo: SEO title, meta description and FAQ (saved on the listing as `seo`),
+ *  - seo: SEO title, meta description, FAQ, keywords, key facts, photo alt text and the Arabic title and
+ *    meta description (saved on the listing as `seo`),
  *  - listingTitle / listingDescription: rewrites the broker reviews in the title and description fields,
  *  - issues: what would make the listing stronger.
  * Called right after autofill and by the editor's "Generate SEO" button. Charged to the member's AI
@@ -48,7 +49,7 @@ export async function POST(request: Request) {
   const ctx = gate.ctx;
   try {
     const result = await runSeoAgentFor(
-      { kind: 'property', path: '', area: String(listing.area || ''), facts, hash: '' },
+      { kind: 'property', path: '', area: String(listing.area || ''), facts, hash: '', photos: photoBriefs(listing) },
       listing.area ? areaFacts(data?.listings || [], String(listing.area)) : null,
       { ctx, feature: 'listing_seo', rewrite: true, signal: AbortSignal.any([request.signal, AbortSignal.timeout(240_000)]) },
     );
@@ -57,9 +58,17 @@ export async function POST(request: Request) {
       console.error('[listing-seo] no content:', result.error);
       return NextResponse.json({ error: 'SEO could not be written for this listing. Try again, or add more details first.', credits }, { status: 502 });
     }
-    const { title, metaDescription, faq, issues, listingTitle, listingDescription } = (result as Extract<typeof result, { ok: true }>).draft;
+    const { title, metaDescription, faq, issues, listingTitle, listingDescription, keywords, keyFacts, imageAlts, titleAr, metaDescriptionAr } = (
+      result as Extract<typeof result, { ok: true }>
+    ).draft;
     return NextResponse.json(
-      { seo: { title, metaDescription, faq, generatedAt: new Date().toISOString() }, listingTitle, listingDescription, issues, credits },
+      {
+        seo: { title, metaDescription, faq, keywords, keyFacts, imageAlts, titleAr, metaDescriptionAr, generatedAt: new Date().toISOString() },
+        listingTitle,
+        listingDescription,
+        issues,
+        credits,
+      },
       { headers: { 'Cache-Control': 'no-store' } },
     );
   } catch (error) {

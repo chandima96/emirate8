@@ -5,13 +5,13 @@ import { loadPublicDataSafe } from '@/lib/server/publicData';
 import { publicBrokers } from '@/lib/server/landing';
 import { brokerFacts, brokerPath, propertyFacts, propertyPath } from '@/lib/seoAgent/facts';
 import { hashFacts } from '@/lib/seoAgent/targets';
-import { validateSeoDraft } from '@/lib/seoAgent/validate';
+import { currentExtras, validateSeoDraft, type SeoExtras } from '@/lib/seoAgent/validate';
 
 export type PageSeo = {
   title: string;
   metaDescription: string;
   faq: { question: string; answer: string }[];
-};
+} & Partial<Omit<SeoExtras, 'imageAlts'>> & { imageAlts?: { photo: number; alt: string; src?: string }[] };
 
 const approvedRow = nextCache(
   async (path: string) => {
@@ -44,9 +44,9 @@ const toPageSeo = (row: any): PageSeo => ({
 });
 
 /** Admin-generated content (seo-content), only while the record still has the facts it was written from. */
-async function adminContent(path: string, hash: string): Promise<PageSeo | null> {
+async function adminContent(path: string, hash: string, facts: Record<string, unknown>): Promise<PageSeo | null> {
   const row = await approvedRow(path);
-  return row && row.sourceHash === hash ? toPageSeo(row) : null;
+  return row && row.sourceHash === hash ? { ...toPageSeo(row), ...currentExtras(row, facts) } : null;
 }
 
 /**
@@ -62,14 +62,15 @@ export async function seoForProperty(slug: string) {
   if (!listing) return null;
   const brokers = new Map(publicBrokers(data).map((b: any) => [String(b.id), b]));
   const facts = propertyFacts(listing, brokers);
-  return ownContent(listing.seo, facts) || adminContent(propertyPath(listing.slug || listing.id), hashFacts(facts));
+  return ownContent(listing.seo, facts) || adminContent(propertyPath(listing.slug || listing.id), hashFacts(facts), facts);
 }
 
 /** A record's own `seo` (written in an editor), when it still passes the validator against `facts`. */
-function ownContent(seo: unknown, facts: Record<string, unknown>): PageSeo | null {
+export function ownContent(seo: unknown, facts: Record<string, unknown>): PageSeo | null {
   if (!seo || typeof seo !== 'object') return null;
   const own = toPageSeo(seo);
-  return validateSeoDraft({ ...own, issues: [] }, facts).length ? null : own;
+  // The core (title, meta, FAQ) must hold as a whole; each extra is kept or dropped on its own.
+  return validateSeoDraft({ ...own, issues: [] }, facts).length ? null : { ...own, ...currentExtras(seo, facts) };
 }
 
 /**
@@ -82,7 +83,7 @@ export async function seoForBroker(slug: string) {
   const broker = publicBrokers(data).find((b: any) => b.slug === slug);
   if (!broker || broker.type === 'agency') return null;
   const facts = brokerFacts(broker);
-  return ownContent(broker.seo ?? broker.appData?.portfolio?.seo, facts) || adminContent(brokerPath(broker.slug), hashFacts(facts));
+  return ownContent(broker.seo ?? broker.appData?.portfolio?.seo, facts) || adminContent(brokerPath(broker.slug), hashFacts(facts), facts);
 }
 
 /** An agency portfolio's own `seo`, checked against the agency profile the page shows. */

@@ -5,6 +5,7 @@
  */
 import { areaSlug, isPublicListing, typeLabel } from '../propertySearch';
 import { TYPES } from '../../config/reference';
+import type { PhotoBrief } from './validate';
 
 /** Bedrooms only mean something for homes; an office stored with beds 0 is not a studio. */
 const isResidential = (l: any) =>
@@ -20,7 +21,24 @@ export type SeoTarget = {
   area: string;
   facts: Record<string, unknown>;
   hash: string;
+  /** The page's photos for alt text (not part of the facts or their hash). */
+  photos?: (PhotoBrief & { src: string })[];
 };
+
+/** The listing's photos as the SEO agent sees them: position, category, kind and caption, never pixels. */
+export function photoBriefs(l: any): (PhotoBrief & { src: string })[] {
+  const photos: any[] = Array.isArray(l?.photos) && l.photos.length ? l.photos : (l?.images || []).map((src: any) => (typeof src === 'string' ? { src } : src));
+  return photos
+    .filter((p) => p && typeof p.src === 'string' && p.src && !/^(data|blob):/.test(p.src))
+    .slice(0, 30)
+    .map((p, i) => ({
+      photo: i + 1,
+      src: p.src,
+      ...(p.category ? { category: clean(p.category, 40) } : {}),
+      ...(p.imgType ? { kind: clean(p.imgType, 20) } : {}),
+      ...(p.caption ? { caption: clean(p.caption, 120) } : {}),
+    }));
+}
 
 const clean = (value: unknown, max = 2000) =>
   String(value ?? '')

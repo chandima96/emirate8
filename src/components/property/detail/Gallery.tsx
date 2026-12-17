@@ -42,7 +42,7 @@ export function Gallery({ listing: l, preview }) {
           >
             <img
               src={mediaDisplayURL(p.src)}
-              alt={p.caption || (i === 0 ? l.title : `Photo ${i + 1}`)}
+              alt={p.caption || l.photoAlts?.[p.src] || (i === 0 ? l.title : `Photo ${i + 1}`)}
               className="h-full w-full object-cover"
               style={{ objectPosition: (p.focalX ?? 50) + '% ' + (p.focalY ?? 50) + '%' }}
               loading={i ? 'lazy' : undefined}

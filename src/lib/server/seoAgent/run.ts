@@ -87,7 +87,18 @@ export async function runSeoAgent({
       model: result.model,
       generatedAt: new Date().toISOString(),
       ...(result.ok
-        ? { title: result.draft.title, metaDescription: result.draft.metaDescription, faq: result.draft.faq, issues: result.draft.issues, error: '' }
+        ? {
+            title: result.draft.title,
+            metaDescription: result.draft.metaDescription,
+            faq: result.draft.faq,
+            issues: result.draft.issues,
+            keywords: result.draft.keywords,
+            keyFacts: result.draft.keyFacts,
+            imageAlts: result.draft.imageAlts,
+            titleAr: result.draft.titleAr,
+            metaDescriptionAr: result.draft.metaDescriptionAr,
+            error: '',
+          }
         : { error: result.error.slice(0, 2000) }),
     };
     const row = rows.get(target.path);

@@ -57,10 +57,12 @@ export async function POST(request: Request) {
       console.error('[profile-seo] no content:', result.error);
       return NextResponse.json({ error: 'SEO could not be written for this profile. Try again, or add more details first.', credits }, { status: 502 });
     }
-    const { title, metaDescription, faq, issues, headline, intro } = (result as Extract<typeof result, { ok: true }>).draft;
+    const { title, metaDescription, faq, issues, headline, intro, keywords, keyFacts, titleAr, metaDescriptionAr } = (
+      result as Extract<typeof result, { ok: true }>
+    ).draft;
     return NextResponse.json(
       {
-        seo: { title, metaDescription, faq, generatedAt: new Date().toISOString() },
+        seo: { title, metaDescription, faq, keywords, keyFacts, titleAr, metaDescriptionAr, generatedAt: new Date().toISOString() },
         copy: headline && intro ? { headline, intro } : null,
         issues,
         credits,

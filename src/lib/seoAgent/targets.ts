@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { isPublicListing } from '../propertySearch';
-import { brokerFacts, brokerPath, propertyFacts, propertyPath, type SeoTarget } from './facts';
+import { brokerFacts, brokerPath, photoBriefs, propertyFacts, propertyPath, type SeoTarget } from './facts';
 
 /* Server-side half of the fact sheets: hashing (node:crypto) and the list of pages to write for. */
 
@@ -28,7 +28,7 @@ export function seoTargets(data: any, brokers: any[]): SeoTarget[] {
     .filter((l: any) => isPublicListing(l) && (l.slug || l.id))
     .map((l: any) => {
       const facts = propertyFacts(l, byId);
-      return { kind: 'property' as const, path: propertyPath(l.slug || l.id), area: String(l.area || ''), facts, hash: hashFacts(facts) };
+      return { kind: 'property' as const, path: propertyPath(l.slug || l.id), area: String(l.area || ''), facts, hash: hashFacts(facts), photos: photoBriefs(l) };
     });
   const profiles = brokers
     .filter((b) => b.slug && b.type !== 'agency')

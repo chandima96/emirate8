@@ -5,7 +5,7 @@ import { getProperty } from '@/lib/cms';
 import { listingJsonLd } from '@/lib/listingJsonLd';
 import { SITE_NAME, absoluteUrl, jsonLdScript, metaDescription } from '@/lib/siteUrl';
 import { seoForProperty } from '@/lib/server/seoContent';
-import { SeoFaq } from '@/components/portal/SeoFaq';
+import { SeoFaq, SeoKeyFacts } from '@/components/portal/SeoFaq';
 import { brokerProfilesOf } from '@/lib/brokerRelation';
 import { isAgencyProfile } from '@/lib/propertyBrokers';
 
@@ -49,6 +49,7 @@ export async function generateMetadata({ params }) {
     title,
     description,
     alternates: { canonical: url },
+    ...(seo?.keywords ? { keywords: [seo.keywords.primary, ...seo.keywords.secondary] } : {}),
     robots: { index: true, follow: true, 'max-image-preview': 'large' },
     openGraph: { type: 'website', siteName: SITE_NAME, title, description, url, ...(images.length ? { images } : {}) },
     twitter: { card: images.length ? 'summary_large_image' : 'summary', title, description, ...(images.length ? { images } : {}) },
@@ -65,14 +66,18 @@ export default async function PropertyPage({ params }) {
   listing.broker = brokerProfiles.length === 1 ? brokerProfiles[0] : null;
   listing.brokerProfiles = brokerProfiles;
 
-  const jsonld = jsonLdScript(listingJsonLd(listing));
   const seo = await seoForProperty(property.slug || decodeSlug(slug));
+  // Agent-written alt text, matched to photos by src so a reordered gallery keeps the right text.
+  if (seo?.imageAlts?.length)
+    listing.photoAlts = Object.fromEntries(seo.imageAlts.filter((a) => a.src).map((a) => [a.src, a.alt]));
+  const jsonld = jsonLdScript(listingJsonLd(listing, seo));
   return (
     <>
       <div className="wrap py-5 sm:py-6">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonld }} />
         <PropertyDetail listing={listing} />
       </div>
+      <SeoKeyFacts seo={seo} heading="Key facts" />
       <SeoFaq seo={seo} heading="Questions about this property" />
     </>
   );

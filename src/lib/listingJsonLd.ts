@@ -4,6 +4,14 @@ import { SITE_URL as SITE } from './siteUrl';
 import { areaSlug } from './propertySearch';
 import { listingBrokers } from './propertyBrokers';
 
+/** The agent-written parts of the page's SEO content that the structured data repeats (all shown on the page). */
+type JsonLdSeo = {
+  keywords?: { primary: string; secondary: string[] };
+  keyFacts?: string[];
+  titleAr?: string;
+  imageAlts?: { alt: string; src?: string }[];
+} | null;
+
 const ACCOMMODATION: Record<string, string> = {
   Apartment: 'Apartment',
   Penthouse: 'Apartment',
@@ -16,7 +24,7 @@ const ACCOMMODATION: Record<string, string> = {
 
 const absolute = (src: string) => (!src ? '' : /^https?:\/\//.test(src) ? src : SITE + (src.startsWith('/') ? '' : '/') + src);
 
-export function listingJsonLd(l: any) {
+export function listingJsonLd(l: any, seo: JsonLdSeo = null) {
   const providers = listingBrokers(l).map((broker) => ({
     '@type': 'RealEstateAgent',
     name: broker.name,
@@ -31,7 +39,11 @@ export function listingJsonLd(l: any) {
     addressLocality: l.area || undefined,
     ...(locality ? { streetAddress: locality } : {}),
   };
-  const images = [l.featured, ...(l.images || [])].filter(Boolean).map(absolute);
+  const altBySrc = new Map((seo?.imageAlts || []).filter((a) => a.src).map((a) => [a.src as string, a.alt]));
+  const sources: string[] = [...new Set<string>([l.featured, ...(l.images || [])].filter((src) => typeof src === 'string' && src && !/^data:/.test(src)))];
+  // Photos with alt text become ImageObjects whose caption describes them; the rest stay plain URLs.
+  const images = sources.map((src) => (altBySrc.has(src) ? { '@type': 'ImageObject', url: absolute(src), caption: altBySrc.get(src) } : absolute(src)));
+  const areaUrl = l.area ? SITE + '/properties/' + areaSlug(l.area) : '';
   const amenityFeature = (l.amenities || []).map((name: string) => ({
     '@type': 'LocationFeatureSpecification',
     name,
@@ -61,6 +73,16 @@ export function listingJsonLd(l: any) {
     ...(l.completionYear ? { yearBuilt: Number(l.completionYear) } : {}),
     ...(amenityFeature.length ? { amenityFeature } : {}),
     address,
+    ...(l.area
+      ? {
+          containedInPlace: {
+            '@type': 'Place',
+            name: l.area,
+            url: areaUrl,
+            containedInPlace: { '@type': 'AdministrativeArea', name: l.emirate || 'Dubai' },
+          },
+        }
+      : {}),
     ...(l.coordinates?.lat && l.coordinates?.lng
       ? { geo: { '@type': 'GeoCoordinates', latitude: l.coordinates.lat, longitude: l.coordinates.lng } }
       : {}),
@@ -78,7 +100,11 @@ export function listingJsonLd(l: any) {
       '@id': url,
       url,
       name: l.title,
+      ...(seo?.titleAr ? { alternateName: seo.titleAr } : {}),
       description: String(l.description || '').slice(0, 5000) || undefined,
+      ...(seo?.keyFacts?.length ? { abstract: seo.keyFacts.join(' ') } : {}),
+      ...(seo?.keywords ? { keywords: [seo.keywords.primary, ...seo.keywords.secondary].join(', ') } : {}),
+      inLanguage: 'en',
       ...(l.createdAt ? { datePosted: l.createdAt } : {}),
       ...(l.updatedAt ? { dateModified: l.updatedAt } : {}),
       ...(images.length ? { image: images.slice(0, 10) } : {}),

@@ -7,7 +7,7 @@ import { DEFAULT_BROKER_COVER, listJoin, profileExtras } from '@/lib/brokerProfi
 
 import { SITE_URL as SITE } from '@/lib/siteUrl';
 import { seoForBroker } from '@/lib/server/seoContent';
-import { SeoFaq } from '@/components/portal/SeoFaq';
+import { SeoFaq, SeoKeyFacts } from '@/components/portal/SeoFaq';
 import { brokerIdsOf } from '@/lib/propertyBrokers';
 import { brokerProfilesOf, publicBrokerId } from '@/lib/brokerRelation';
 
@@ -177,6 +177,7 @@ export async function generateMetadata({ params }) {
     title: agentSeo?.title ? agentSeo.title : { absolute: s.title },
     description,
     alternates: { canonical: s.url },
+    ...(agentSeo?.keywords ? { keywords: [agentSeo.keywords.primary, ...agentSeo.keywords.secondary] } : {}),
     robots: s.indexable ? { index: true, follow: true, 'max-image-preview': 'large' } : { index: false, follow: false },
     openGraph: { type: 'profile', siteName: 'Emirate08', title, description, url: s.url, images: [s.image] },
     twitter: { card: 'summary_large_image', title, description, images: [s.image] },
@@ -209,6 +210,7 @@ export default async function BrokerPage({ params }) {
       {/* No Suspense boundary: the page renders per request, so the profile goes straight into the HTML
           instead of a hidden streamed chunk that crawlers without JavaScript may skip. */}
       <BrokerPortfolio initialBroker={publicBroker} initialListings={initialListings} />
+      <SeoKeyFacts seo={agentSeo} heading={`Key facts about ${publicBroker.name}`} />
       <SeoFaq seo={agentSeo} heading={`Questions about ${publicBroker.name}`} />
     </>
   );
