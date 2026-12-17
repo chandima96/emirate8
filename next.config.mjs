@@ -68,6 +68,11 @@ const nextConfig = {
   poweredByHeader: false,
   htmlLimitedBots: new RegExp([nextDefaultBots, ...AI_CRAWLERS].join('|'), 'i'),
   turbopack: {},
+  // Media.ts reaches public/images through process.cwd(), so every Payload route traced all of public/
+  // (~6 MB each). Only the media-assets route reads those files at runtime.
+  outputFileTracingExcludes: {
+    '!/api/media-assets/**': ['public/**/*'],
+  },
   experimental: {
     globalNotFound: true,
   },

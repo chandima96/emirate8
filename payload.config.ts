@@ -4,7 +4,6 @@ import { s3Storage } from '@payloadcms/storage-s3';
 import { nodemailerAdapter } from '@payloadcms/email-nodemailer';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import sharp from 'sharp';
 
 import { Users } from './src/collections/Users';
 import { Members } from './src/collections/Members';
@@ -159,7 +158,8 @@ export default buildConfig({
     outputFile: path.resolve(dirname, 'payload-types.ts'),
   },
 
-  sharp,
+  // No `sharp`: Media has no imageSizes/resize/format options, and bundling it added ~29 MB to every
+  // serverless function. Payload reads image dimensions without it; only the admin crop/focal-point UI is off.
 
   graphQL: {
     schemaOutputFile: path.resolve(dirname, 'payload-schema.graphql'),
