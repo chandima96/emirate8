@@ -6,6 +6,7 @@ import { creditsAfter, startAiRequest } from '@/lib/server/aiCredits';
 import { loadPublicDataSafe } from '@/lib/server/publicData';
 import { publicBrokers } from '@/lib/server/landing';
 import { runSeoAgentFor } from '@/lib/server/seoAgent/agent';
+import { searchDataEnabled, searchTermsFor } from '@/lib/server/searchTerms';
 import { areaFacts, photoBriefs, propertyFacts } from '@/lib/seoAgent/facts';
 import { publicListing } from '@/lib/publicListing';
 
@@ -51,7 +52,14 @@ export async function POST(request: Request) {
     const result = await runSeoAgentFor(
       { kind: 'property', path: '', area: String(listing.area || ''), facts, hash: '', photos: photoBriefs(listing) },
       listing.area ? areaFacts(data?.listings || [], String(listing.area)) : null,
-      { ctx, feature: 'listing_seo', rewrite: true, signal: AbortSignal.any([request.signal, AbortSignal.timeout(240_000)]) },
+      {
+        ctx,
+        feature: 'listing_seo',
+        rewrite: true,
+        // A draft has no page yet: only the site-wide searches about its places and phrase volumes apply.
+        searchTerms: searchDataEnabled() ? () => searchTermsFor({ path: '', facts }, request.signal) : undefined,
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(240_000)]),
+      },
     );
     const credits = await creditsAfter(ctx);
     if ('error' in result) {

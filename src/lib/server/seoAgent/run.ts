@@ -8,21 +8,27 @@ import { publicBrokers } from '@/lib/server/landing';
 import { areaFacts, type SeoTarget } from '@/lib/seoAgent/facts';
 import { seoTargets } from '@/lib/seoAgent/targets';
 import { runSeoAgentFor } from './agent';
+import { searchDataEnabled, searchTermsFor, underperformingPaths } from '@/lib/server/searchTerms';
 
 /** A page whose run failed is retried after this long (or as soon as its facts change). */
 const FAILED_RETRY_MS = 7 * 24 * 3600 * 1000;
+/** Content for a page Google shows but few click is rewritten at most this often. */
+const UNDERPERFORMER_RETRY_MS = 28 * 24 * 3600 * 1000;
 
 /** With SEO_AGENT_AUTO_APPROVE=true, validated content goes live without review. Off by default. */
 export const seoAutoApprove = () => process.env.SEO_AGENT_AUTO_APPROVE === 'true';
 
-type Row = { id: number | string; path: string; sourceHash?: string; status?: string; updatedAt?: string };
+type Row = { id: number | string; path: string; sourceHash?: string; status?: string; updatedAt?: string; generatedAt?: string };
 
 /** Pages with no content yet, content written from older facts, or a failed run due for retry. */
-function pending(targets: SeoTarget[], rows: Map<string, Row>, now = Date.now()) {
+function pending(targets: SeoTarget[], rows: Map<string, Row>, weak: Map<string, unknown>, now = Date.now()) {
   return targets.filter((t) => {
     const row = rows.get(t.path);
     if (!row || row.sourceHash !== t.hash) return true;
     if (row.status === 'failed') return now - new Date(row.updatedAt || 0).getTime() > FAILED_RETRY_MS;
+    // Many impressions, few clicks (Search Console): rewrite approved or draft content once a month.
+    if (weak.has(t.path) && row.status !== 'rejected')
+      return now - new Date(row.generatedAt || row.updatedAt || 0).getTime() > UNDERPERFORMER_RETRY_MS;
     // Same facts: a draft waits for review, approved stays live, rejected is not rewritten.
     return false;
   });
@@ -33,6 +39,8 @@ export type SeoRunReport = {
   pending: number;
   processed: { path: string; status: string; turns: number; error?: string }[];
   stoppedEarly?: string;
+  /** Pages Google shows often but few people click (Search Console), with their 28-day numbers. */
+  underperforming?: { path: string; impressions: number; ctr: number }[];
 };
 
 /**
@@ -54,12 +62,14 @@ export async function runSeoAgent({
     pagination: false,
     depth: 0,
     overrideAccess: true,
-    select: { path: true, sourceHash: true, status: true, updatedAt: true },
+    select: { path: true, sourceHash: true, status: true, updatedAt: true, generatedAt: true },
   });
   const rows = new Map((docs as any[]).map((d) => [d.path, d as Row]));
   // `force` (the admin "Generate SEO" button): write the given pages again even when their facts are unchanged.
-  const queue = force && paths ? targets : pending(targets, rows);
+  const weak = await underperformingPaths();
+  const queue = force && paths ? targets : pending(targets, rows, weak);
   const report: SeoRunReport = { pages: targets.length, pending: queue.length, processed: [] };
+  if (weak.size) report.underperforming = [...weak].map(([path, m]) => ({ path, ...m })).slice(0, 50);
   const client = new Anthropic();
 
   for (const target of queue.slice(0, limit)) {
@@ -69,7 +79,10 @@ export async function runSeoAgent({
     }
     let result;
     try {
-      result = await runSeoAgentFor(target, target.kind === 'property' ? areaFacts(data.listings || [], target.area) : null, { client });
+      result = await runSeoAgentFor(target, target.kind === 'property' ? areaFacts(data.listings || [], target.area) : null, {
+        client,
+        searchTerms: searchDataEnabled() ? () => searchTermsFor(target) : undefined,
+      });
     } catch (error) {
       // Rate limits and outages affect every page: stop and let the next run continue.
       if (error instanceof Anthropic.RateLimitError || error instanceof Anthropic.APIConnectionError || (error instanceof Anthropic.APIError && Number(error.status) >= 500)) {

@@ -148,9 +148,19 @@ The agent writes a title, meta description and FAQ for every public property and
 
 ### Setup
 
-1. `npm run migrate` (creates the `seo_content` table; `20261217_000000_seo_content_extras` adds keywords, key facts, alt text and the Arabic columns).
+1. `npm run migrate` (creates the `seo_content` table; `20261217_000000_seo_content_extras` adds keywords, key facts, alt text and the Arabic columns; `20261217_000001_search_terms` adds the search demand table).
 2. Optionally set `SEO_AGENT_MODEL` and `SEO_AGENT_AUTO_APPROVE` (admin-generated content only). `CRON_SECRET` is only needed for scripted runs.
 3. Run it once by hand, review the drafts in Payload admin → SEO content, and approve the good ones.
+
+### Search demand (Search Console, DataForSEO)
+
+Real searches give the agent its keywords. It doesn't guess them. Both sources are optional and switched off until their environment variables are set ([env.example](env.example)).
+
+- **Google Search Console** ([searchConsole.ts](src/lib/server/searchConsole.ts)): `GET /api/search-terms/sync` (Bearer `CRON_SECRET`, once a day) replaces the stored query × page rows with the last 28 complete days. Sign-in uses a read-only service account, and pages never call Google.
+- **DataForSEO** ([searchTerms.ts](src/lib/server/searchTerms.ts)): monthly UAE search volume for up to 20 candidate phrases per page, built from its vocabulary, e.g. "2 bedroom apartment for sale in JVC". Each phrase is cached for 30 days, so it's paid for at most once a month.
+- Both are stored in **Payload admin → Search terms**, which staff can read.
+- **`get_search_terms` agent tool:** returns the searches this page already appears for (live pages only), the searches about its places across the site, and the phrase volumes. The agent puts the highest-demand phrase that fits the page in the title and primary keyword. The validator still rejects phrases that aren't grounded in the facts or the vocabulary, so popular searches for another area never reach a listing.
+- **Underperformers:** a page with at least 200 impressions and a click rate under 1% over 28 days is rewritten at most once every 28 days (rejected content excepted). They're listed in the run report. `GET /api/search-terms/sync?rewrite=5` syncs, then rewrites up to 5 pending pages.
 
 ### Not done / next
 

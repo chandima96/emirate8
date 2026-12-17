@@ -4,6 +4,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { getSession } from '@/lib/server/session';
 import { creditsAfter, startAiRequest } from '@/lib/server/aiCredits';
 import { runSeoAgentFor } from '@/lib/server/seoAgent/agent';
+import { searchDataEnabled, searchTermsFor } from '@/lib/server/searchTerms';
 import { brokerFacts, brokerPath } from '@/lib/seoAgent/facts';
 
 export const runtime = 'nodejs';
@@ -50,6 +51,7 @@ export async function POST(request: Request) {
       ctx,
       feature: 'profile_seo',
       profileCopy: true,
+      searchTerms: searchDataEnabled() ? () => searchTermsFor({ path, facts }, request.signal) : undefined,
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(240_000)]),
     });
     const credits = await creditsAfter(ctx);

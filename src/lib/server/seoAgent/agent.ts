@@ -48,7 +48,7 @@ export function modelRequestOptions(model: string) {
   };
 }
 
-/** Model turns per page: enough for area facts, a page check, one save and up to four corrections
+/** Model turns per page: enough for area facts, search terms, a page check, one save and up to four corrections
  * (keywords, alt text and Arabic copy add checks the first save often misses). */
 const MAX_TURNS = 8;
 
@@ -69,6 +69,8 @@ Write:
 - keyFacts: ${EXTRA_LIMITS.keyFacts[0]}–${EXTRA_LIMITS.keyFacts[1]} short, self-contained sentences of ${EXTRA_LIMITS.keyFact[0]}–${EXTRA_LIMITS.keyFact[1]} characters, one fact each, that an AI assistant can quote without the rest of the page: always name the subject ("This 2 bedroom apartment in Marina Gate, Dubai Marina is…"), never "it" or "the unit". Price, size, layout, location, completion and broker first.
 - imageAlts: one alt text per photo listed under Photos (none when there are none), ${EXTRA_LIMITS.alt[0]}–${EXTRA_LIMITS.alt[1]} characters, describing what the photo's category shows for this property and naming the building or area once, e.g. "Living room of a 2 bedroom apartment in Marina Gate, Dubai Marina". You cannot see the photos: describe only the category, kind and caption you are given, never colours, furniture or views the facts do not state. A render is "Artist's impression of…", a construction photo "Construction progress at…". Never start with "image of" or "photo of".
 - titleAr and metaDescriptionAr: the title and meta description in Modern Standard Arabic (${EXTRA_LIMITS.titleAr[0]}–${EXTRA_LIMITS.titleAr[1]} and ${EXTRA_LIMITS.metaDescriptionAr[0]}–${EXTRA_LIMITS.metaDescriptionAr[1]} characters), as UAE searchers write them (شقة للبيع في دبي مارينا). Write numbers with Western digits (2, 1,250); keep building and project names in their official English spelling when they have no common Arabic name.
+
+Search demand: when get_search_terms is available, call it once before writing. pageQueries are searches this page already appears for (impressions, clicks, average position); areaQueries are what people search about its places across the site; volumes are monthly UAE searches for phrases built from the vocabulary. Lead the title and primary keyword with the highest-demand phrase that fits this page's facts, use the other real phrases as secondary keywords, and answer in the FAQ the questions those searches imply. A searched phrase that names a place, type or feature this page does not have is not for this page, however popular. When a page has many impressions but few clicks, make its title and meta description answer what those searchers want (price, size, location, status) more directly.
 
 Search vocabulary: the message gives the page's approved place names, type, intent and feature phrases. Use the canonical place name in the title and primary keyword (an alias such as JVC may stand in for it in the title when space is short). Use only place names, types and features from the vocabulary or the facts; never add a nearby area, landmark or feature to attract searches.
 
@@ -97,6 +99,14 @@ const AREA_TOOL: Tool = {
   name: 'get_area_facts',
   description:
     "Qualitative context about the property's area on Emirate08: common property types, whether it has sale and rent listings, off-plan presence and the area page path. No input. Properties only.",
+  input_schema: NO_INPUT,
+  strict: true,
+};
+
+const SEARCH_TERMS_TOOL: Tool = {
+  name: 'get_search_terms',
+  description:
+    "Real search demand for this page: the Google searches it already appears for (impressions, clicks, CTR, position), what people search about its places on the site, and monthly UAE search volumes for candidate phrases. No input.",
   input_schema: NO_INPUT,
   strict: true,
 };
@@ -221,6 +231,8 @@ export type SeoAgentOptions = {
   rewrite?: boolean;
   /** Draft broker/agency profile in the builder: also write the profile's headline and short introduction. */
   profileCopy?: boolean;
+  /** Real search demand for this page (Search Console / DataForSEO). Omitted: no get_search_terms tool. */
+  searchTerms?: () => Promise<unknown>;
   signal?: AbortSignal;
 };
 
@@ -233,8 +245,8 @@ export async function runSeoAgentFor(
   areaFacts: Record<string, unknown> | null,
   opts: SeoAgentOptions = {},
 ): Promise<AgentResult> {
-  const { client = new Anthropic(), ctx = null, feature = 'seo_content', rewrite = false, profileCopy = false, signal } = opts;
-  const tools = [AREA_TOOL, ...(rewrite ? [] : [CHECK_PAGE_TOOL]), saveTool(rewrite, profileCopy)];
+  const { client = new Anthropic(), ctx = null, feature = 'seo_content', rewrite = false, profileCopy = false, searchTerms, signal } = opts;
+  const tools = [AREA_TOOL, ...(searchTerms ? [SEARCH_TERMS_TOOL] : []), ...(rewrite ? [] : [CHECK_PAGE_TOOL]), saveTool(rewrite, profileCopy)];
   const extra = rewrite ? REWRITE : profileCopy ? PROFILE_COPY : '';
   const model = seoAgentModel();
   const vocab = searchVocabulary(target.facts as Record<string, any>);
@@ -308,6 +320,8 @@ export async function runSeoAgentFor(
             tool_use_id: call.id,
             content: JSON.stringify(areaFacts ?? { note: 'No area context for this page.' }),
           });
+        } else if (call.name === 'get_search_terms' && searchTerms) {
+          results.push({ type: 'tool_result', tool_use_id: call.id, content: JSON.stringify(await searchTerms()) });
         } else if (call.name === 'check_page') {
           results.push({
             type: 'tool_result',
