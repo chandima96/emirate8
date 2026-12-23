@@ -530,7 +530,7 @@ export function PlatformPage() {
                   <h3 className="h3">{p.name}</h3>
                   <p className="mt-1 text-[13px] text-[#A4A8BB]">{p.audience}</p>
                   <p className="mt-6 border-y border-white/15 py-4 text-[13px] font-semibold text-white">
-                    Pricing to be confirmed
+                    Price on request
                   </p>
                   <ul className="mt-5 space-y-2.5 text-[13px] text-[#DFE2EB]">
                     {p.features.map((f) => (
@@ -549,7 +549,7 @@ export function PlatformPage() {
                   <h3 className="h3">{p.name}</h3>
                   <p className="mt-1 text-[13px] text-muted">{p.audience}</p>
                   <p className="mt-6 border-y border-line py-4 text-[13px] font-semibold text-ink">
-                    Pricing to be confirmed
+                    Price on request
                   </p>
                   <ul className="mt-5 space-y-2.5 text-[13px]">
                     {p.features.map((f) => (

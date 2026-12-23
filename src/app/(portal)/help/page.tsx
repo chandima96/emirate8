@@ -49,9 +49,10 @@ export default function HelpPage() {
               Buyers &amp; tenants
             </h2>
             <div className="mt-4 divide-y divide-line border-y border-line">
-              <Faq q="Are these listings real?">
-                Not yet. Emirate08 is a working demo, and every property, broker and agency on it is sample data. Photos
-                are illustrative.
+              <Faq q="Who publishes the listings?">
+                Every listing is published by a broker, agency or developer registered on Emirate08, and names the
+                professional responsible for it. Confirm the price, availability and permit details with them before you
+                commit.
               </Faq>
               <Faq q="How do I save a property?">
                 Select the heart on any property card or detail page. Saved properties appear under{' '}
@@ -86,13 +87,6 @@ export default function HelpPage() {
                 </Link>
                 .
               </Faq>
-              <Faq q="Can I try the workspace without registering?">
-                Yes. Use the demo account shown on the{' '}
-                <Link className="link" href="/login">
-                  sign-in page
-                </Link>{' '}
-                to explore the dashboard, listings and network.
-              </Faq>
               <Faq q="Where do public enquiries go?">
                 Signed-in professionals see them under{' '}
                 <Link className="link" href="/enquiries">
@@ -107,7 +101,7 @@ export default function HelpPage() {
               Social channels
             </h2>
             <p className="mt-2 text-[14px] leading-[1.7] text-muted">
-              Emirate08’s social accounts aren’t live yet. Until they are, the contact form is the best way to reach us.
+              The contact form is the quickest way to reach our team. We reply to every message by email.
             </p>
           </section>
         </div>

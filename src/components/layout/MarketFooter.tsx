@@ -5,6 +5,13 @@ import { FooterSkyline } from './FooterSkyline';
 import { FOOTER_COLUMNS } from '@/config/navigation';
 import styles from './MarketFooter.module.css';
 
+// Social profiles appear only once their URLs are configured, so the footer never links to a placeholder.
+const SOCIAL_LINKS: Array<[icon: string, label: string, href: string]> = [
+  ['instagram', 'Instagram', process.env.NEXT_PUBLIC_INSTAGRAM_URL || ''],
+  ['linkedin', 'LinkedIn', process.env.NEXT_PUBLIC_LINKEDIN_URL || ''],
+  ['youtube', 'YouTube', process.env.NEXT_PUBLIC_YOUTUBE_URL || ''],
+].filter((entry): entry is [string, string, string] => /^https:\/\//.test(entry[2]));
+
 export function MarketFooter() {
   return (
     <footer className={styles.footer}>
@@ -28,17 +35,15 @@ export function MarketFooter() {
                 Dubai, United Arab Emirates
               </li>
             </ul>
-            <div className="mt-5 flex gap-2" aria-label="Social media">
-              {[
-                ['instagram', 'Instagram'],
-                ['linkedin', 'LinkedIn'],
-                ['youtube', 'YouTube'],
-              ].map(([icon, label]) => (
-                <Link key={icon} className={styles.social} href="/help#social" aria-label={label + ' (link to be confirmed)'}>
-                  <Icon name={icon} className="h-4 w-4" />
-                </Link>
-              ))}
-            </div>
+            {SOCIAL_LINKS.length > 0 && (
+              <div className="mt-5 flex gap-2" aria-label="Social media">
+                {SOCIAL_LINKS.map(([icon, label, href]) => (
+                  <a key={icon} className={styles.social} href={href} target="_blank" rel="noopener noreferrer" aria-label={label}>
+                    <Icon name={icon} className="h-4 w-4" />
+                  </a>
+                ))}
+              </div>
+            )}
           </div>
           <nav aria-label="Footer" className="grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-4">
             {FOOTER_COLUMNS.map(([title, links]) => (
@@ -60,8 +65,8 @@ export function MarketFooter() {
         <div className="border-t border-white/15">
           <div className="wrap flex flex-col gap-2 py-5 text-xs text-white/80 lg:flex-row lg:items-center lg:justify-between">
             <p>
-              &copy; {new Date().getFullYear()} Emirate08. Listings and professionals shown are sample records; photos are
-              illustrative.
+              &copy; {new Date().getFullYear()} Emirate08. All rights reserved. Listing details are provided by the
+              advertising professional.
             </p>
             <p>
               Photography via Wikimedia Commons · Map data &copy; OpenStreetMap contributors ·{' '}

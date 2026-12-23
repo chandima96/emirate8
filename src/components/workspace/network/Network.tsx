@@ -69,7 +69,7 @@ function results(f) {
       if (f.search) {
         const s = f.search.toLowerCase();
         if (
-          (n.title + ' ' + n.area + ' ' + n.broker.name + ' ' + agencyOf(n) + ' ' + n.type).toLowerCase().indexOf(s) ===
+          (n.title + ' ' + n.area + ' ' + (n.broker?.name || n.developerName || '') + ' ' + agencyOf(n) + ' ' + n.type).toLowerCase().indexOf(s) ===
           -1
         )
           return false;
@@ -295,8 +295,7 @@ export function Network() {
           <p>
             <span className="font-semibold text-ink">
               {list.length + (list.length === 1 ? ' property' : ' properties')}
-            </span>{' '}
-            · sample records with illustrative photos
+            </span>
           </p>
           <div className="flex items-center gap-3">
             <button

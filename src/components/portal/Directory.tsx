@@ -199,7 +199,11 @@ export function Directory({
                 </Fragment>
               ))
             ) : (
-              <EmptyState title={`No ${noun} match “${q}”`} text="Try another community or name." />
+              q ? (
+                <EmptyState title={`No ${noun} match “${q}”`} text="Try another community or name." />
+              ) : (
+                <EmptyState title={`No ${noun} to show yet`} text="New profiles are added regularly. Please check back soon." />
+              )
             ))}
         </div>
         <div className="mt-8 text-center">

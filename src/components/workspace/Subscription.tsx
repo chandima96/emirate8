@@ -82,7 +82,7 @@ export function Subscription() {
   };
 
   const comparisonRows = [
-    { label: 'Monthly price', values: availablePlans.map((item) => item.price == null ? 'To be confirmed' : `AED ${item.price.toLocaleString()}`) },
+    { label: 'Monthly price', values: availablePlans.map((item) => item.price == null ? 'Price on request' : `AED ${item.price.toLocaleString()}`) },
     { label: 'Best for', values: availablePlans.map((item) => item.audience || roleAudience) },
     { label: 'User seats', values: availablePlans.map((item) => item.seats == null ? 'Flexible' : fmtNumber(item.seats)) },
     { label: 'Active listings', values: availablePlans.map((item) => item.listings == null ? 'Flexible' : fmtNumber(item.listings)) },
@@ -127,7 +127,7 @@ export function Subscription() {
           <dl className="mt-5 space-y-2 border-t border-white/15 pt-4 text-[13px]">
             <div className="flex justify-between">
               <dt className="text-[#A4A8BB]">Price</dt>
-              <dd className="text-white">{p.price == null ? 'To be confirmed' : `AED ${p.price.toLocaleString()} / month`}</dd>
+              <dd className="text-white">{p.price == null ? 'Price on request' : `AED ${p.price.toLocaleString()} / month`}</dd>
             </div>
             <div className="flex justify-between">
               <dt className="text-[#A4A8BB]">Trial ends</dt>

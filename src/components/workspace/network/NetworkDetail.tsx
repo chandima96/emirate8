@@ -6,7 +6,7 @@ import { Icon } from '@/components/ui/Icon';
 import { useStoreVersion } from '@/hooks/useStore';
 import { fmtNumber, fmtPrice, network } from '@/lib/store';
 import { cx } from '@/lib/utils';
-import { ContactModal, NetworkCard, PermitBadge, SelectButton, agencyOf, useSelectToggle } from './NetworkBits';
+import { ContactModal, NetworkCard, PermitBadge, SelectButton, agencyOf, contactOf, useSelectToggle } from './NetworkBits';
 
 function Gallery({ n }) {
   const [idx, setIdx] = useState(0);
@@ -114,6 +114,7 @@ export function NetworkDetail({ id }) {
       </div>
     );
 
+  const contact = contactOf(n);
   const similar = network()
     .filter((x) => x.id !== n.id && x.available && (x.purpose === n.purpose || x.area === n.area))
     .slice(0, 3);
@@ -198,7 +199,7 @@ export function NetworkDetail({ id }) {
               </div>
               <div className="flex justify-between gap-4">
                 <dt className="text-muted">Reference</dt>
-                <dd>{n.id.toUpperCase()} (sample)</dd>
+                <dd>{n.ref || n.id.toUpperCase()}</dd>
               </div>
             </dl>
           </section>
@@ -208,18 +209,14 @@ export function NetworkDetail({ id }) {
             <p className="text-2xs font-semibold tracking-[.12em] text-muted uppercase">Listing broker</p>
             <div className="mt-3 flex items-center gap-3">
               <span className="flex h-11 w-11 items-center justify-center rounded-full bg-mist font-semibold text-ink">
-                {n.broker.name
-                  .split(' ')
-                  .map((p) => p[0])
-                  .join('')
-                  .slice(0, 2)}
+                {contact.initials}
               </span>
               <div>
-                <p className="text-[14px] font-semibold text-ink">{n.broker.name}</p>
+                <p className="text-[14px] font-semibold text-ink">{contact.name}</p>
                 <p className="text-xs text-muted">{agencyOf(n)}</p>
               </div>
             </div>
-            <p className="mt-3 text-2xs text-muted">{n.broker.brn} · sample record</p>
+            {contact.brn && <p className="mt-3 text-2xs text-muted">{contact.brn}</p>}
             <div className="mt-5 grid gap-2">
               <button type="button" className="btn btn-dark btn-lg w-full" onClick={() => setContactId(n.id)}>
                 <Icon name="chat-square-text" />

@@ -859,3 +859,27 @@ export function WorkspacePageSkeleton({ pathname, role }: { pathname: string; ro
   if (pathname === '/subscription') return <SubscriptionSkeleton />;
   return <BrokerDashboardSkeleton />;
 }
+
+/** My Agencies: page header, then one card per agency with its property rows. */
+export function MyAgenciesSkeleton() {
+  return (
+    <Frame label="Loading your agencies…" className="mx-auto max-w-[1100px]">
+      <PageHeader />
+      <div className="mt-6 grid gap-4">
+        {Array.from({ length: 2 }, (_, i) => (
+          <div key={i} className="card overflow-hidden">
+            <div className="flex items-center justify-between gap-2 border-b border-line px-5 py-4">
+              <Bone className="h-5 w-48" />
+              <Bone className="h-5 w-20 rounded-full" />
+            </div>
+            <div className="space-y-3 p-5">
+              <Bone className="h-4 w-full" />
+              <Bone className="h-4 w-5/6" />
+              <Bone className="h-4 w-2/3" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </Frame>
+  );
+}

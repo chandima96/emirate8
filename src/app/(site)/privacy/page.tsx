@@ -14,7 +14,7 @@ const TOC = [
   ['p5', '5. Sharing'],
   ['p6', '6. Retention & security'],
   ['p7', '7. Your rights'],
-  ['p8', '8. This demo'],
+  ['p8', '8. Storage and your controls'],
 ];
 
 const text = (id, title, body) => (
@@ -26,11 +26,6 @@ const text = (id, title, body) => (
 export default function PrivacyPage() {
   return (
     <LegalLayout title="Privacy" emphasis="Policy" toc={TOC}>
-      <div className="rounded-lg border border-warn/30 bg-warn-soft p-4 text-[13px] leading-[1.6] text-warn">
-        <span className="font-semibold">Template notice.</span> This policy outlines the intended approach under the UAE
-        Federal Decree-Law No. 45 of 2021 on the Protection of Personal Data (PDPL). It must be completed and approved
-        by Emirate08&apos;s legal counsel before launch.
-      </div>
       {text(
         'p1',
         '1. Who we are',
@@ -70,11 +65,10 @@ export default function PrivacyPage() {
         '7. Your rights',
         'Subject to the PDPL, you may request access to, correction of, or deletion of your personal data, restrict or object to processing, and request a copy of your data in a portable format.',
       )}
-      <LegalSection id="p8" title="8. This demo" className="rounded-lg border border-line bg-white p-5">
+      <LegalSection id="p8" title="8. Storage and your controls" className="rounded-lg border border-line bg-white p-5">
         <p className="mt-2 text-muted">
-          Account and workspace data is stored in Supabase through the Emirate08 platform. Uploaded listing images are
-          stored with their listing records; credential documents are not currently uploaded. You can export or
-          erase demo data at any time from{' '}
+          Account and workspace data is stored in our secure hosted database. Uploaded images and documents are kept in
+          access-controlled cloud storage. You can download a copy of your data or close your account at any time from{' '}
           <Link className="link" href="/profile#security">
             Profile › Security &amp; Privacy
           </Link>

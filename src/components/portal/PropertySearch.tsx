@@ -252,7 +252,6 @@ export function PropertySearch({ initialListings = [], initialTotal = 0 }: { ini
             ))}
         </div>
         {!loading && <Pagination path={pathname} filters={f} page={page} pages={pages} className="mt-8" />}
-        <p className="mt-8 text-[12px] text-muted">Sample listings for demonstration. Photos are illustrative.</p>
       </section>
     </>
   );

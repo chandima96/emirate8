@@ -2,6 +2,9 @@ import 'server-only';
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import { sendNewMemberCredentials, smtpFailureHint } from '@/lib/server/mailer';
+
+// Members see a plain message; the SMTP diagnosis goes to the server log (and to Control Room operators).
+const INVITE_EMAIL_FAILED = 'We couldn’t send the invitation email just now. Please try again in a few minutes.';
 import { syncMemberBroker } from '@/lib/server/member-brokers';
 import { declineInvitation, invitationByToken, joinInvitationAsNewMember, pendingInvitationsFor } from '@/lib/server/agencyInvitations';
 import { agencyRosterWhere, belongsToAgency, brokerAgencies } from '../brokerMemberships';
@@ -82,7 +85,8 @@ export async function inviteTeam({ payload, member }: MemberContext, body: Recor
       console.error('[agency-team] Invitation email failed:', emailDelivery.reason);
       if (notification.status === 'rejected') {
         await payload.delete({ collection: 'agency-invitations', id: invitation.id, overrideAccess: true });
-        return NextResponse.json({ error: smtpFailureHint(emailDelivery.reason) }, { status: 400 });
+        console.error('[agency-team] SMTP hint:', smtpFailureHint(emailDelivery.reason));
+        return NextResponse.json({ error: INVITE_EMAIL_FAILED }, { status: 502 });
       }
     }
     const message = emailDelivery.status === 'rejected'
@@ -106,7 +110,8 @@ export async function inviteTeam({ payload, member }: MemberContext, body: Recor
   } catch (error) {
     console.error('[agency-team] Invitation email failed:', error instanceof Error ? error.stack || error.message : error);
     await payload.delete({ collection: 'agency-invitations', id: invitation.id, overrideAccess: true }).catch(() => undefined);
-    return NextResponse.json({ error: `The invitation was not sent because ${smtpFailureHint(error).toLowerCase()}` }, { status: 400 });
+    console.error('[agency-team] SMTP hint:', smtpFailureHint(error));
+    return NextResponse.json({ error: INVITE_EMAIL_FAILED }, { status: 502 });
   }
 }
 

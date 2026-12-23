@@ -23,7 +23,9 @@ async function getPayloadClient() {
 }
 
 // ── Cache TTL ─────────────────────────────────────────────────────────────────
-const REVALIDATE = 60; // seconds
+// Payload afterChange hooks call revalidateTag('cms') on every edit, so this TTL is only a safety net.
+// A short one re-read the whole dataset from Supabase every minute and drove most of the DB egress.
+const REVALIDATE = 3600; // seconds
 
 // ── Properties ────────────────────────────────────────────────────────────────
 
@@ -53,7 +55,7 @@ export const getProperties = nextCache(
       return [];
     }
   },
-  ['cms-properties'],
+  ['cms-properties-v2'],
   { tags: ['cms'], revalidate: REVALIDATE },
 );
 
@@ -99,7 +101,7 @@ export const getBrokers = nextCache(
       return [];
     }
   },
-  ['cms-brokers'],
+  ['cms-brokers-v2'],
   { tags: ['cms'], revalidate: REVALIDATE },
 );
 
@@ -121,7 +123,7 @@ export const getBroker = nextCache(
       return null;
     }
   },
-  ['cms-broker'],
+  ['cms-broker-v2'],
   { tags: ['cms'], revalidate: REVALIDATE },
 );
 
@@ -143,7 +145,7 @@ export const getAgencies = nextCache(
       return [];
     }
   },
-  ['cms-agencies'],
+  ['cms-agencies-v2'],
   { tags: ['cms'], revalidate: REVALIDATE },
 );
 
@@ -163,7 +165,7 @@ export const getAgency = nextCache(
       return null;
     }
   },
-  ['cms-agency'],
+  ['cms-agency-v2'],
   { tags: ['cms'], revalidate: REVALIDATE },
 );
 
@@ -225,7 +227,7 @@ export const getDeveloper = nextCache(
       return null;
     }
   },
-  ['cms-developer'],
+  ['cms-developer-v2'],
   { tags: ['cms'], revalidate: REVALIDATE },
 );
 
@@ -250,7 +252,7 @@ export const getPropertySitemapCount = nextCache(
       return 1;
     }
   },
-  ['cms-sitemap-property-count'],
+  ['cms-sitemap-property-count-v2'],
   { tags: ['cms'], revalidate: REVALIDATE },
 );
 
@@ -276,7 +278,7 @@ export const getPropertySitemapPage = nextCache(
       return [];
     }
   },
-  ['cms-sitemap-properties'],
+  ['cms-sitemap-properties-v2'],
   { tags: ['cms'], revalidate: REVALIDATE },
 );
 
@@ -294,7 +296,7 @@ export const getBrokerSitemap = nextCache(
       return [];
     }
   },
-  ['cms-sitemap-brokers'],
+  ['cms-sitemap-brokers-v2'],
   { tags: ['cms'], revalidate: REVALIDATE },
 );
 

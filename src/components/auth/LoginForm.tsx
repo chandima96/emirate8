@@ -30,7 +30,7 @@ export function LoginForm() {
   const authError = q.get('authError');
   const googleError =
     authError === 'google-not-configured'
-      ? 'Google sign-in is not configured yet. Please sign in with your email and password.'
+      ? 'Google sign-in is currently unavailable. Please sign in with your email and password.'
       : authError === 'google-email-exists'
         ? 'That email already has an account. Sign in with your email and password instead.'
         : authError === 'google-inactive'

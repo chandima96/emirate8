@@ -23,8 +23,7 @@ export function Unauthorized() {
           </span>
           <h1 className="h3 mt-5">Sign in to open the workspace</h1>
           <p className="mt-2 text-[13px] leading-[1.65] text-muted">
-            The broker workspace is only available to signed-in members. Sign in, create an account, or open the sample
-            workspace to explore Phase 1.
+            The workspace is available to signed-in members. Sign in to continue, or create an account to get started.
           </p>
           <div className="mt-6 grid gap-2">
             <Link href={signinHref} className="btn btn-dark btn-lg w-full">

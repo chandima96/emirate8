@@ -29,7 +29,7 @@ export function QueryToasts() {
         );
       const authError = q.get('authError');
       if (authError === 'google-not-configured')
-        toast('Google sign-in is not configured yet. Use email sign-up or add the Google OAuth environment variables.', {
+        toast('Google sign-in is currently unavailable. Please continue with your email address.', {
           icon: 'info-circle',
           duration: 7000,
         });

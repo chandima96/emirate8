@@ -196,9 +196,6 @@ export default function HomePage() {
               </Link>
             ))}
           </div>
-          <p className="mt-6 text-[12px] text-muted">
-            All listings, brokers and agencies on this site are sample data for demonstration.
-          </p>
         </div>
       </section>
     </div>

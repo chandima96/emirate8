@@ -18,6 +18,15 @@ import { cx } from '@/lib/utils';
 export const netUrl = (id) => '/network/' + encodeURIComponent(id);
 export const agencyOf = (n) => n.broker?.agencyName || (n.developerName ? 'Developer' : 'Independent broker');
 
+/** Who to contact about a network record: its listing broker, or the developer for owner-direct inventory. */
+export function contactOf(n) {
+  const b = n.broker || {};
+  const name = String(b.name || n.developerName || n.owner?.name || 'Listing team').trim();
+  const words = name.split(' ').filter(Boolean);
+  const initials = words.map((p) => p[0]).join('').slice(0, 2).toUpperCase();
+  return { name, first: words[0] || name, initials, brn: b.brn || '', phone: String(b.phone || ''), email: String(b.email || '') };
+}
+
 export function PermitBadge({ n }) {
   return n.permitStatus === 'verified' ? (
     <span className="badge badge-ok">
@@ -162,7 +171,8 @@ export function NetworkCard({ n, bulk = undefined, bulkChecked = undefined, onBu
 
 function ContactBody({ n, onClose }) {
   const { toast } = useFeedback();
-  const first = n.broker.name.split(' ')[0];
+  const contact = contactOf(n);
+  const first = contact.first;
   const [msg, setMsg] = useState(
     'Hello ' +
       first +
@@ -177,7 +187,7 @@ function ContactBody({ n, onClose }) {
   const copy = () => {
     const done = () => {
       toast('Message copied. Paste it into your email or WhatsApp.');
-      log('Prepared a message for ' + n.broker.name + ' about “' + n.title + '”', 'chat-square-text');
+      log('Prepared a message for ' + contact.name + ' about “' + n.title + '”', 'chat-square-text');
     };
     copyText(msg).then(done, () => {
       (document.getElementById('ct-msg') as HTMLInputElement)?.select();
@@ -190,10 +200,10 @@ function ContactBody({ n, onClose }) {
         <div>
           <p className="text-2xs font-semibold tracking-[.12em] text-muted uppercase">Contact listing broker</p>
           <h2 id="ct-title" className="h3 mt-1.5">
-            {n.broker.name}
+            {contact.name}
           </h2>
           <p className="text-[13px] text-muted">
-            {agencyOf(n)} · {n.broker.brn}
+            {[agencyOf(n), contact.brn].filter(Boolean).join(' · ')}
           </p>
         </div>
         <button type="button" className="btn btn-ghost h-9 w-9 px-0" onClick={onClose} aria-label="Close">
@@ -203,16 +213,20 @@ function ContactBody({ n, onClose }) {
       <div className="mt-4 rounded-lg border border-line bg-paper p-3 text-xs text-muted">
         Regarding <span className="font-semibold text-ink">{n.title}</span>
       </div>
+      {(contact.phone || contact.email) && (
       <div className="mt-4 grid gap-2 sm:grid-cols-2">
-        <a className="btn btn-outline" href={'tel:' + n.broker.phone.replace(/\s/g, '')}>
+        {contact.phone && (
+        <a className="btn btn-outline" href={'tel:' + contact.phone.replace(/\s/g, '')}>
           <Icon name="telephone" />
-          {n.broker.phone}
+          {contact.phone}
         </a>
+        )}
+        {contact.email && (
         <a
           className="btn btn-outline"
           href={
             'mailto:' +
-            n.broker.email +
+            contact.email +
             '?subject=' +
             encodeURIComponent('Emirate08 enquiry: ' + n.title) +
             '&body=' +
@@ -222,7 +236,9 @@ function ContactBody({ n, onClose }) {
           <Icon name="envelope" />
           Email
         </a>
+        )}
       </div>
+      )}
       <div className="field mt-4">
         <label className="label" htmlFor="ct-msg">
           Message
@@ -230,7 +246,7 @@ function ContactBody({ n, onClose }) {
         <textarea id="ct-msg" className="textarea" value={msg} onChange={(e) => setMsg(e.target.value)} />
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-2xs text-muted">Sample contact details · nothing is sent from this demo.</p>
+        <p className="text-2xs text-muted">Copy the message and send it by email or WhatsApp.</p>
         <button type="button" className="btn btn-dark" onClick={copy}>
           <Icon name="copy" />
           Copy message

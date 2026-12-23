@@ -12,7 +12,7 @@ import { useHomePurpose } from './HomePurpose';
 
 const CARD = 'w-[78vw] max-w-[300px] shrink-0 snap-start sm:w-[290px]';
 const SUB = {
-  '': 'The newest sample listings across Dubai and the UAE.',
+  '': 'The newest listings across Dubai and the UAE.',
   sale: 'The newest homes for sale across Dubai and the UAE.',
   rent: 'The newest homes for rent across Dubai and the UAE.',
 };

@@ -294,6 +294,8 @@ function SignupFlow({ qType, qPlan, qPromo, next, stay }) {
   // Everyone registers as a buyer, then picks an account type (buyer → home, professional → set-up).
   // Someone who joined an inviting agency at sign-up already has their role, so they go to the workspace.
   const confirmed = (joinedAgency?: string) => {
+    // A full load picks up the agency role the server just granted (the session providers read it once).
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     if (joinedAgency) window.location.assign('/dashboard');
     else if (qType) router.push(proHref);
     else {
@@ -1268,7 +1270,7 @@ function ProfessionalWizard({ user, qType, qPlan, qPromo, cancelled, onUpgraded,
                     ) : (
                       <span className="text-xs font-semibold text-muted">
                         {plans()[p.id].price == null
-                          ? 'Pricing to be confirmed'
+                          ? 'Price on request'
                           : `AED ${plans()[p.id].price.toLocaleString()} / month`}
                       </span>
                     )}

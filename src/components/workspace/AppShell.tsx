@@ -24,6 +24,9 @@ import { canUseFeedAccount, isInFeed } from '@/lib/propertyFeed';
 import { cx } from '@/lib/utils';
 import { notificationHref } from '@/lib/notificationLinks';
 
+// Each poll is a signed-in request plus a notifications query against Supabase; 30s polling ran all day in open tabs.
+const NOTIFICATION_POLL_MS = 2 * 60_000;
+
 const SECTIONS = [
   ['/dashboard', 'overview', 'Broker Dashboard'],
   ['/my-agencies', 'myAgencies', 'My Agencies'],
@@ -127,7 +130,11 @@ export function AppShell({ children }) {
   useEffect(() => {
     if (!allowed) return undefined;
     let alive = true;
+    let lastLoad = 0;
     const loadNotifications = () => {
+      // Background tabs don't poll; returning to the tab catches up if the last load is stale.
+      if (document.visibilityState !== 'visible') return;
+      lastLoad = Date.now();
       fetch('/api/role-workspace?notifications=1', { credentials: 'same-origin', cache: 'no-store' })
         .then((response) => (response.ok ? response.json() : null))
         .then((data) => {
@@ -136,10 +143,15 @@ export function AppShell({ children }) {
         .catch(() => undefined);
     };
     loadNotifications();
-    const interval = window.setInterval(loadNotifications, 30_000);
+    const interval = window.setInterval(loadNotifications, NOTIFICATION_POLL_MS);
+    const onVisible = () => {
+      if (Date.now() - lastLoad >= NOTIFICATION_POLL_MS) loadNotifications();
+    };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       alive = false;
       window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [allowed]);
   useEffect(() => {
@@ -344,13 +356,6 @@ export function AppShell({ children }) {
           <Icon name="list" />
         </button>
         <p className="truncate font-display text-[15px] font-semibold text-ink">{heading}</p>
-        <span
-          className="badge badge-warn ml-1 hidden sm:inline-flex"
-          title="Membership features are still being finalized"
-        >
-          <Icon name="info-circle" className="h-3 w-3" />
-          Demo workspace
-        </span>
         <div className="ml-auto flex items-center gap-2">
           <div className="relative" ref={notificationRef}>
             <button

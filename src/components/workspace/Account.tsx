@@ -64,9 +64,9 @@ const PRIV = [
   ['showExperience', 'Years of experience', ''],
   ['showTransactions', 'Recorded sales and rentals', 'Counts of listings you’ve marked sold or rented on Emirate08.'],
 ];
+// Only the emails the server actually checks before sending (lib/server/trial.ts, lib/server/promotions.ts).
+// New enquiries always appear in the workspace notification bell.
 const NOTIF = [
-  ['enquiries', 'New enquiries', 'When a buyer contacts you from your portfolio or a listing.'],
-  ['network', 'New network opportunities', 'Matching properties published by other brokers.'],
   ['billing', 'Billing & plan', 'Trial reminders and plan changes.'],
   ['product', 'Product news', 'Occasional updates about new Emirate08 features.'],
 ];
@@ -162,7 +162,7 @@ function Personal({ user }) {
           error={err.mobile}
           hint={
             user.mobileVerified ? (
-              <span className="text-ok">Verified (demo OTP)</span>
+              <span className="text-ok">Verified</span>
             ) : (
               <span className="text-warn">Not verified yet</span>
             )
@@ -742,7 +742,7 @@ function AccountSecurity({ user }) {
         JSON.stringify(
           {
             exportedAt: new Date().toISOString(),
-            note: 'Emirate08 demo data export',
+            note: 'Emirate08 account data export',
             account: u,
             workspace: data(),
             enquiries: inbox(),
@@ -962,11 +962,7 @@ function Privacy({ user }) {
 function Preferences({ user }) {
   const { toast } = useFeedback();
   const pr = user.prefs || {};
-  const [f, setF] = useState({
-    language: pr.language || 'English',
-    currency: pr.currency || 'AED',
-    contact: pr.contact || 'email',
-  });
+  const [f, setF] = useState({ currency: pr.currency || 'AED' });
   const [nt, setNt] = useState(() => {
     const n = user.notifications || {};
     const o = {};
@@ -979,7 +975,7 @@ function Preferences({ user }) {
     e.preventDefault();
     const u = currentUser();
     u.prefs = { ...(u.prefs || {}), ...f };
-    u.notifications = { ...nt };
+    u.notifications = { ...(u.notifications || {}), ...nt };
     saveUser(u, ['prefs', 'notifications']);
     setNote('Saved just now');
     toast('Preferences saved.');
@@ -988,30 +984,18 @@ function Preferences({ user }) {
     <form className="card p-5 sm:p-7" onSubmit={submit}>
       <h2 className="h3">Preferences</h2>
       <p className="mt-1 text-[13px] text-muted">
-        How Emirate08 communicates with you. In this demo, preferences are saved but no messages are sent.
+        How prices are shown to you, and which emails Emirate08 sends you.
       </p>
-      <div className="mt-6 grid gap-4 sm:grid-cols-3">
-        <Field id="pr-lang" label="Language">
-          <select id="pr-lang" className="select" value={f.language} onChange={set('language')}>
-            <option>English</option>
-            <option disabled>العربية (coming soon)</option>
-          </select>
-        </Field>
+      <div className="mt-6 grid gap-4 sm:grid-cols-2">
         <Field id="pr-cur" label="Preferred currency" hint="USD uses the fixed AED peg (3.6725).">
           <select id="pr-cur" className="select" value={f.currency} onChange={set('currency')}>
             <option value="AED">AED only</option>
             <option value="USD">AED with USD equivalent</option>
           </select>
         </Field>
-        <Field id="pr-contact" label="Contact me by">
-          <select id="pr-contact" className="select" value={f.contact} onChange={set('contact')}>
-            <option value="email">Email</option>
-            <option value="sms">SMS</option>
-            <option value="whatsapp">WhatsApp</option>
-          </select>
-        </Field>
       </div>
-      <h3 className="h4 mt-8">Notifications</h3>
+      <h3 className="h4 mt-8">Email notifications</h3>
+      <p className="mt-1 text-[13px] text-muted">New enquiries always appear in your workspace notifications.</p>
       <ul className="mt-3 divide-y divide-line rounded-lg border border-line">
         {NOTIF.map(([k, label, desc]) => (
           <ToggleRow
@@ -1223,7 +1207,7 @@ function PlanSummary({ user }) {
         <div>
           <h2 className="h3">Subscription &amp; plan</h2>
           <p className="mt-1 text-[13px] text-muted">
-            Pricing is still to be confirmed — nothing is charged in this demo.
+            Your current plan, trial and billing status.
           </p>
         </div>
         <Link className="btn btn-dark" href="/subscription">

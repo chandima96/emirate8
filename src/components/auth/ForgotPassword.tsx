@@ -178,7 +178,11 @@ export function ForgotPassword() {
           )}
         </div>
         <p className="mt-5 text-center text-xs text-muted">
-          Need help? Contact your Emirate08 account manager once support channels open in Phase 1 launch.
+          Need help?{' '}
+          <Link href="/help#contact" className="link">
+            Contact our team
+          </Link>
+          .
         </p>
       </div>
     </div>

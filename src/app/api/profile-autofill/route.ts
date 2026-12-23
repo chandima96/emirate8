@@ -27,7 +27,10 @@ export async function POST(request: Request) {
   // toAppUser maps legacy "owner" accounts to "developer".
   const kind: ProfileKind = session.data.user.type === 'developer' ? 'developer' : 'professional';
   const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) return NextResponse.json({ error: 'Claude is not configured. Add ANTHROPIC_API_KEY to the server environment.' }, { status: 503 });
+  if (!apiKey) {
+    console.error('[profile-autofill] ANTHROPIC_API_KEY is not set.');
+    return NextResponse.json({ error: 'Profile autofill is temporarily unavailable. You can still complete your profile manually.' }, { status: 503 });
+  }
   const gate = await startAiRequest(session.data.user);
   if (gate.blocked) return gate.blocked;
   const ctx = gate.ctx;

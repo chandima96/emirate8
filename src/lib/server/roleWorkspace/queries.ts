@@ -18,6 +18,13 @@ async function notifications(payload: any, member: MemberContext['member']) {
     sort: '-createdAt',
     limit: 100,
     depth: 1,
+    // The UI only needs the property slug for the link. Without this, depth 1 pulled the full property,
+    // recipient and developer records on every poll.
+    populate: {
+      properties: { slug: true },
+      members: { name: true },
+      'property-broker-claims': { status: true },
+    },
     overrideAccess: true,
   });
   const invitationTokens = new Map<string, string>();

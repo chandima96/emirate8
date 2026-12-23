@@ -28,7 +28,7 @@ const SECTIONS = [
   [
     't2',
     '2. Eligibility & accounts',
-    'Phase 1 accounts are available to licensed real estate brokers and registered real estate agencies operating in the United Arab Emirates. You are responsible for keeping your login details confidential and for all activity under your account. Information you provide must be accurate and kept up to date.',
+    'Accounts are available to licensed real estate brokers and registered real estate agencies operating in the United Arab Emirates. You are responsible for keeping your login details confidential and for all activity under your account. Information you provide must be accurate and kept up to date.',
   ],
   [
     't3',
@@ -70,11 +70,6 @@ const SECTIONS = [
 export default function TermsPage() {
   return (
     <LegalLayout title="Terms of" emphasis="Service" toc={TOC} articleClassName="text-text">
-      <div className="rounded-lg border border-warn/30 bg-warn-soft p-4 text-[13px] leading-[1.6] text-warn">
-        <span className="font-semibold">Template notice.</span> This text is a structured placeholder prepared for the
-        Phase 1 build. It must be reviewed and replaced by Emirate08&apos;s legal counsel before launch and is not legal
-        advice.
-      </div>
       {SECTIONS.map(([id, title, text]) => (
         <LegalSection key={id} id={id} title={title}>
           <p className="mt-2 text-muted">{text}</p>

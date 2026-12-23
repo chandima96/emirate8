@@ -167,6 +167,8 @@ export function planIdForAudience(planId: string | undefined, audience: AccountP
  */
 export function demoPlanPrice(planId: string): number | null {
   if (process.env.NEXT_PUBLIC_STRIPE_DEMO_PRICES !== 'true') return null;
+  // Never quote placeholder prices to real customers, even if the flag is left on with live Stripe keys.
+  if (process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.startsWith('pk_live_')) return null;
   return PLAN_CATALOG[planId]?.suggestedPrice ?? null;
 }
 

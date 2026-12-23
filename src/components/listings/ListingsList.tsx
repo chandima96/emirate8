@@ -347,10 +347,11 @@ export function ListingsList() {
           </div>
         )}
       </div>
-      <p className="mt-3 text-2xs text-muted">
-        Records marked “Sample” are illustrative demo data. Photos are illustrative and do not show the advertised
-        units.
-      </p>
+      {hasSamples && (
+        <p className="mt-3 text-2xs text-muted">
+          Listings marked “Sample” are example records. Clear them whenever you’re ready.
+        </p>
+      )}
     </div>
   );
 }

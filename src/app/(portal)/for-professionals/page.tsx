@@ -119,8 +119,8 @@ export default function ForProfessionalsPage() {
               Show your BRN, agency, communities, languages and specialties. Buyers can read your bio, browse your
               active listings and message you from one page.
             </p>
-            <Link href="/brokers/omar-haddad" className="tlink mt-6 inline-block">
-              See a sample profile
+            <Link href="/agents" className="tlink mt-6 inline-block">
+              Browse broker profiles
             </Link>
           </div>
         </div>
@@ -263,7 +263,7 @@ export default function ForProfessionalsPage() {
               Ready when you are
             </h2>
             <p className="mt-2 text-[15px] text-[#A4A8BB]">
-              Registration takes a few minutes. Try the demo workspace first if you like.
+              Registration takes a few minutes. Already a member? Sign in to your workspace.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
@@ -271,7 +271,7 @@ export default function ForProfessionalsPage() {
               Get started
             </Link>
             <Link href="/login" className="btn btn-outline-light btn-lg">
-              Try the demo
+              Sign in
             </Link>
           </div>
         </div>

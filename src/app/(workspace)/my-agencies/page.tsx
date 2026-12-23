@@ -1,6 +1,7 @@
 import { JoinAgencyProperty } from '@/components/workspace/JoinAgencyProperty';
 import { MAX_PROPERTY_BROKERS } from '@/lib/propertyBrokers';
 import Link from 'next/link';
+import { Icon } from '@/components/ui/Icon';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { routes } from '@/lib/routes';
@@ -47,7 +48,15 @@ export default async function MyAgenciesPage() {
     <div className="mx-auto max-w-[1100px]">
       <h1 className="h2 text-[24px] lg:text-[28px]">My Agencies</h1>
       <p className="mt-1 text-sm text-muted">View your agency assignments and add open properties to your broker profile.</p>
-      {!groups.size && <p className="card mt-6 p-5 text-sm text-muted">No agency assignments or open listings yet.</p>}
+      {!groups.size && (
+        <div className="mt-6 rounded-lg border border-dashed border-line bg-white p-10 text-center">
+          <Icon name="building" className="mx-auto h-6 w-6 text-muted" />
+          <p className="mt-3 font-display text-[16px] font-semibold text-ink">You&apos;re not linked to an agency yet</p>
+          <p className="mx-auto mt-1 max-w-[440px] text-[13px] text-muted">
+            When an agency adds you to its team, its assignments and open properties appear here.
+          </p>
+        </div>
+      )}
       <div className="mt-6 grid gap-4">
         {[...groups.values()].map((agency) => {
           const properties = rows.filter(property => property.agencyId === agency.id);

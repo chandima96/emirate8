@@ -307,7 +307,9 @@ export const loadPublicData = unstable_cache(async () => {
         highlighted: Boolean(plan.highlighted),
     })),
   };
-}, ['app-public-v6'], { revalidate: 60, tags: ['cms'] });
+  // Edits invalidate the 'cms' tag immediately (payloadCacheHooks), so the TTL is a safety net. At 60s this
+  // full reload of properties, brokers, members, agencies and media ran ~150 times a day.
+}, ['app-public-v7'], { revalidate: 3600, tags: ['cms'] });
 
 /** loadPublicData for pages: a CMS outage logs and renders empty results (the client store retries) instead of a 500. */
 export async function loadPublicDataSafe() {

@@ -1,5 +1,16 @@
 import { APIError, type CollectionConfig } from 'payload';
 import { PLAN_CATALOG, planIdForAudience } from '@/config/plans';
+import { invalidateCmsCache } from '@/lib/payloadCacheHooks';
+
+const PUBLIC_ACCOUNT_TYPES = ['broker', 'agency', 'developer'];
+
+/** Broker, agency and developer profiles are part of the cached public dataset (loadPublicData). */
+const invalidatePublicProfile = async ({ doc, previousDoc }: { doc: any; previousDoc?: any }) => {
+  if ([doc?.accountType, previousDoc?.accountType].some((type) => PUBLIC_ACCOUNT_TYPES.includes(type))) {
+    await invalidateCmsCache();
+  }
+  return doc;
+};
 
 export const Members: CollectionConfig = {
   slug: 'members',
@@ -28,6 +39,8 @@ export const Members: CollectionConfig = {
     }],
     // Payload verifies JWT session IDs against the member returned by findByID.
     afterRead: [({ doc }) => doc.isSuspended ? { ...doc, sessions: [] } : doc],
+    afterChange: [invalidatePublicProfile],
+    afterDelete: [invalidatePublicProfile],
     beforeChange: [
       async ({ data, originalDoc, req, operation }) => {
         const audience = data.accountType || originalDoc?.accountType;
