@@ -11,7 +11,7 @@ export const runtime = 'nodejs';
 export const maxDuration = 300;
 
 /*
- * SEO for a broker or agency portfolio in the profile builder: runs the SEO content agent on the draft
+ * SEO for a broker, agency or developer portfolio in the profile builder: runs the SEO content agent on the draft
  * profile and returns `seo` (SEO title, meta description and FAQ, saved on the portfolio as `seo`) and
  * `issues` (what would make the profile stronger), plus `copy`: an SEO-written professional headline and
  * short introduction the member can apply to the Identity fields (brokers and agencies alike). The public page checks the saved text again against
@@ -23,7 +23,7 @@ export async function POST(request: Request) {
   if (agencyBrokerReview(session.data.user)) return NextResponse.json({ error: REVIEW_REQUIRED }, { status: 403 });
   const user = session.data.user;
   if (!user) return NextResponse.json({ error: 'Sign in to edit your profile.' }, { status: 401 });
-  if (!['broker', 'agency'].includes(user.type))
+  if (!['broker', 'agency', 'developer'].includes(user.type))
     return NextResponse.json({ error: 'Your account does not have a public portfolio.' }, { status: 403 });
   if (!process.env.ANTHROPIC_API_KEY)
     return NextResponse.json({ error: 'SEO assistance is currently unavailable.' }, { status: 503 });
@@ -34,14 +34,17 @@ export async function POST(request: Request) {
 
   // The profile as the public page shows it (the builder applies the privacy choices before sending).
   const agency = user.type === 'agency' && user.agency?.agencyRole !== 'agency_broker';
-  const facts = brokerFacts({ ...profile, type: agency ? 'agency' : 'broker' });
+  const developer = user.type === 'developer';
+  const facts = brokerFacts({ ...profile, type: developer ? 'developer' : agency ? 'agency' : 'broker' });
   if (!facts.name || !((facts.areasCovered as string[] | undefined)?.length || facts.intro))
     return NextResponse.json({ error: 'Add your name, service areas and a short introduction first, then generate SEO.' }, { status: 422 });
 
   const slug = String(profile.slug || '');
-  const path = agency
-    ? '/agencies/' + encodeURIComponent(String(user.agency?.slug || user.agency?.agencyId || slug))
-    : brokerPath(slug);
+  const path = developer
+    ? '/developers/' + encodeURIComponent(slug)
+    : agency
+      ? '/agencies/' + encodeURIComponent(String(user.agency?.slug || user.agency?.agencyId || slug))
+      : brokerPath(slug);
 
   const gate = await startAiRequest(user);
   if (gate.blocked) return gate.blocked;

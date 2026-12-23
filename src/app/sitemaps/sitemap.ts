@@ -61,7 +61,9 @@ async function sitePages(): Promise<MetadataRoute.Sitemap> {
     ...(agencies as any[])
       .filter((a) => a.slug)
       .map((a) => ({ url: `${SITE_URL}/agencies/${encodeURIComponent(a.slug)}`, lastModified: date(a.updatedAt) })),
-    ...developers.map((d) => ({ url: `${SITE_URL}/developers/${encodeURIComponent(d.slug)}` })),
+    ...developers
+      .filter((d) => d.profile?.portfolio?.indexable !== false)
+      .map((d) => ({ url: `${SITE_URL}/developers/${encodeURIComponent(d.slug)}`, lastModified: date(d.profile?.portfolio?.publishedAt || d.updatedAt) })),
   ];
 }
 

@@ -28,7 +28,7 @@ import { planIdForAudience, demoPlanPrice, effectivePlan } from '@/config/plans'
 import { IMG, PIMG } from '@/config/images';
 import { mediaDisplayURL } from './mediaURL';
 import { resetAiCredits } from './aiCreditsStore';
-import { profileExtras } from './brokerProfile';
+import { developerExtras, profileExtras } from './brokerProfile';
 import { brokerIdsOf, listingBrokers } from './propertyBrokers';
 import {
   setPublicData,
@@ -151,7 +151,7 @@ export function defaultPortfolio(user, o = undefined) {
   return {
     slug: o.slug || slugify(user.name),
     displayName: o.displayName || user.name,
-    title: o.title || (user.type === 'agency' ? 'Real Estate Agency' : 'Licensed Real Estate Broker'),
+    title: o.title || (user.type === 'agency' ? 'Real Estate Agency' : user.type === 'developer' ? 'Property Developer' : 'Licensed Real Estate Broker'),
     headline: o.headline || '',
     intro: o.intro || '',
     bio: o.bio || '',
@@ -685,7 +685,7 @@ export function brokerFromUser(u) {
   return {
     id: u.agency?.ownerMemberId ?? u.id,
     userId: u.agency?.ownerMemberId ?? u.id,
-    type: (u.type === 'agency' ? 'agency' : 'broker') as 'agency' | 'broker',
+    type: (u.type === 'agency' ? 'agency' : u.type === 'developer' ? 'developer' : 'broker') as 'agency' | 'broker' | 'developer',
     slug: p.slug,
     name: name,
     title: p.title,
@@ -753,6 +753,8 @@ export function brokerFromUser(u) {
     tradeLicence: (u.credentials && u.credentials.tradeLicence) || '',
     tradeLicenceVerified: verified && !!(u.credentials && u.credentials.tradeLicence),
     address: p.address || '',
+    // Developer portfolios: key projects, delivery figures and registration number.
+    ...(u.type === 'developer' ? developerExtras(p) : {}),
   };
 }
 export function brokerPreview(u) {

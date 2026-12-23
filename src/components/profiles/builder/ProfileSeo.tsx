@@ -44,7 +44,9 @@ export function ProfileSeo({
   const [error, setError] = useState('');
   const [issues, setIssues] = useState<string[]>([]);
   const [copy, setCopy] = useState<Copy | null>(null);
-  const facts = useMemo(() => brokerFacts({ ...profile, type: agency ? 'agency' : 'broker' }), [profile, agency]);
+  // `profile.type` is 'developer' on a developer portfolio (brokerFromUser), which also counts as a company here.
+  const developer = profile?.type === 'developer';
+  const facts = useMemo(() => brokerFacts({ ...profile, type: developer ? 'developer' : agency ? 'agency' : 'broker' }), [profile, agency, developer]);
   const problems = useMemo(() => (seo ? validateSeoDraft({ ...seo, faq: seo.faq || [], issues: [] }, facts) : []), [seo, facts]);
   const setSeo = (patch: Partial<Seo>) => onChange({ title: '', metaDescription: '', faq: [], ...seo, ...patch });
   const setFaq = (i: number, patch: Partial<Faq>) => setSeo({ faq: (seo?.faq || []).map((f, j) => (i === j ? { ...f, ...patch } : f)) });
@@ -89,7 +91,7 @@ export function ProfileSeo({
       <div className="field">
         <p className="hint" style={{ marginTop: 0 }}>
           An SEO title, meta description and FAQ for search engines and AI assistants, written only from this
-          {agency ? ' agency’s' : ' profile’s'} details, like the SEO on your listings, plus an SEO-optimised
+          {developer ? ' company’s' : agency ? ' agency’s' : ' profile’s'} details, like the SEO on your listings, plus an SEO-optimised
           professional headline and short introduction you can apply to Identity. It goes live when you publish.
           Generating SEO uses AI credits.
         </p>

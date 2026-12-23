@@ -149,9 +149,14 @@ export function searchVocabulary(facts: Record<string, any>): SearchVocabulary {
     if (facts.completion === 'ready') intentPhrases.push('ready', facts.purpose === 'rent' ? 'ready to move in' : 'ready to move');
   } else {
     // Broker or agency profile.
-    const role = facts.kind === 'agency' ? ['real estate agency', 'property agency', 'real estate company'] : ['real estate agent', 'property broker', 'property consultant', 'realtor'];
+    const role =
+      facts.kind === 'developer'
+        ? ['property developer', 'real estate developer', 'developer projects']
+        : facts.kind === 'agency'
+          ? ['real estate agency', 'property agency', 'real estate company']
+          : ['real estate agent', 'property broker', 'property consultant', 'realtor'];
     typePhrases.push(...role, ...(facts.specialties || []).map(lower));
-    intentPhrases.push('buy', 'rent', 'sell', 'property management');
+    intentPhrases.push(...(facts.kind === 'developer' ? ['buy', 'off-plan', 'new launch', 'payment plan'] : ['buy', 'rent', 'sell', 'property management']));
     if (facts.reraRegistrationVerified) intentPhrases.push('RERA registered', 'RERA certified');
     for (const language of facts.languages || []) intentPhrases.push(`${norm(language)} speaking`);
   }

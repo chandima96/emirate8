@@ -15,7 +15,7 @@ import './profiles.css';
  * /api/profile-autofill or /api/listing-autofill. The page adapter (`onApply`) writes values into ITS form and
  * returns what it did, so the summary reports real counts. Styles: ./profiles.css (ai.css + ai-autofill.css). */
 
-export type AiContext = 'listing' | 'broker-profile' | 'agency-profile' | 'developer-profile';
+export type AiContext = 'listing' | 'broker-profile' | 'agency-profile' | 'developer-portfolio';
 export type AiSummary = { filled: number; missing: number; kept?: number; errors?: number; review?: number };
 /** `other`: found on the page outside the listing itself (similar listings, articles, area photos). */
 export type AiFoundPhotos = { files: File[]; links: { url: string; source: string; other?: boolean }[] };
@@ -39,6 +39,21 @@ type Props = {
   onClose?: () => void;
 };
 
+const DEVELOPER_COPY = {
+  heading: 'Complete Your Developer Profile Faster with AI',
+  desc: 'Upload your company profile or project brochures, paste company information, or add links to your website and social pages. Our AI-assisted workflow helps extract available details and fill your developer profile form.',
+  cta: 'Fill Profile with AI',
+  panel: 'Fill Developer Profile with AI',
+  support: 'Add your company information, documents, or links to automatically populate your developer profile form.',
+  ph: 'Paste company information, e.g. “Established in 2005. 40+ projects delivered across Dubai Hills Estate and Business Bay. Apartments, villas and master communities.”',
+  action: 'Process & Autofill Profile',
+  upload: 'Upload company profile',
+  typeHint: 'PDF, TXT, JPG or PNG — company profile, brochures, fact sheets',
+  linkHint: 'Your company website or public developer page',
+  steps: ['Reading uploaded documents', 'Checking links', 'Extracting company details', 'Matching extracted values to form fields'],
+  noun: 'profile',
+  thing: 'company',
+};
 const COPY = {
   listing: {
     heading: 'Create Property Listings Faster with AI',
@@ -85,21 +100,8 @@ const COPY = {
     noun: 'profile',
     thing: 'agency',
   },
-  'developer-profile': {
-    heading: 'Complete Your Developer Profile Faster with AI',
-    desc: 'Upload your company profile or project brochures, paste company information, or add links to your website and social pages. Our AI-assisted workflow helps extract available details and fill your developer profile form.',
-    cta: 'Fill Profile with AI',
-    panel: 'Fill Developer Profile with AI',
-    support: 'Add your company information, documents, or links to automatically populate your developer profile form.',
-    ph: 'Paste company information, e.g. “Established in 2005. 40+ projects delivered across Dubai Hills Estate and Business Bay. Apartments, villas and master communities.”',
-    action: 'Process & Autofill Profile',
-    upload: 'Upload company profile',
-    typeHint: 'PDF, TXT, JPG or PNG — company profile, brochures, fact sheets',
-    linkHint: 'Your company website or public developer page',
-    steps: ['Reading uploaded documents', 'Checking links', 'Extracting company details', 'Matching extracted values to form fields'],
-    noun: 'profile',
-    thing: 'company',
-  },
+  // Developers use the same portfolio builder as agencies, with developer wording.
+  'developer-portfolio': DEVELOPER_COPY,
 };
 const TYPES: Record<string, string> = { pdf: 'PDF', txt: 'Text', jpg: 'Image', jpeg: 'Image', png: 'Image', webp: 'Image' };
 const TYPE_ICON: Record<string, string> = { PDF: 'file-earmark-pdf', Text: 'file-earmark-text', Image: 'file-earmark-image' };
@@ -318,7 +320,11 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
       const attachments = files.map((r) => r.file as File);
       for (const r of links) form.append('website', r.url as string);
       if (body) form.set('text', body.slice(0, MAX_TEXT));
-      if (context !== 'listing') form.set('profile', JSON.stringify(autofillProfileContext(current, context === 'developer-profile')));
+      if (context !== 'listing') {
+        form.set('profile', JSON.stringify(autofillProfileContext(current, false)));
+        // Every profile builder (broker, agency, developer) takes the portfolio field set.
+        form.set('kind', 'professional');
+      }
       const uploads = await autofillUploads(attachments, form, controller.signal);
       const sources: { label: string; suggestions: Record<string, unknown> }[] = [];
       const foundImages: AiFoundPhotos['links'] = [];

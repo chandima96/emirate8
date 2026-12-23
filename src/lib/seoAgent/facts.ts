@@ -117,10 +117,10 @@ export function propertyFacts(l: any, brokersById: Map<string, any> = new Map())
 export function brokerFacts(b: any) {
   return compact({
     name: clean(b.name, 120),
-    kind: b.type === 'agency' ? 'agency' : 'broker',
+    kind: b.type === 'agency' || b.type === 'developer' ? b.type : 'broker',
     jobTitle: clean(b.title, 120),
-    agency: clean(b.agencyName || b.currentAgency?.name, 120),
-    independent: b.type !== 'agency' && !(b.agencyName || b.currentAgency?.name) ? true : undefined,
+    agency: b.type === 'developer' ? undefined : clean(b.agencyName || b.currentAgency?.name, 120),
+    independent: b.type !== 'agency' && b.type !== 'developer' && !(b.agencyName || b.currentAgency?.name) ? true : undefined,
     areasCovered: list(b.areas, 20),
     languages: list(b.languages, 12),
     specialties: list(b.specialties, 12),
@@ -129,6 +129,11 @@ export function brokerFacts(b: any) {
     headline: clean(b.headline, 300),
     intro: clean(b.intro || b.bio, 2000),
     certifications: list((b.certifications || []).filter((c: any) => c?.verified).map((c: any) => c.label || c.name), 10),
+    // Developer profiles: what they build and have delivered.
+    founded: b.type === 'developer' ? clean(b.founded, 4) : undefined,
+    keyProjects: b.type === 'developer' ? list((b.projects || []).map((p: any) => p?.name), 12) : undefined,
+    projectsDelivered: b.type === 'developer' && Number(b.completedProjects) > 0 ? Number(b.completedProjects) : undefined,
+    unitsDelivered: b.type === 'developer' && Number(b.unitsDelivered) > 0 ? Number(b.unitsDelivered) : undefined,
   });
 }
 

@@ -1277,15 +1277,11 @@ html:has(.home-hero) {
   padding: 0;
 }
 body:has(.home-hero) {
+  /* Solid white once scrolled or while a menu is open; transparent only over the hero at rest. */
   .mkt-header[data-scrolled]::before,
+  .mkt-header[data-menu-open]::before,
   .market-menu-surface {
-    background-color: rgb(255 255 255 / 58%);
-    -webkit-backdrop-filter: blur(18px) grayscale(1);
-    backdrop-filter: blur(18px) grayscale(1);
-  }
-  .market-menu-surface {
-    --color-muted: var(--text);
-    border-color: rgb(255 255 255 / 45%);
+    background-color: var(--color-white);
   }
 
   /* Dim the scene evenly behind both halves of the open desktop navigation. */
@@ -1307,13 +1303,48 @@ body:has(.home-hero) .mkt-header {
     inset: 0;
     z-index: -1;
     pointer-events: none;
-    transition: background-color 200ms ease-in-out;
+    transition:
+      background-color 200ms ease-in-out,
+      --flow 420ms cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  /* Over the hero the white pours in like a liquid: it fills the bar from the top with a rippled,
+   * drifting front edge, then carries on down through the menu panel. Closing drains it back up. */
+  &:not([data-scrolled])::before {
+    --flow: 0%;
+    -webkit-mask: var(--liquid-mask);
+    mask: var(--liquid-mask);
+  }
+  &[data-menu-open]:not([data-scrolled])::before {
+    --flow: calc(100% + var(--wave-h));
+    animation: liquidDrift 1.6s linear infinite;
+  }
+  &[data-menu-open]:not([data-scrolled]) .mega-panel.is-open {
+    -webkit-mask: var(--liquid-mask);
+    mask: var(--liquid-mask);
+    animation:
+      liquidPour 620ms cubic-bezier(0.65, 0, 0.35, 1) 260ms both,
+      liquidDrift 1.6s linear infinite;
+  }
+  &[data-menu-open]:not([data-scrolled]) ~ .mega-scrim {
+    animation: scrimIn 320ms ease-out both;
+  }
+  .hdr-link,
+  .hdr-wordmark,
+  .hdr-account > .bi,
+  .btn {
+    transition-property: color, background-color, border-color;
+    transition-duration: 240ms;
+    transition-timing-function: ease-in-out;
+  }
+  /* Scrolled only: with a menu open over the hero the bar and panel are one white sheet, and a border
+   * would show as a light line on the hero before the white pours in. */
+  &[data-scrolled] {
+    border-color: var(--color-line);
   }
   &[data-scrolled] {
-    border-color: rgb(255 255 255 / 45%);
     box-shadow: 0 4px 18px rgb(0 0 0 / 8%);
   }
-  &:not([data-scrolled]) {
+  &:not([data-scrolled], [data-menu-open]) {
     .hdr-link,
     .hdr-wordmark,
     .hdr-account > .bi {
@@ -1340,9 +1371,56 @@ body:has(.home-hero) .mkt-header {
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    &, &::before {
+    &, &::before, .hdr-link, .hdr-wordmark, .hdr-account > .bi, .btn {
       transition-duration: 0s;
     }
+    &::before,
+    &[data-menu-open]:not([data-scrolled]) .mega-panel.is-open,
+    &[data-menu-open]:not([data-scrolled]) ~ .mega-scrim {
+      animation: none;
+    }
+    &[data-menu-open]:not([data-scrolled]) .mega-panel.is-open {
+      -webkit-mask: none;
+      mask: none;
+    }
+  }
+}
+/* Liquid fill for the home header: a solid layer down to --flow, with a row of soft drops (the wave)
+ * hanging just below it. --flow and --wave-x are registered so they can be animated. */
+@property --flow {
+  syntax: '<length-percentage>';
+  inherits: false;
+  initial-value: 100%;
+}
+@property --wave-x {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+body:has(.home-hero) .mkt-header::before,
+body:has(.home-hero) .mkt-header .mega-panel {
+  /* Declared on the animated elements themselves, so var(--flow) is read per element. */
+  --wave-h: 14px;
+  --liquid-mask:
+    linear-gradient(#000 0 0) top left / 100% max(0px, calc(var(--flow) - var(--wave-h) + 1px)) no-repeat,
+    radial-gradient(closest-side, #000 72%, transparent 100%) var(--wave-x) max(calc(-1 * var(--wave-h)), calc(var(--flow) - var(--wave-h) * 1.5)) / 36px var(--wave-h) repeat-x;
+}
+@keyframes liquidPour {
+  from {
+    --flow: 0%;
+  }
+  to {
+    --flow: calc(100% + var(--wave-h));
+  }
+}
+@keyframes liquidDrift {
+  to {
+    --wave-x: 36px;
+  }
+}
+@keyframes scrimIn {
+  from {
+    opacity: 0;
   }
 }
 

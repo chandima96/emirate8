@@ -1,6 +1,6 @@
 import { currentUser, data, defaultPortfolio, saveUser, uniqueSlug, userById } from '@/lib/store';
 import { clone, slugify } from '@/lib/utils';
-import { withProfileDefaults } from '@/lib/brokerProfile';
+import { portfolioFromDeveloper, withProfileDefaults } from '@/lib/brokerProfile';
 
 export function portfolioSlugIssue(slug: string, userId: string | number) {
   if (!slug || slug.length < 3) return 'Use at least 3 characters.';
@@ -31,12 +31,15 @@ export function portfolioSectionCompletion(
   user: { id: string | number; credentialStatus?: string },
   hasActiveListing: boolean,
   agencyTeam?: any[],
+  /** Developers: a company profile like an agency's, without a team. */
+  developer = false,
 ): Record<string, boolean> {
   const hasText = (value: unknown) => Boolean(String(value ?? '').trim());
   const agency = agencyTeam !== undefined;
+  const organization = agency || developer;
   const reviews = profile.reviewSources?.length > 0;
   return {
-    identity: hasText(profile.displayName) && (agency || hasText(profile.title)) && hasText(profile.headline) && hasText(profile.intro) && !!profile.photo,
+    identity: hasText(profile.displayName) && (organization || hasText(profile.title)) && hasText(profile.headline) && hasText(profile.intro) && !!profile.photo,
     about: hasText(profile.bio) && profile.specialties?.length > 0,
     areas: profile.areas?.length > 0,
     credentials: user.credentialStatus === 'verified',
@@ -71,8 +74,15 @@ export function featOrder(order: string[] | undefined) {
   });
   return o;
 }
-export function startingPortfolio(user: { id: string | number; name: string; portfolio?: any }) {
-  return user.portfolio || defaultPortfolio(user, { slug: uniqueSlug(slugify(user.name), user.id) });
+export function startingPortfolio(user: { id: string | number; name: string; type?: string; portfolio?: any; developer?: any }) {
+  if (user.portfolio) return user.portfolio;
+  // A developer's first portfolio starts from the company profile they already have.
+  if (user.type === 'developer') {
+    const seed: any = portfolioFromDeveloper(user.developer, user.name);
+    seed.slug = seed.slug || slugify(seed.displayName) || 'developer-' + user.id;
+    return { ...defaultPortfolio(user, seed), ...seed };
+  }
+  return defaultPortfolio(user, { slug: uniqueSlug(slugify(user.name), user.id) });
 }
 
 export function initDraft() {

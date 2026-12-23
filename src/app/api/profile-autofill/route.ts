@@ -24,8 +24,9 @@ export async function POST(request: Request) {
   if (agencyBrokerReview(session.data.user)) return NextResponse.json({ error: REVIEW_REQUIRED }, { status: 403 });
   if (!session.data.user) return NextResponse.json({ error: 'Sign in to use profile autofill.' }, { status: 401 });
   if (!['broker', 'agency', 'developer'].includes(session.data.user.type)) return NextResponse.json({ error: 'Profile autofill is for broker, agency and developer accounts.' }, { status: 403 });
-  // toAppUser maps legacy "owner" accounts to "developer".
-  const kind: ProfileKind = session.data.user.type === 'developer' ? 'developer' : 'professional';
+  // toAppUser maps legacy "owner" accounts to "developer". Developers editing their portfolio (the same
+  // builder as agencies) ask for the professional field set with kind=professional.
+  let kind: ProfileKind = session.data.user.type === 'developer' ? 'developer' : 'professional';
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     console.error('[profile-autofill] ANTHROPIC_API_KEY is not set.');
@@ -51,6 +52,7 @@ export async function POST(request: Request) {
     const pastedValue = form.get('text');
     const pasted = typeof pastedValue === 'string' ? pastedValue.trim().slice(0, 60000) : '';
     const existing = form.get('profile');
+    if (form.get('kind') === 'professional') kind = 'professional';
     if (allFiles.length > MAX_DOCUMENTS) return NextResponse.json({ error: `Choose up to ${MAX_DOCUMENTS} documents at a time.` }, { status: 400 });
     if (websites.length > MAX_WEBSITES) return NextResponse.json({ error: `Add up to ${MAX_WEBSITES} links at a time.` }, { status: 400 });
     if (uploadedFiles.some((file) => !isListingPdf(file) && !MIME_TYPES.has(file.type))) return NextResponse.json({ error: 'Upload PDF, TXT, JPG, PNG or WebP documents only.' }, { status: 400 });

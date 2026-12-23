@@ -247,9 +247,9 @@ function MobileMenu({ open, onClose, user, role }) {
           })}
           <Link
             className="flex min-h-[56px] items-center border-b border-line px-5 text-[16px] font-semibold text-ink"
-            href="/agents?view=agencies"
+            href="/developers"
           >
-            Find an Agency
+            Developers
           </Link>
           <div className="h-2 border-b border-line bg-paper" />
           <Link className="flex min-h-[52px] items-center border-b border-line px-5 text-[15px] text-ink" href="/sell">
@@ -415,6 +415,8 @@ export function MarketHeader() {
       <header
         ref={headerRef}
         className="mkt-header"
+        // Over the home hero, an open menu fills the bar with frosted white (see globals.css).
+        data-menu-open={current ? '' : undefined}
         onMouseLeave={() => {
           if (!canHover.current) return;
           clearTimeout(timers.current.hover);
@@ -426,8 +428,8 @@ export function MarketHeader() {
         <div className="wrap grid h-full grid-cols-[1fr_auto_1fr] items-center gap-4">
           <nav className="-ml-3 hidden items-center xl:flex" aria-label="Primary">
             {LEFT_MENUS.map(trigger)}
-            <Link className="hdr-link" href="/agents?view=agencies" onMouseEnter={plainHover}>
-              Find an Agency
+            <Link className="hdr-link" href="/developers" onMouseEnter={plainHover}>
+              Developers
             </Link>
           </nav>
           <div className="xl:hidden">

@@ -1,85 +1,181 @@
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { BrokerPortfolio } from '@/components/portal/BrokerPortfolio';
 import { getDeveloper } from '@/lib/cms';
 import { listingFromProperty } from '@/lib/server/member-properties';
+import { DEFAULT_AGENCY_COVER, developerExtras, listJoin, portfolioFromDeveloper, profileExtras } from '@/lib/brokerProfile';
+import { brokerProfilesOf } from '@/lib/brokerRelation';
+import { seoForDeveloper } from '@/lib/server/seoContent';
+import { SeoFaq, SeoKeyFacts } from '@/components/portal/SeoFaq';
 import { SITE_NAME, SITE_URL, absoluteUrl, jsonLdScript, metaDescription } from '@/lib/siteUrl';
 
-/** Title, description, canonical URL and share image for a developer page (same rules as listings). */
-function developerSeo(developer: any) {
-  const profile = developer.profile?.developer || {};
-  const name = profile.displayName || developer.name;
-  const url = absoluteUrl('/developers/' + encodeURIComponent(developer.slug));
-  const areas = (Array.isArray(profile.areas) ? profile.areas : []).filter((x: unknown) => typeof x === 'string' && x).slice(0, 3);
-  const title = `${name} | Property Developer in the UAE | ${SITE_NAME}`;
+/*
+ * /developers/[slug] — a developer's public portfolio, the same page agencies and brokers have. The developer
+ * edits it in /profile (portfolio + draft, published like an agency profile). Accounts that have never opened
+ * the builder still show their company profile (members.profile.developer).
+ */
+
+function decodeSlug(value: string) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function mediaUrl(media: any) {
+  if (!media) return '';
+  if (typeof media === 'string') return media;
+  return media.url || '';
+}
+
+function normalizeDeveloper(developer: any) {
+  const profile = developer.profile && typeof developer.profile === 'object' ? developer.profile : {};
+  const company = profile.developer && typeof profile.developer === 'object' ? profile.developer : {};
+  const portfolio =
+    profile.portfolio && typeof profile.portfolio === 'object' && Object.keys(profile.portfolio).length
+      ? profile.portfolio
+      : portfolioFromDeveloper(company, developer.name);
+  const privacy = profile.privacy && typeof profile.privacy === 'object' ? profile.privacy : {};
+  const extras = profileExtras(portfolio);
+  const name = String(portfolio.displayName || company.displayName || developer.name || 'Property developer');
+  const photo = mediaUrl(portfolio.photo) || mediaUrl(company.logo) || mediaUrl(profile.credentials?.developerLogo);
+  return {
+    ...extras,
+    ...developerExtras(portfolio),
+    id: developer.id,
+    userId: developer.id,
+    slug: developer.slug,
+    type: 'developer',
+    name,
+    title: portfolio.title || 'Property Developer',
+    photo: /^data:/.test(photo) ? '' : photo,
+    cover: mediaUrl(portfolio.cover),
+    coverPos: portfolio.coverPos ?? 50,
+    headline: portfolio.headline || company.tagline || '',
+    intro: portfolio.intro || '',
+    bio: portfolio.bio || company.description || '',
+    preferred: portfolio.preferred || 'whatsapp',
+    phone: privacy.showPhone === false ? '' : portfolio.publicPhone || '',
+    whatsapp: privacy.showWhatsapp === false ? '' : portfolio.whatsapp || '',
+    email: privacy.showEmail === false ? '' : portfolio.publicEmail || '',
+    initials: name
+      .split(/\s+/)
+      .map((part: string) => part[0])
+      .slice(0, 2)
+      .join('')
+      .toUpperCase(),
+    areas: Array.isArray(portfolio.areas) ? portfolio.areas : [],
+    languages: privacy.showLanguages === false ? [] : Array.isArray(portfolio.languages) ? portfolio.languages : [],
+    specialties: Array.isArray(portfolio.specialties) ? portfolio.specialties : [],
+    credentials: [],
+    certifications: extras.certifications.map((c: any) => ({ ...c, verified: !!c.verified && developer.verified })),
+    showClosed: portfolio.showClosed !== false,
+    featuredOrder: portfolio.featuredOrder || [],
+    showTransactions: privacy.showTransactions !== false,
+    isPublic: portfolio.isPublic !== false && company.public !== false,
+    searchable: portfolio.searchable !== false,
+    since: developer.createdAt,
+    updatedAt: portfolio.publishedAt || portfolio.updatedAt || developer.updatedAt,
+    seo: portfolio.seo && typeof portfolio.seo === 'object' ? portfolio.seo : null,
+  };
+}
+
+function seo(d: any, activeCount: number) {
+  const url = absoluteUrl('/developers/' + encodeURIComponent(d.slug));
+  const title = `${d.name} | Property Developer in the UAE | ${SITE_NAME}`;
+  const meta = d.areaMeta || {};
+  const prim = (d.areas || []).filter((x: string) => meta[x]?.primary);
+  const areas = (prim.length ? prim : d.areas || []).slice(0, 3);
+  const types = (d.specialties || []).slice(0, 2);
   const description = metaDescription(
-    profile.description ||
-      `${name}, property developer${areas.length ? ' in ' + areas.join(', ') : ' in the UAE'}. View projects, published properties and contact details on ${SITE_NAME}.`,
+    d.intro ||
+      `${d.name}, property developer${areas.length ? ' in ' + listJoin(areas) : ' in the UAE'}.` +
+        (types.length ? ' ' + listJoin(types) + '.' : '') +
+        (activeCount ? ` View ${activeCount} available propert${activeCount === 1 ? 'y' : 'ies'} and enquire.` : ` View projects and contact details on ${SITE_NAME}.`),
   );
-  const logo = profile.logo || developer.profile?.credentials?.developerLogo?.url || '';
-  const image = typeof logo === 'string' && logo && !/^data:/.test(logo) ? absoluteUrl(logo) : '';
-  return { name, url, title, description, image };
+  const logo = d.photo ? absoluteUrl(d.photo) : '';
+  const image = logo || absoluteUrl(DEFAULT_AGENCY_COVER);
+  const sameAs = [...(d.socials || []).map((s: any) => s.url), ...(d.website ? [d.website] : [])];
+  const org: any = {
+    '@type': 'Organization',
+    '@id': url + '#organization',
+    name: d.name,
+    url,
+    description: d.intro || d.bio || undefined,
+    logo: logo || undefined,
+    image,
+    foundingDate: d.founded || undefined,
+    areaServed: (d.areas || []).map((name: string) => ({ '@type': 'Place', name })),
+    knowsAbout: (d.specialties || []).length ? d.specialties : undefined,
+    sameAs: sameAs.length ? sameAs : undefined,
+  };
+  if (d.contactMode !== 'form') {
+    org.email = d.email || undefined;
+    org.telephone = d.phone || undefined;
+    if (d.address) org.address = { '@type': 'PostalAddress', streetAddress: d.address, addressCountry: 'AE' };
+  }
+  const jsonld = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      { '@type': 'ProfilePage', '@id': url, url, name: title, dateModified: d.updatedAt || undefined, mainEntity: { '@id': url + '#organization' }, breadcrumb: { '@id': url + '#breadcrumb' } },
+      org,
+      {
+        '@type': 'BreadcrumbList',
+        '@id': url + '#breadcrumb',
+        itemListElement: [['Home', SITE_URL + '/'], ['Developers', SITE_URL + '/developers'], [d.name, url]].map(([name, item], i) => ({ '@type': 'ListItem', position: i + 1, name, item })),
+      },
+    ],
+  };
+  return { url, path: '/developers/' + encodeURIComponent(d.slug), title, description, image, indexable: d.isPublic !== false && d.indexable !== false, jsonld };
+}
+
+async function load(slug: string) {
+  const developer = await getDeveloper(slug);
+  if (!developer) return null;
+  const initialDeveloper = normalizeDeveloper(developer);
+  const path = '/developers/' + encodeURIComponent(initialDeveloper.slug);
+  // Listings without a broker name the developer as "Listed by", linking back to this page.
+  const contact = { id: initialDeveloper.id, type: 'developer', name: initialDeveloper.name, initials: initialDeveloper.initials, photo: initialDeveloper.photo, href: path };
+  const initialListings = (developer.properties || []).map((property: any) => {
+    const brokerProfiles = brokerProfilesOf(property);
+    return { ...listingFromProperty(property), brokerProfiles, ...(brokerProfiles.length ? {} : { broker: contact, brokerId: initialDeveloper.id }) };
+  });
+  return { initialDeveloper, initialListings, path };
 }
 
 export async function generateMetadata({ params }) {
-  const { slug } = await params;
-  const developer = await getDeveloper(slug);
-  if (!developer) return { title: 'Developer not found', robots: { index: false, follow: false } };
-  const s = developerSeo(developer);
-  const images = s.image ? [s.image] : [];
+  const loaded = await load(decodeSlug((await params).slug));
+  if (!loaded) return { title: 'Developer not found', robots: { index: false, follow: false } };
+  const { initialDeveloper: d, initialListings } = loaded;
+  const s = seo(d, initialListings.filter((l: any) => l.status === 'published').length);
+  // The portfolio's own SEO content, while it still fits the developer profile (same check as agencies).
+  const own = d.isPublic ? seoForDeveloper(d) : null;
+  const title = own?.title || s.title;
+  const description = own?.metaDescription || s.description;
   return {
-    title: { absolute: s.title },
-    description: s.description,
+    title: own?.title ? own.title : { absolute: s.title },
+    description,
     alternates: { canonical: s.url },
-    robots: { index: true, follow: true, 'max-image-preview': 'large' },
-    openGraph: { type: 'profile', siteName: SITE_NAME, title: s.title, description: s.description, url: s.url, ...(images.length ? { images } : {}) },
-    twitter: { card: images.length ? 'summary_large_image' : 'summary', title: s.title, description: s.description, ...(images.length ? { images } : {}) },
+    ...(own?.keywords ? { keywords: [own.keywords.primary, ...own.keywords.secondary] } : {}),
+    robots: s.indexable ? { index: true, follow: true, 'max-image-preview': 'large' } : { index: false, follow: false },
+    openGraph: { type: 'profile', siteName: SITE_NAME, title, description, url: s.url, images: [s.image] },
+    twitter: { card: 'summary_large_image', title, description, images: [s.image] },
   };
 }
 
 export default async function DeveloperPage({ params }) {
-  const { slug } = await params;
-  const developer = await getDeveloper(slug);
-  if (!developer) notFound();
-  const profile = developer.profile?.developer || {};
-  const properties = developer.properties.map(listingFromProperty);
-  const safeUrl = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : '');
-  const socials = (Array.isArray(profile.socials) ? profile.socials : []).filter((s) => safeUrl(s?.url));
-  const projects = (Array.isArray(profile.projects) ? profile.projects : []).filter((p) => p?.name);
-  const tags = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x) : []);
-  const stats = [
-    [profile.established, 'Established'],
-    [profile.completedProjects && Number(profile.completedProjects).toLocaleString('en-US'), 'Projects delivered'],
-    [profile.unitsDelivered && Number(profile.unitsDelivered).toLocaleString('en-US'), 'Units delivered'],
-  ].filter(([v]) => v);
-  const s = developerSeo(developer);
-  const org = {
-    '@type': 'Organization',
-    '@id': s.url + '#organization',
-    name: s.name,
-    url: s.url,
-    description: profile.description || undefined,
-    logo: s.image || undefined,
-    foundingDate: profile.established || undefined,
-    email: profile.email || undefined,
-    telephone: profile.phone || undefined,
-    areaServed: tags(profile.areas).map((name) => ({ '@type': 'Place', name })),
-    sameAs: [safeUrl(profile.website), ...socials.map((x) => x.url)].filter(Boolean),
-  };
-  const jsonLd = {
-    '@context': 'https://schema.org',
-    '@graph': [
-      { '@type': 'ProfilePage', '@id': s.url, url: s.url, name: s.title, mainEntity: { '@id': s.url + '#organization' }, breadcrumb: { '@id': s.url + '#breadcrumb' } },
-      org,
-      { '@type': 'BreadcrumbList', '@id': s.url + '#breadcrumb', itemListElement: [['Home', SITE_URL + '/'], ['Developers', SITE_URL + '/developers'], [s.name, s.url]].map(([name, item], i) => ({ '@type': 'ListItem', position: i + 1, name, item })) },
-      ...(properties.length
-        ? [{ '@type': 'ItemList', name: `Published properties from ${s.name}`, itemListElement: properties.slice(0, 20).map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: absoluteUrl('/property/' + encodeURIComponent(p.slug)), name: p.title })) }]
-        : []),
-    ],
-  };
-  return <div className="wrap py-10"><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(jsonLd) }} /><p className="eyebrow">Property developer</p><h1 className="h1 mt-3">{profile.displayName || developer.name}</h1>{profile.tagline && <p className="mt-2 text-lg text-ink">{profile.tagline}</p>}<p className="mt-3 max-w-2xl whitespace-pre-line text-muted">{profile.description || 'Published project inventory and developer-direct opportunities across the UAE.'}</p>
-    {!!stats.length && <dl className="mt-6 flex flex-wrap gap-8">{stats.map(([v, label]) => <div key={label}><dt className="text-xs text-muted">{label}</dt><dd className="font-display text-2xl font-semibold">{v}</dd></div>)}</dl>}
-    <div className="mt-6 flex flex-wrap gap-3 text-sm text-muted">{safeUrl(profile.website) && <a className="link" href={safeUrl(profile.website)} rel="noopener" target="_blank">Website</a>}{profile.location && <span>{profile.location}</span>}{profile.phone && <a className="link" href={'tel:' + String(profile.phone).replace(/[^\d+]/g, '')}>{profile.phone}</a>}{profile.email && <a className="link" href={'mailto:' + profile.email}>{profile.email}</a>}{socials.map((s) => <a key={s.url} className="link" href={s.url} rel="noopener" target="_blank">{s.platform}</a>)}{profile.registrationNumber && <span>Reg. no. {profile.registrationNumber}</span>}</div>
-    {(!!tags(profile.projectTypes).length || !!tags(profile.areas).length) && <div className="mt-6 space-y-2">{([[tags(profile.projectTypes), 'Builds'], [tags(profile.areas), 'Communities']] as [string[], string][]).filter(([v]) => v.length).map(([v, label]) => <div key={label} className="flex flex-wrap items-center gap-1.5 text-sm"><span className="mr-1 text-muted">{label}:</span>{v.map((x) => <span key={x} className="chip">{x}</span>)}</div>)}</div>}
-    {!!projects.length && <section className="mt-10"><h2 className="h2">Key projects</h2><ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{projects.map((p) => <li key={p.name} className="card p-4"><p className="font-semibold">{p.name}</p><p className="mt-1 text-sm text-muted">{[p.location, p.status].filter(Boolean).join(' · ')}</p></li>)}</ul></section>}
-    <section className="mt-10"><h2 className="h2">Published properties</h2><div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{properties.map((property) => <Link className="card p-5 hover:border-sage" href={`/property/${property.slug}`} key={property.id}><h3 className="font-display text-lg font-semibold">{property.title}</h3><p className="mt-2 text-sm text-muted">{property.type} · {property.area} · {property.purpose === 'rent' ? 'For rent' : 'For sale'}</p><p className="mt-3 font-semibold">AED {Number(property.price || 0).toLocaleString()}</p></Link>)}{!properties.length && <p className="text-sm text-muted">No published properties yet.</p>}</div></section></div>;
+  const loaded = await load(decodeSlug((await params).slug));
+  if (!loaded) notFound();
+  const { initialDeveloper, initialListings, path } = loaded;
+  const s = seo(initialDeveloper, initialListings.filter((l: any) => l.status === 'published').length);
+  const own = initialDeveloper.isPublic ? seoForDeveloper(initialDeveloper) : null;
+  return (
+    <>
+      {initialDeveloper.isPublic && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(s.jsonld) }} />}
+      {/* No Suspense boundary: the profile goes straight into the HTML for crawlers (same as broker pages). */}
+      <BrokerPortfolio initialBroker={initialDeveloper} initialListings={initialListings} profilePath={path} />
+      <SeoKeyFacts seo={own} heading={`Key facts about ${initialDeveloper.name}`} />
+      <SeoFaq seo={own} heading={`Questions about ${initialDeveloper.name}`} />
+    </>
+  );
 }

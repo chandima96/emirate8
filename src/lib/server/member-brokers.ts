@@ -20,7 +20,8 @@ function profileData(member: any) {
     : [];
 
   return {
-    appData: { ...profile, ownerMemberId: Number(member.id) },
+    // accountType lets public pages tell a developer's mirror row from a broker (developers are public at /developers).
+    appData: { ...profile, ownerMemberId: Number(member.id), accountType: memberRole(member) },
     name,
     slug: textOr(portfolio.slug, `member-${member.id}`),
     reraNumber: textOr(credentials.brn) || null,

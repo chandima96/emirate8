@@ -53,7 +53,7 @@ function decode(s) {
   }
 }
 
-/** /brokers/[slug] — Bayut-style public portfolio. `me` = the signed-in broker; ?preview=draft shows the unsaved draft; ?embed=1 hides the chrome. */
+/** /brokers/[slug], /agencies/[id] and /developers/[slug] — Bayut-style public portfolio. `me` = the signed-in broker; ?preview=draft shows the unsaved draft; ?embed=1 hides the chrome. */
 export function BrokerPortfolio({ initialBroker = null, initialListings = [], profilePath = null }) {
   const { ready, user: u } = useSession();
   useStoreVersion();
@@ -77,14 +77,15 @@ export function BrokerPortfolio({ initialBroker = null, initialListings = [], pr
   // Keep server-loaded parts the draft doesn't carry (agency team, ORN status).
   if (previewDraft) b = { ...(initialBroker || {}), ...brokerPreview(u), ...(initialBroker?.team ? { team: initialBroker.team } : {}) };
 
+  const developer = (b || initialBroker)?.type === 'developer';
   if (!b || (!b.isPublic && !owner))
     return (
       <div className="wrap py-20 text-center">
-        <Icon name="person" className="mx-auto h-8 w-8 text-muted" />
-        <h1 className="h2 mt-4">This broker profile isn’t available</h1>
+        <Icon name={developer ? 'building' : 'person'} className="mx-auto h-8 w-8 text-muted" />
+        <h1 className="h2 mt-4">This {developer ? 'developer' : 'broker'} profile isn’t available</h1>
         <p className="mt-2 text-[14px] text-muted">The profile may be private, or the link may be incomplete.</p>
-        <Link href="/agents" className="btn btn-dark mt-6">
-          Find an agent
+        <Link href={developer ? '/developers' : '/agents'} className="btn btn-dark mt-6">
+          {developer ? 'Browse developers' : 'Find an agent'}
         </Link>
       </div>
     );
@@ -99,7 +100,7 @@ export function BrokerPortfolio({ initialBroker = null, initialListings = [], pr
   const notices: string[] = [];
   if (previewDraft) notices.push('Preview of your unsaved draft. Changes are not public until you publish.');
   if (owner && !b.isPublic) notices.push('This profile is private. Visitors see a “profile unavailable” page and it is excluded from search engines.');
-  if (owner && b.isPublic && b.searchable === false) notices.push(agencyOrg ? 'Hidden from the agency directory — the page is still reachable by its link.' : 'Hidden from Find an Agent — the page is still reachable by its link.');
+  if (owner && b.isPublic && b.searchable === false) notices.push(developer ? 'Hidden from the Developers directory — the page is still reachable by its link.' : agencyOrg ? 'Hidden from the agency directory — the page is still reachable by its link.' : 'Hidden from Find an Agent — the page is still reachable by its link.');
   return (
     <div className="e8p">
       <BrokerPublicProfile

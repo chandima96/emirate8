@@ -15,13 +15,18 @@ export function isAgencyProfile(profile: any) {
   return Boolean(profile) && profile.type === 'agency' && profile.agencyRole !== 'agency_broker';
 }
 
+/** A developer company shown as a listing's contact on its developer page (an organisation, not a broker). */
+export function isDeveloperProfile(profile: any) {
+  return Boolean(profile) && profile.type === 'developer';
+}
+
 /** Public representatives in assignment order. Older listings may only have a contact profile. */
 export function listingBrokers(listing: any): any[] {
   const seen = new Set<string>();
   const profiles = listing?.brokerProfiles;
   const list = Array.isArray(profiles) && profiles.length ? profiles : [listing?.broker];
   return list.filter((profile) => {
-    if (!profile || isAgencyProfile(profile) || profile.isPublic === false) return false;
+    if (!profile || isAgencyProfile(profile) || isDeveloperProfile(profile) || profile.isPublic === false) return false;
     const key = String(profile.id ?? profile.slug ?? profile.name ?? '');
     if (!key || seen.has(key)) return false;
     seen.add(key);

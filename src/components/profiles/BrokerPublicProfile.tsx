@@ -66,8 +66,13 @@ export function BrokerPublicProfile({ b, listings: allListings, preview = false,
   useStoreVersion();
   const hydrated = useHydrated();
   const name: string = b.name;
-  /* Agency variant (agency-public-profile.html): dark hero, Team tab, company About sections. */
-  const A = b.type === 'agency';
+  /* Agency variant (agency-public-profile.html): dark hero, Team tab, company About sections.
+   * Developers share the company layout without a team, plus key projects and their delivery record. */
+  const Dv = b.type === 'developer';
+  const A = b.type === 'agency' || Dv;
+  const org = Dv ? 'developer' : 'agency';
+  const Org = Dv ? 'Developer' : 'Agency';
+  const projects: any[] = Dv ? (b.projects || []).filter((x: any) => x && String(x.name || '').trim()) : [];
   const first = name.split(' ')[0];
   const contactAll = b.contactMode !== 'form';
   const wa = contactAll && digits(b.whatsapp) ? `https://wa.me/${digits(b.whatsapp)}?text=${encodeURIComponent(`Hello ${name}, I found your profile on Emirate08.`)}` : '';
@@ -83,7 +88,7 @@ export function BrokerPublicProfile({ b, listings: allListings, preview = false,
 
   /* Team: visible, BRN-verified consultants with a public profile; role and featured come from the agency dashboard. */
   const teamMeta = b.teamMeta || {};
-  const team: any[] = A
+  const team: any[] = A && !Dv
     ? (b.team || [])
         .filter((m: any) => teamMeta[m.id]?.visible !== false && m.brnVerified !== false)
         .map((m: any) => ({ ...m, role: teamMeta[m.id]?.role || m.title || 'Consultant', featured: !!teamMeta[m.id]?.featured }))
@@ -117,7 +122,7 @@ export function BrokerPublicProfile({ b, listings: allListings, preview = false,
   const teamLangs = uniq(team.flatMap((m: any) => m.languages || [])).sort();
 
   /* ---------------- tabs ---------------- */
-  const tabs: [string, string, number | null][] = [['listings', 'Property Listings', active.length], ['about', 'About', null], ...(A ? [['team', 'Team', team.length] as [string, string, number]] : []), ['reviews', 'Reviews', reviewSources.length]];
+  const tabs: [string, string, number | null][] = [['listings', 'Property Listings', active.length], ['about', 'About', null], ...(A && !Dv ? [['team', 'Team', team.length] as [string, string, number]] : []), ['reviews', 'Reviews', reviewSources.length]];
   if (showSold) tabs.push(['sold', 'Sold', completed.length]);
   /* #about / #reviews / #sold deep links open that tab (read after hydration, so SSR stays on Listings) */
   const [picked, setTab] = useState<string | null>(null);
@@ -225,7 +230,7 @@ export function BrokerPublicProfile({ b, listings: allListings, preview = false,
 
   /* ---------------- FAQ ---------------- */
   const [openFaq, setOpenFaq] = useState<number[]>([]);
-  const faq = faqItems({ areas, languages: A ? teamLangs : b.languages || [], clients: b.clients || [], specialties: b.specialties || [], approach: b.approach || '', preferred: b.preferred, booking: b.booking || '', active, agency: A });
+  const faq = faqItems({ areas, languages: A ? teamLangs : b.languages || [], clients: b.clients || [], specialties: b.specialties || [], approach: b.approach || '', preferred: b.preferred, booking: b.booking || '', active, agency: A && !Dv, developer: Dv, projects });
 
   /* ---------------- share ---------------- */
   const [copied, setCopied] = useState(false);
@@ -458,7 +463,7 @@ export function BrokerPublicProfile({ b, listings: allListings, preview = false,
       <>
         {!!(b.specialties || []).length && (
           <>
-            <h4>Specializations</h4>
+            <h4>{Dv ? 'Project types' : 'Specializations'}</h4>
             {tags(b.specialties)}
           </>
         )}
@@ -615,7 +620,56 @@ export function BrokerPublicProfile({ b, listings: allListings, preview = false,
       ))}
     </ul>
   ) : null;
-  const aboutBody = A ? [
+  const projectList = projects.length ? (
+    <ul className="pp-areas">
+      {projects.map((x: any, i: number) => (
+        <li key={x.name + i}>
+          <div>
+            <b>{x.name}</b>
+            {x.status && <span className="pp-badge pp-badge--soft">{x.status}</span>}
+          </div>
+          {x.location && <p>{x.location}</p>}
+        </li>
+      ))}
+    </ul>
+  ) : null;
+  const record =
+    b.completedProjects || b.unitsDelivered || b.founded ? (
+      <dl className="pp-dl">
+        {b.founded && (
+          <div>
+            <dt>Established</dt>
+            <dd>{b.founded}</dd>
+          </div>
+        )}
+        {!!b.completedProjects && (
+          <div>
+            <dt>Projects delivered</dt>
+            <dd>{Number(b.completedProjects).toLocaleString('en-US')}</dd>
+          </div>
+        )}
+        {!!b.unitsDelivered && (
+          <div>
+            <dt>Units delivered</dt>
+            <dd>{Number(b.unitsDelivered).toLocaleString('en-US')}</dd>
+          </div>
+        )}
+      </dl>
+    ) : null;
+  const aboutBody = Dv ? [
+    aboutSec('overview', 'Company Overview', paras(b.bio)),
+    aboutSec('projects', 'Key Projects', projectList),
+    aboutSec('record', 'Delivery Record', record),
+    aboutSec('history', 'Company History', paras(b.history)),
+    aboutSec('why', 'Why Buy From Us', whyList),
+    aboutSec('spec', 'What We Build', expertise),
+    aboutSec('areas', 'Communities', areaList),
+    aboutSec('approach', 'Design & Construction Approach', paras(b.approach)),
+    aboutSec('creds', 'Credentials', credList),
+    aboutSec('ach', 'Achievements', achList),
+    aboutSec('office', 'Sales Office', office),
+    aboutSec('links', 'Professional Links', links.length ? <ul className="pp-links">{links}</ul> : null),
+  ].filter(Boolean) : A ? [
     aboutSec('overview', 'Company Overview', paras(b.bio)),
     aboutSec('history', 'Company History', paras(b.history)),
     aboutSec('why', 'Why Work With Us', whyList),
@@ -757,10 +811,11 @@ export function BrokerPublicProfile({ b, listings: allListings, preview = false,
                 <div className="pp-ahead__id">
                   <div className="pp-logo-tile">{b.photo ? <img src={b.photo} alt={name + ' logo'} width={160} height={160} /> : <span>{initials(name)}</span>}</div>
                   <div>
-                    <p className="pp-eyebrow pp-eyebrow--light">Real estate agency · {(String(b.location || '').split(',').slice(-2, -1)[0] || 'Dubai').trim()}</p>
+                    <p className="pp-eyebrow pp-eyebrow--light">{Dv ? 'Property developer' : 'Real estate agency'} · {(String(b.location || '').split(',').slice(-2, -1)[0] || 'Dubai').trim()}</p>
                     <h1 id="pp-name">{name}</h1>
                     {b.headline && <p className="pp-headline">{b.headline}</p>}
                     <div className="pp-ahead__chips">
+                      {Dv && b.registrationNumber && <span className="pp-dchip">Reg. no. {b.registrationNumber}</span>}
                       {orn &&
                         (ornVerified ? (
                           <span className="pp-dchip">
@@ -783,7 +838,7 @@ export function BrokerPublicProfile({ b, listings: allListings, preview = false,
                 <div className="pp-ahead__cta">
                   <button type="button" className="pp-btn pp-btn--light" onClick={openContact}>
                     <Icon name="envelope" />
-                    Contact Agency
+                    Contact {Org}
                   </button>
                   {wa && (
                     <a className="pp-btn pp-btn--wa" href={wa} target="_blank" rel="noopener">
@@ -824,9 +879,14 @@ export function BrokerPublicProfile({ b, listings: allListings, preview = false,
                   {(
                     [
                       [active.length, active.length === 1 ? 'available property' : 'available properties'],
-                      [team.length, team.length === 1 ? 'consultant' : 'consultants'],
-                      [areas.length, areas.length === 1 ? 'community served' : 'communities served'],
-                      ...(b.founded ? [[b.founded, 'founded']] : []),
+                      ...(Dv
+                        ? [
+                            ...(b.completedProjects ? [[Number(b.completedProjects).toLocaleString('en-US'), 'projects delivered']] : projects.length ? [[projects.length, projects.length === 1 ? 'key project' : 'key projects']] : []),
+                            ...(b.unitsDelivered ? [[Number(b.unitsDelivered).toLocaleString('en-US'), 'units delivered']] : []),
+                          ]
+                        : [[team.length, team.length === 1 ? 'consultant' : 'consultants']]),
+                      [areas.length, areas.length === 1 ? (Dv ? 'community' : 'community served') : Dv ? 'communities' : 'communities served'],
+                      ...(b.founded ? [[b.founded, Dv ? 'established' : 'founded']] : []),
                     ] as [string | number, string][]
                   ).map(([v, l]) => (
                     <div key={l}>
@@ -1011,7 +1071,7 @@ export function BrokerPublicProfile({ b, listings: allListings, preview = false,
             </section>
 
             {/* TEAM (agency) */}
-            {A && (
+            {A && !Dv && (
               <section className="pp-panel" role="tabpanel" id="pp-panel-team" aria-labelledby="pp-tab-team" tabIndex={0} hidden={tab !== 'team'}>
                 <div className="pp-sechead">
                   <p className="pp-eyebrow">Our people</p>
@@ -1159,7 +1219,7 @@ export function BrokerPublicProfile({ b, listings: allListings, preview = false,
                 <div className="pp-sechead">
                   <p className="pp-eyebrow">Track record</p>
                   <h2>Completed Sales & Rentals</h2>
-                  <p>Properties {A ? 'the agency has' : 'I have'} sold or let. Completed deals are never shown as available.</p>
+                  <p>Properties {A ? `the ${org} has` : 'I have'} sold or let. Completed deals are never shown as available.</p>
                 </div>
                 {completed.length ? (
                   <>
@@ -1177,7 +1237,7 @@ export function BrokerPublicProfile({ b, listings: allListings, preview = false,
                     {moreButton(shownSold.length, soldOut.length, soldGrid, () => setSoldPage({ key: soldKey, n: soldLimit + PAGE_SIZE }), 'transactions')}
                   </>
                 ) : (
-                  empty('check2-circle', 'No completed transactions shown yet', `Completed sales and rentals appear here once ${A ? 'the agency chooses' : first + ' chooses'} to show them.`)
+                  empty('check2-circle', 'No completed transactions shown yet', `Completed sales and rentals appear here once ${A ? `the ${org} chooses` : first + ' chooses'} to show them.`)
                 )}
               </section>
             )}
@@ -1212,16 +1272,16 @@ export function BrokerPublicProfile({ b, listings: allListings, preview = false,
               )}
             </section>
             <section className="pp-scard" aria-labelledby="sc-about">
-              <h2 id="sc-about">About the {A ? 'agency' : 'broker'}</h2>
+              <h2 id="sc-about">About the {A ? org : 'broker'}</h2>
               {!!(b.specialties || []).length && (
                 <>
-                  <h3>Specialisations</h3>
+                  <h3>{Dv ? 'Project types' : 'Specialisations'}</h3>
                   {tags(b.specialties)}
                 </>
               )}
               {!!areas.length && (
                 <>
-                  <h3>Service areas</h3>
+                  <h3>{Dv ? 'Communities' : 'Service areas'}</h3>
                   {tags(areas.map((a) => a.name))}
                 </>
               )}
@@ -1229,20 +1289,46 @@ export function BrokerPublicProfile({ b, listings: allListings, preview = false,
                 <dl className="pp-rows pp-rows--about">
                   {b.founded && (
                     <div>
-                      <dt>Founded</dt>
+                      <dt>{Dv ? 'Established' : 'Founded'}</dt>
                       <dd>{b.founded}</dd>
                     </div>
                   )}
                   {b.location && (
                     <div>
-                      <dt>Location</dt>
+                      <dt>{Dv ? 'Headquarters' : 'Location'}</dt>
                       <dd>{b.location}</dd>
                     </div>
                   )}
-                  <div>
-                    <dt>Consultants</dt>
-                    <dd>{team.length}</dd>
-                  </div>
+                  {Dv ? (
+                    <>
+                      {!!b.completedProjects && (
+                        <div>
+                          <dt>Projects delivered</dt>
+                          <dd>{Number(b.completedProjects).toLocaleString('en-US')}</dd>
+                        </div>
+                      )}
+                      {!!b.unitsDelivered && (
+                        <div>
+                          <dt>Units delivered</dt>
+                          <dd>{Number(b.unitsDelivered).toLocaleString('en-US')}</dd>
+                        </div>
+                      )}
+                      {b.registrationNumber && (
+                        <div>
+                          <dt>Registration no.</dt>
+                          <dd>
+                            {b.registrationNumber}
+                            <small>As provided by the developer</small>
+                          </dd>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div>
+                      <dt>Consultants</dt>
+                      <dd>{team.length}</dd>
+                    </div>
+                  )}
                   {orn && (
                     <div>
                       <dt>ORN</dt>
@@ -1371,8 +1457,8 @@ export function BrokerPublicProfile({ b, listings: allListings, preview = false,
               </Link>
             </li>
             <li>
-              <Link href="/agents" {...ext}>
-                {A ? 'Find an agency' : 'Find an agent'}
+              <Link href={Dv ? '/developers' : '/agents'} {...ext}>
+                {Dv ? 'Developers' : A ? 'Find an agency' : 'Find an agent'}
               </Link>
             </li>
             <li aria-current="page">{name}</li>

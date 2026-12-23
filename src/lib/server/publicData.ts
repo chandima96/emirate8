@@ -79,6 +79,8 @@ export const loadPublicData = unstable_cache(async () => {
     const profile = member.profile && typeof member.profile === 'object' ? member.profile : {};
     const portfolio = profile.portfolio || {};
     const privacy = profile.privacy || {};
+    // Developer portfolios are public at /developers/[slug], never in the broker / agency directory.
+    if (memberRole(member) === 'developer') continue;
     if (portfolio.isPublic === false || portfolio.searchable === false || !portfolio.slug) continue;
 
     const name = portfolio.displayName || member.name;

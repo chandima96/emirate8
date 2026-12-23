@@ -19,7 +19,7 @@ export type PublicBroker = {
   id: string | number;
   cmsId?: string | number;
   userId?: string | number;
-  type?: 'broker' | 'agency';
+  type?: 'broker' | 'agency' | 'developer';
   slug: string;
   name: string;
   title?: string;

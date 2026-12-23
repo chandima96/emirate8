@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import { BrokerPortfolio, BrokerPortfolioSkeleton } from '@/components/portal/BrokerPortfolio';
 import { getBroker, getProperties } from '@/lib/cms';
 import { listingFromProperty } from '@/lib/server/member-properties';
@@ -9,7 +9,7 @@ import { SITE_URL as SITE } from '@/lib/siteUrl';
 import { seoForBroker } from '@/lib/server/seoContent';
 import { SeoFaq, SeoKeyFacts } from '@/components/portal/SeoFaq';
 import { brokerIdsOf } from '@/lib/propertyBrokers';
-import { brokerProfilesOf, publicBrokerId } from '@/lib/brokerRelation';
+import { brokerProfilesOf, isDeveloperBrokerRow, publicBrokerId } from '@/lib/brokerRelation';
 
 const loading = <BrokerPortfolioSkeleton />;
 
@@ -141,6 +141,8 @@ function seo(b: any, activeCount: number) {
 async function load(slug: string) {
   const broker = await getBroker(slug);
   if (!broker) return null;
+  // Developer accounts have a developer page, not a broker profile.
+  if (isDeveloperBrokerRow(broker)) permanentRedirect('/developers/' + encodeURIComponent(broker.appData?.developer?.slug || slug));
   const publicBroker = normalizeBroker(broker);
   const properties = await getProperties({ limit: 500 });
   const initialListings = properties

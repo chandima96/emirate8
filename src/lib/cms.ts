@@ -1,5 +1,6 @@
 import { findActiveInventory } from '@/lib/server/activeInventory';
 import { publicListing } from './publicListing';
+import { isDeveloperBrokerRow } from './brokerRelation';
 /**
  * cms.ts — Payload Local API wrapper for server components.
  *
@@ -179,32 +180,79 @@ function publicDeveloperSlug(member: any) {
     .replace(/^-|-$/g, '') || `developer-${member.id}`;
 }
 
+/** Every listed developer account (public or private), newest data first. */
+async function developerMembers() {
+  const payload = await getPayloadClient();
+  const { docs } = await payload.find({
+    collection: 'members',
+    where: { accountType: { equals: 'developer' }, isSuspended: { not_equals: true } },
+    limit: 200,
+    depth: 0,
+  });
+  return (docs as any[])
+    .filter((member) => member.credentialStatus !== 'rejected')
+    .map((member) => ({
+      id: member.id,
+      name: member.name,
+      slug: publicDeveloperSlug(member),
+      profile: member.profile || {},
+      verified: member.credentialStatus === 'verified',
+      createdAt: member.createdAt,
+      updatedAt: member.updatedAt,
+    }));
+}
+
+/** Public developer profiles (the Developers directory, sitemap). */
 export const getDevelopers = nextCache(
   async () => {
     try {
-      const payload = await getPayloadClient();
-      const { docs } = await payload.find({
-        collection: 'members',
-        where: { accountType: { equals: 'developer' }, isSuspended: { not_equals: true } },
-        limit: 200,
-        depth: 0,
-      });
-      return (docs as any[])
-        .filter((member) => member.credentialStatus !== 'rejected' && member.profile?.developer?.public !== false)
-        .map((member) => ({ id: member.id, name: member.name, slug: publicDeveloperSlug(member), profile: member.profile || {} }));
+      return (await developerMembers()).filter((member) => member.profile?.developer?.public !== false && member.profile?.portfolio?.isPublic !== false);
     } catch (err) {
       console.error('[cms] getDevelopers error:', err);
       return [];
     }
   },
-  ['cms-developers'],
+  ['cms-developers-v2'],
+  { tags: ['cms'], revalidate: REVALIDATE },
+);
+
+/** Published, visible properties per developer member id (the directory's "live listings" count). */
+export const getDeveloperListingCounts = nextCache(
+  async (): Promise<Record<string, number>> => {
+    try {
+      const payload = await getPayloadClient();
+      const { docs } = await findActiveInventory(payload, {
+        collection: 'properties',
+        where: {
+          and: [
+            { ownerDeveloper: { exists: true } },
+            { status: { equals: 'published' } },
+            { 'display.visible': { not_equals: false } },
+          ],
+        },
+        limit: 2000,
+        depth: 0,
+      });
+      const counts: Record<string, number> = {};
+      for (const doc of docs as any[]) {
+        const id = String(doc.ownerDeveloper?.id ?? doc.ownerDeveloper ?? '');
+        if (id) counts[id] = (counts[id] || 0) + 1;
+      }
+      return counts;
+    } catch (err) {
+      console.error('[cms] getDeveloperListingCounts error:', err);
+      return {};
+    }
+  },
+  ['cms-developer-listing-counts'],
   { tags: ['cms'], revalidate: REVALIDATE },
 );
 
 export const getDeveloper = nextCache(
   async (slug: string) => {
     try {
-      const developers = await getDevelopers();
+      // Private profiles are found too: the page shows the owner a preview and visitors "unavailable".
+      const developers = await developerMembers();
       const developer = developers.find((item) => item.slug === slug);
       if (!developer) return null;
       const payload = await getPayloadClient();
@@ -227,7 +275,7 @@ export const getDeveloper = nextCache(
       return null;
     }
   },
-  ['cms-developer-v2'],
+  ['cms-developer-v3'],
   { tags: ['cms'], revalidate: REVALIDATE },
 );
 
@@ -289,7 +337,7 @@ export const getBrokerSitemap = nextCache(
       const payload = await getPayloadClient();
       const { docs } = await findActiveInventory(payload, { collection: 'brokers', limit: 0, pagination: false, depth: 0 });
       return (docs as any[])
-        .filter((b) => b.slug && b.appData?.isPublic !== false && b.appData?.searchable !== false)
+        .filter((b) => b.slug && b.appData?.isPublic !== false && b.appData?.searchable !== false && !isDeveloperBrokerRow(b))
         .map((b) => ({ slug: String(b.slug), updatedAt: b.updatedAt as string | undefined }));
     } catch (err) {
       console.error('[cms] getBrokerSitemap error:', err);

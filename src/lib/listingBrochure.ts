@@ -188,7 +188,7 @@ export async function autofillUploads(files: File[], fields: FormData, signal: A
   const measure = async (attachments: Attachment[]) => {
     const form = new FormData();
     for (const [key, value] of fields) {
-      if (!batches.length || key === 'profile') form.append(key, value);
+      if (!batches.length || key === 'profile' || key === 'kind') form.append(key, value);
     }
     if (batches.length && fields.has('website')) form.set('includesWebsites', 'true');
     attachments.forEach(({ file, text }, index) => {

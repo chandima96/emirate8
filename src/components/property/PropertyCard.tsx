@@ -7,9 +7,9 @@ import { FavButton } from './FavButton';
 import { ListingBadges, ListingSpecs, Price } from './ListingBits';
 import { brokerUrl, listingUrl, photoOf } from '@/lib/store';
 import { cx } from '@/lib/utils';
-import { isAgencyProfile, listingBrokers } from '@/lib/propertyBrokers';
+import { isAgencyProfile, isDeveloperProfile, listingBrokers } from '@/lib/propertyBrokers';
 
-/** Profile link: agencies may carry their own page URL (`href`, e.g. /agencies/…). */
+/** Profile link: agencies and developers may carry their own page URL (`href`, e.g. /agencies/…, /developers/…). */
 const profileUrl = (p) => (typeof p.href === 'string' && p.href.startsWith('/') ? p.href : brokerUrl(p));
 
 /**
@@ -19,7 +19,7 @@ const profileUrl = (p) => (typeof p.href === 'string' && p.href.startsWith('/') 
  */
 export function PropertyCard({ listing: l, preview = false, agent = true, tag = undefined, className = undefined, targetHref = undefined, linkDisabled = false, showFavorite = true, newTab = false }) {
   const people = agent ? listingBrokers(l) : [];
-  const lister = agent && isAgencyProfile(l.broker) ? l.broker : null;
+  const lister = agent && (isAgencyProfile(l.broker) || isDeveloperProfile(l.broker)) ? l.broker : null;
   const url = preview ? '#' : targetHref === undefined ? listingUrl(l) : targetHref;
   const canNavigate = !linkDisabled && Boolean(url);
   const n = (l.images || []).length;
@@ -94,7 +94,7 @@ export function PropertyCard({ listing: l, preview = false, agent = true, tag = 
                 ))}
               </ul>
             ) : lister ? (
-              /* No broker assigned: name who listed it (an agency shows its logo). */
+              /* No broker assigned: name who listed it (an agency or developer shows its logo). */
               <div className="flex min-w-0 items-center gap-2">
                 {cardLink({
                   href: profileUrl(lister),

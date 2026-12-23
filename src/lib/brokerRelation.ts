@@ -83,3 +83,12 @@ export function publicListingBroker(row: any, directoryProfile?: any) {
     initials: directoryProfile?.initials || b.initials,
   };
 }
+
+/** A brokers-collection row mirrored from a developer account (rows synced before accountType was stored
+ * are recognised by their developer company profile). */
+export function isDeveloperBrokerRow(row: any) {
+  const app = row?.appData;
+  if (!app || typeof app !== 'object') return false;
+  if (app.accountType) return app.accountType === 'developer';
+  return !!app.developer && typeof app.developer === 'object';
+}

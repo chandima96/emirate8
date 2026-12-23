@@ -91,3 +91,9 @@ export function seoForAgency(agency: any): PageSeo | null {
   if (!agency) return null;
   return ownContent(agency.seo, brokerFacts({ ...agency, type: 'agency' }));
 }
+
+/** A developer portfolio's own SEO content, while it still fits the published profile. */
+export function seoForDeveloper(developer: any): PageSeo | null {
+  if (!developer) return null;
+  return ownContent(developer.seo, brokerFacts({ ...developer, type: 'developer' }));
+}

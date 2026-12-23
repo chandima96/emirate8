@@ -34,7 +34,11 @@ import {
   SPEC_SUG,
   WHY_EXAMPLES,
   WHY_EXAMPLES_AGENCY,
+  WHY_EXAMPLES_DEVELOPER,
   WHY_ICONS,
+  DEVELOPER_TYPE_SUG,
+  PROJECT_STATUS_OPTIONS,
+  developerFromPortfolio,
   experienceErr,
   readiness,
   reviewErr,
@@ -79,6 +83,22 @@ const SECTIONS_AGENCY: [string, string, string][] = [
   ['reviews', 'Review Sources & Achievements', 'Links to your agency’s external review pages, plus approved achievements.'],
   ['visibility', 'Visibility & Optimization', 'Who can find the profile, its URL and readiness checks.'],
 ];
+/* Developer dashboard: the agency editor without Team, plus key projects and the delivery record. */
+const SECTIONS_DEVELOPER: [string, string, string][] = [
+  ['identity', 'Identity & Branding', 'Company name, logo and the summary buyers see first.'],
+  ['about', 'About & Projects', 'Your company story, key projects and delivery record.'],
+  ['areas', 'Communities', 'Communities you build in — entered once, used everywhere.'],
+  ['credentials', 'Registration & Credentials', 'Developer registration number and certifications.'],
+  ['contact', 'Contact & Social Links', 'Sales contact details and approved social profiles.'],
+  ['portfolio', 'Property Portfolio', 'Published inventory from My Listings.'],
+  ['reviews', 'Review Sources & Achievements', 'Links to external review pages, plus awards and case studies.'],
+  ['visibility', 'Visibility & Optimization', 'Who can find the profile, its URL and readiness checks.'],
+];
+const LABELS_DEVELOPER: Record<string, string> = {
+  displayName: 'Company name', intro: 'SEO Optimized Short introduction', bio: 'Company biography', history: 'Company history', approach: 'Design & construction approach',
+  whyPoints: 'Why buy from us', founded: 'Year established', location: 'Headquarters', address: 'Sales centre address', specialties: 'Project types', areas: 'Communities',
+  projects: 'Key projects', registrationNumber: 'Developer registration number', completedProjects: 'Projects delivered', unitsDelivered: 'Units delivered',
+};
 const LABELS_AGENCY: Record<string, string> = {
   displayName: 'Company name', intro: 'SEO Optimized Short introduction', bio: 'Company biography', history: 'Company history', approach: 'Company mission / approach',
   whyPoints: 'Why work with us', founded: 'Year founded', location: 'Agency location', address: 'Business address',
@@ -95,7 +115,8 @@ const LABELS: Record<string, string> = {
 function sectionOf(path: string) {
   const k = path.split('.')[0];
   if (['displayName', 'title', 'headline', 'intro', 'location', 'experience', 'languages', 'photo'].includes(k)) return 'identity';
-  if (['bio', 'journey', 'experienceEntries', 'clients', 'specialties', 'services', 'whyPoints', 'approach', 'history'].includes(k)) return 'about';
+  if (['bio', 'journey', 'experienceEntries', 'clients', 'specialties', 'services', 'whyPoints', 'approach', 'history', 'projects', 'completedProjects', 'unitsDelivered'].includes(k)) return 'about';
+  if (k === 'registrationNumber') return 'credentials';
   if (k === 'founded') return 'identity';
   if (k === 'teamMeta') return 'team';
   if (k === 'includeTeam') return 'portfolio';
@@ -150,7 +171,11 @@ export function BrokerProfileBuilder() {
   /* current agency = team membership (set when an agency adds the broker), never typed */
   /** Agency admins edit the agency profile; brokers (independent or on an agency team) their own. */
   const isA = user?.type === 'agency' && user?.agency?.agencyRole !== 'agency_broker';
-  const SECTIONS = isA ? SECTIONS_AGENCY : SECTIONS_BROKER;
+  /** Developers edit a company profile like an agency's (no team), shown at /developers/[slug]. */
+  const isD = user?.type === 'developer';
+  const isOrg = isA || isD;
+  const orgWord = isD ? 'developer' : 'agency';
+  const SECTIONS = isD ? SECTIONS_DEVELOPER : isA ? SECTIONS_AGENCY : SECTIONS_BROKER;
   const section = searchParams.get('section') || (typeof window === 'undefined' ? '' : location.hash.slice(1));
   const current = SECTIONS.some(([key]) => key === section) ? section : 'identity';
   const setCurrent = (key: string) => {
@@ -158,7 +183,7 @@ export function BrokerProfileBuilder() {
     url.searchParams.set('section', key);
     window.history.replaceState(null, '', url);
   };
-  const LABEL = (k: string) => (isA && LABELS_AGENCY[k]) || LABELS[k] || k;
+  const LABEL = (k: string) => (isD && LABELS_DEVELOPER[k]) || (isA && LABELS_AGENCY[k]) || LABELS[k] || k;
   const currentAgency = user?.agency?.agencyRole === 'agency_broker' && user.agency.name ? { id: user.agency.agencyId, name: user.agency.name } : null;
   const { data: workspace, portfolioTeam, failed: workspaceFailed, reload: loadWs } = useAgencyWorkspace();
   const ws = {
@@ -171,7 +196,8 @@ export function BrokerProfileBuilder() {
   const dirty = isDirty(D);
   const published = currentUser().portfolio || {};
   const agencyPath = isA && user.agency?.agencyId ? '/agencies/' + encodeURIComponent(user.agency.slug || user.agency.agencyId) : '';
-  const profilePath = agencyPath || '/brokers/' + encodeURIComponent(published.slug || D.slug);
+  const publicPath = (slug: string) => (isD ? '/developers/' : '/brokers/') + encodeURIComponent(slug);
+  const profilePath = agencyPath || publicPath(published.slug || D.slug);
   const verified = user.credentialStatus === 'verified';
 
   /* flush the pending draft save when leaving the page */
@@ -239,14 +265,14 @@ export function BrokerProfileBuilder() {
   const validate = (): Err[] => {
     const E: Err[] = [];
     const e = (path: string, msg: string, label?: string) => E.push({ path, section: sectionOf(path), msg, label: label || LABEL(path) });
-    if (empty(D.displayName)) e('displayName', isA ? 'Enter your company name.' : 'Enter the name buyers should see.');
-    if (!isA && empty(D.title)) e('title', 'Add your professional title.');
+    if (empty(D.displayName)) e('displayName', isOrg ? 'Enter your company name.' : 'Enter the name buyers should see.');
+    if (!isOrg && empty(D.title)) e('title', 'Add your professional title.');
     if (empty(D.headline)) e('headline', 'Add a one-line headline.');
     else if (D.headline.length > 120) e('headline', 'Keep the headline to 120 characters.');
-    if (empty(D.intro)) e('intro', isA ? 'Add a short introduction.' : 'Add a short professional description.');
+    if (empty(D.intro)) e('intro', isOrg ? 'Add a short introduction.' : 'Add a short professional description.');
     else if (D.intro.length > 280) e('intro', 'Keep the introduction to 280 characters.');
     if (empty(D.bio)) e('bio', 'Add a biography so visitors understand your work.');
-    if (!(D.areas || []).length) e('areas', 'Add at least one service area.');
+    if (!(D.areas || []).length) e('areas', isD ? 'Add at least one community you build in.' : 'Add at least one service area.');
     if (D.publicEmail && !RX.email.test(D.publicEmail)) e('publicEmail', 'Enter an email like name@company.com.');
     if (D.publicPhone && (!PHONE.test(D.publicPhone) || digits(D.publicPhone).length < 9)) e('publicPhone', 'Enter a valid phone number with country code.');
     if (D.whatsapp && (!PHONE.test(D.whatsapp) || digits(D.whatsapp).length < 9)) e('whatsapp', 'Enter a valid WhatsApp number with country code.');
@@ -275,7 +301,15 @@ export function BrokerProfileBuilder() {
     if (curN > 1) e('experienceEntries', 'Only one entry can be your current position.', 'Professional journey');
     const si = slugIssue(D.slug || '');
     if (si) e('slug', si);
-    if (isA && D.founded && !/^(19[5-9]\d|20\d\d)$/.test(String(D.founded))) e('founded', 'Enter a year such as 2014.');
+    if (isOrg && D.founded && !(isD ? /^(19\d\d|20\d\d)$/ : /^(19[5-9]\d|20\d\d)$/).test(String(D.founded))) e('founded', 'Enter a year such as 2014.');
+    if (isD) {
+      (D.projects || []).forEach((x: any, i: number) => {
+        if (!String(x.name || '').trim() && (String(x.location || '').trim() || x.status))
+          E.push({ path: 'projects.' + i, section: 'about', msg: 'Add the project name, or remove this project.', label: 'Project ' + (i + 1) });
+      });
+      for (const k of ['completedProjects', 'unitsDelivered'])
+        if (D[k] !== '' && D[k] != null && !(Number(D[k]) >= 0)) e(k, 'Enter a whole number.');
+    }
     return E;
   };
   const errors = showErr ? validate() : [];
@@ -321,15 +355,17 @@ export function BrokerProfileBuilder() {
     d.updatedAt = d.publishedAt = new Date().toISOString();
     cur.portfolio = d;
     delete cur.portfolioDraft;
-    saveUser(cur, ['portfolio', 'portfolioDraft']);
-    log(isA ? 'Published agency portfolio changes' : 'Published portfolio changes', isA ? 'building' : 'person-badge');
+    // Developers: keep the company profile (directory, listing owner cards, network) in step with the portfolio.
+    if (isD) cur.developer = developerFromPortfolio(d, cur.developer);
+    saveUser(cur, isD ? ['portfolio', 'portfolioDraft', 'developer'] : ['portfolio', 'portfolioDraft']);
+    log(isOrg ? `Published ${orgWord} portfolio changes` : 'Published portfolio changes', isOrg ? 'building' : 'person-badge');
     setFs((s) => Object.fromEntries(Object.entries(s).filter(([, v]) => v !== 'filled' && v !== 'edited')));
     setSnapshot(null);
     setTimeout(() => setBar('published'), 300);
     toast(
       <>
         Published. Your public profile now shows these changes.{' '}
-        <Link className="underline" href={agencyPath || '/brokers/' + encodeURIComponent(d.slug)}>
+        <Link className="underline" href={agencyPath || publicPath(d.slug)}>
           View it
         </Link>
       </>,
@@ -365,7 +401,7 @@ export function BrokerProfileBuilder() {
     router.push(profilePath);
   };
   const copyProfile = () => {
-    const u = absUrl(agencyPath || '/brokers/' + encodeURIComponent(D.slug));
+    const u = absUrl(agencyPath || publicPath(D.slug));
     copyText(u).then(() => toast('Copied ' + u, { icon: 'link-45deg' }), () => window.prompt('Copy your profile link:', u));
   };
 
@@ -388,7 +424,7 @@ export function BrokerProfileBuilder() {
       let path = key;
       if (val == null || val === '') continue;
       // The agency editor has no journey, client-type or BRN fields.
-      if (isA && ['journey', 'experienceEntries', 'clients', 'brn', 'agencyName', 'agencyWebsite', 'experience', 'languages', 'title'].includes(key)) continue;
+      if (isOrg && ['journey', 'experienceEntries', 'clients', 'brn', 'agencyName', 'agencyWebsite', 'experience', 'languages', 'title'].includes(key)) continue;
       /* ---- structured values: each goes to its own editor, never overwriting what the broker entered ---- */
       if (key === 'brn') {
         brnFound = String(val);
@@ -519,7 +555,7 @@ export function BrokerProfileBuilder() {
         applied++;
       } else if (String(cur).trim() !== String(val).trim()) list.push({ path, cur, val });
     }
-    for (const p of isA ? REQUIRED_AI_AGENCY : REQUIRED_AI)
+    for (const p of isOrg ? REQUIRED_AI_AGENCY.filter((k) => !(isD && k === 'services')) : REQUIRED_AI)
       if (empty(next[p]) && nfs[p] !== 'error') {
         nfs[p] = 'missing';
         nnotes[p] = nnotes[p] || AI_NOTES[p] || 'Not found in your sources — please add it.';
@@ -527,7 +563,7 @@ export function BrokerProfileBuilder() {
     if (nfs.whyPoints === 'filled') nnotes.whyPoints = 'Written from facts in your sources — check the wording.';
     setSnapshot(snap);
     // The BRN belongs to Account → Credentials (verified there), so it's suggested rather than filled.
-    if (!isA && brnFound && !user.credentials?.brn)
+    if (!isOrg && brnFound && !user.credentials?.brn)
       setTimeout(() => toast(<>Your sources list BRN {brnFound}. Add it in <Link className="underline" href="/account#credentials">Account → Credentials</Link> to get the Verified badge.</>, { icon: 'patch-check' }), 1500);
     return new Promise<AiSummary>((resolve) => {
       if (list.length) {
@@ -723,7 +759,7 @@ export function BrokerProfileBuilder() {
   /* ---------------- sections ---------------- */
   const secIdentity = () => (
     <>
-      <div className={'photo-up' + (isA ? ' photo-up--logo' : '') + (photoDrag ? ' is-drag' : '')} data-field="photo">
+      <div className={'photo-up' + (isOrg ? ' photo-up--logo' : '') + (photoDrag ? ' is-drag' : '')} data-field="photo">
         <label
           className={'photo-up__avatar' + (D.photo ? ' has-photo' : '') + (photoBusy ? ' is-busy' : '')}
           htmlFor="up-photo"
@@ -741,7 +777,7 @@ export function BrokerProfileBuilder() {
           }}
         >
           {D.photo ? (
-            <img src={D.photo} alt={(isA ? 'Logo of ' : 'Profile photo of ') + (D.displayName || 'you')} />
+            <img src={D.photo} alt={(isOrg ? 'Logo of ' : 'Profile photo of ') + (D.displayName || 'you')} />
           ) : (
             <span className="photo-up__initials" aria-hidden="true">
               {(D.displayName || user.name || '?').split(/\s+/).map((w: string) => w[0]).join('').slice(0, 2).toUpperCase()}
@@ -749,7 +785,7 @@ export function BrokerProfileBuilder() {
           )}
           <span className="photo-up__overlay" aria-hidden="true">
             <Icon name={photoBusy ? 'arrow-repeat' : 'camera'} />
-            {photoBusy ? 'Uploading…' : D.photo ? 'Change' : isA ? 'Add logo' : 'Add photo'}
+            {photoBusy ? 'Uploading…' : D.photo ? 'Change' : isOrg ? 'Add logo' : 'Add photo'}
           </span>
           <span className="photo-up__badge" aria-hidden="true">
             <Icon name={D.photo ? 'pencil-fill' : 'plus-lg'} />
@@ -758,19 +794,21 @@ export function BrokerProfileBuilder() {
         <input className="file-hidden" type="file" id="up-photo" accept="image/jpeg,image/png,image/webp" aria-labelledby="up-photo-l" aria-describedby="up-photo-h" disabled={photoBusy} onChange={onPhoto} />
         <div className="photo-up__info">
           <span className="label" id="up-photo-l">
-            {isA ? 'Agency logo' : 'Profile photograph'} <span className="opt">(recommended)</span>
+            {isD ? 'Company logo' : isA ? 'Agency logo' : 'Profile photograph'} <span className="opt">(recommended)</span>
           </span>
           <p className="photo-up__lead" id="up-photo-h">
-            {isA
+            {isOrg
               ? D.photo
-                ? 'Your logo appears in the agency hero, on listing cards, team cards and in search results.'
-                : 'A logo makes your agency recognisable across listings and search. Without one, your initials are shown.'
+                ? isD
+                  ? 'Your logo appears in the developer hero, on your listings and in the Developers directory.'
+                  : 'Your logo appears in the agency hero, on listing cards, team cards and in search results.'
+                : `A logo makes your ${isD ? 'company' : 'agency'} recognisable across listings and search. Without one, your initials are shown.`
               : D.photo
                 ? 'This photo appears on your public profile, listing cards and in Find an Agent.'
                 : 'Profiles with a photo get noticeably more enquiries. Without one, your initials are shown.'}
           </p>
           <ul className="photo-up__tips">
-            {isA ? (
+            {isOrg ? (
               <>
                 <li><Icon name="check2" />Square PNG or JPG, at least 400 px</li>
                 <li><Icon name="check2" />Transparent or white background works best</li>
@@ -786,7 +824,7 @@ export function BrokerProfileBuilder() {
           <div className="photo-up__actions">
             <label className={'btn btn-outline btn-sm' + (photoBusy ? ' is-disabled' : '')} htmlFor="up-photo">
               <Icon name={D.photo ? 'arrow-repeat' : 'upload'} />
-              {D.photo ? (isA ? 'Change logo' : 'Change photo') : isA ? 'Upload logo' : 'Upload photo'}
+              {D.photo ? (isOrg ? 'Change logo' : 'Change photo') : isOrg ? 'Upload logo' : 'Upload photo'}
             </label>
             {D.photo && !photoBusy && (
               <button type="button" className="btn btn-ghost btn-sm danger" onClick={() => { set('photo', ''); setPhotoErr(''); }}>
@@ -794,7 +832,7 @@ export function BrokerProfileBuilder() {
                 Remove
               </button>
             )}
-            <span className="photo-up__drop">or drag {isA ? 'your logo onto the tile' : 'a photo onto the circle'}</span>
+            <span className="photo-up__drop">or drag {isOrg ? 'your logo onto the tile' : 'a photo onto the circle'}</span>
           </div>
           {photoErr && (
             <p className="photo-up__err" role="alert">
@@ -804,7 +842,15 @@ export function BrokerProfileBuilder() {
           )}
         </div>
       </div>
-      {isA ? (
+      {isD ? (
+        <div className="fgrid" style={{ marginTop: 22 }}>
+          {fText('displayName', 'Company name', { req: true, full: true, auto: 'organization', help: 'Your registered company name. Used as the page title (H1) and in the Developers directory.' })}
+          {fText('headline', 'Tagline', { req: true, full: true, max: 120, ph: 'e.g. Master communities and waterfront residences across Dubai', help: 'The main value proposition in the hero: what you build and where.' })}
+          {fArea('intro', 'SEO Optimized Short introduction', { req: true, full: true, max: 280, rows: 3, help: 'Shown in the hero and in Developers directory summaries. Generate SEO in Visibility & Optimization to get an SEO-optimised tagline and introduction.' })}
+          {fText('location', 'Headquarters', { ph: 'e.g. Business Bay, Dubai, UAE', help: 'Shown in the hero label and the About the developer card.' })}
+          {fText('founded', 'Year established', { type: 'number', min: 1900, maxNum: new Date().getFullYear() })}
+        </div>
+      ) : isA ? (
         <div className="fgrid" style={{ marginTop: 22 }}>
           {fText('displayName', 'Company name', { req: true, full: true, auto: 'organization', help: 'Your registered trading name. Used as the page title (H1).' })}
           {fText('headline', 'Professional headline', { req: true, full: true, max: 120, ph: 'e.g. Villas, waterfront homes and leasing across Dubai', help: 'The main value proposition in the hero, e.g. what you sell and where.' })}
@@ -836,11 +882,11 @@ export function BrokerProfileBuilder() {
       <div className="field ai-field full" data-ai={fs.whyPoints || ''} data-field="whyPoints">
         <div className="field-head">
           <span className="label" id="why-l">
-            {isA ? 'Why work with us' : 'Why work with me'} <span className="opt">(four cards)</span>
+            {isD ? 'Why buy from us' : isA ? 'Why work with us' : 'Why work with me'} <span className="opt">(four cards)</span>
           </span>
           <span className="ai-tags">{TAGS}</span>
         </div>
-        <p className="guide">What do clients appreciate most about working with {isA ? 'your agency' : 'you'}? Each card needs a short title and a one-line description.</p>
+        <p className="guide">What do {isD ? 'buyers' : 'clients'} appreciate most about {isD ? 'your developments' : isA ? 'working with your agency' : 'working with you'}? Each card needs a short title and a one-line description.</p>
         {notes.whyPoints && <p className="ai-reason"><Icon name="info-circle" /><span>{notes.whyPoints}</span></p>}
         <div className="why-edit" role="group" aria-labelledby="why-l">
           {pts.map((w: any, i: number) => {
@@ -857,9 +903,9 @@ export function BrokerProfileBuilder() {
                   ))}
                 </select>
                 <label className="sr-only" htmlFor={'why-t-' + i}>Card {i + 1} title</label>
-                <input className="input" id={'why-t-' + i} maxLength={40} value={w.title} placeholder={'e.g. ' + (isA ? WHY_EXAMPLES_AGENCY : WHY_EXAMPLES)[i][0]} aria-invalid={err ? true : undefined} onChange={(e) => setWhy(i, 'title', e.target.value)} />
+                <input className="input" id={'why-t-' + i} maxLength={40} value={w.title} placeholder={'e.g. ' + (isD ? WHY_EXAMPLES_DEVELOPER : isA ? WHY_EXAMPLES_AGENCY : WHY_EXAMPLES)[i][0]} aria-invalid={err ? true : undefined} onChange={(e) => setWhy(i, 'title', e.target.value)} />
                 <label className="sr-only" htmlFor={'why-d-' + i}>Card {i + 1} description</label>
-                <textarea className="textarea why-row__desc" id={'why-d-' + i} maxLength={120} rows={2} placeholder={'e.g. ' + (isA ? WHY_EXAMPLES_AGENCY : WHY_EXAMPLES)[i][1]} value={w.desc || ''} onChange={(e) => setWhy(i, 'desc', e.target.value)} />
+                <textarea className="textarea why-row__desc" id={'why-d-' + i} maxLength={120} rows={2} placeholder={'e.g. ' + (isD ? WHY_EXAMPLES_DEVELOPER : isA ? WHY_EXAMPLES_AGENCY : WHY_EXAMPLES)[i][1]} value={w.desc || ''} onChange={(e) => setWhy(i, 'desc', e.target.value)} />
                 {rowErr(err)}
               </div>
             );
@@ -966,7 +1012,71 @@ export function BrokerProfileBuilder() {
       </span>
     </div>
   );
-  const secAbout = () => isA ? (
+  const projectsEditor = () => {
+    const list: any[] = D.projects || [];
+    const setP = (i: number, patch: any) => mutate('projects', (n) => { n.projects[i] = { ...n.projects[i], ...patch }; });
+    return (
+      <div className="field ai-field full" data-ai={fs.projects || ''} data-field="projects">
+        <div className="field-head">
+          <span className="label" id="proj-l">
+            Key projects <span className="opt">(up to 20)</span>
+          </span>
+          <span className="ai-tags">{TAGS}</span>
+        </div>
+        <p className="guide">Your flagship developments, delivered or under way. Shown as project cards on your public page.</p>
+        <ul className="exp-list" aria-labelledby="proj-l">
+          {list.map((x: any, i: number) => {
+            const err = errAt('projects.' + i);
+            return (
+              <li key={i} className={'exp-item rep-item' + (err ? ' has-error' : '')} data-field={'projects.' + i}>
+                <div className="exp-grid">
+                  <div>
+                    <label className="label" htmlFor={'pj-n-' + i}>Project name</label>
+                    <input className="input" id={'pj-n-' + i} maxLength={80} value={x.name || ''} onChange={(e) => setP(i, { name: e.target.value })} />
+                  </div>
+                  <div>
+                    <label className="label" htmlFor={'pj-l-' + i}>Community</label>
+                    <input className="input" id={'pj-l-' + i} maxLength={80} value={x.location || ''} placeholder="e.g. Dubai Hills Estate" onChange={(e) => setP(i, { location: e.target.value })} />
+                  </div>
+                  <div>
+                    <label className="label" htmlFor={'pj-s-' + i}>Status</label>
+                    <select className="select" id={'pj-s-' + i} value={x.status || ''} onChange={(e) => setP(i, { status: e.target.value })}>
+                      <option value="">Not specified</option>
+                      {[...new Set([...PROJECT_STATUS_OPTIONS, ...(x.status ? [x.status] : [])])].map((o) => <option key={o}>{o}</option>)}
+                    </select>
+                  </div>
+                </div>
+                {rowErr(err)}
+                <button type="button" className="btn btn-ghost btn-sm danger" onClick={() => mutate('projects', (n) => n.projects.splice(i, 1))}>
+                  <Icon name="trash3" />
+                  Remove<span className="sr-only"> project {i + 1}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        {list.length < 20 && (
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => { mutate('projects', (n) => n.projects.push({ name: '', location: '', status: '' })); setTimeout(() => document.getElementById('pj-n-' + list.length)?.focus(), 30); }}>
+            <Icon name="plus-lg" />
+            Add project
+          </button>
+        )}
+      </div>
+    );
+  };
+  const secAbout = () => isD ? (
+    <div className="fgrid">
+      {fArea('bio', 'Company biography', { req: true, full: true, max: 2000, rows: 5, guide: 'Who you are, what you build and who your homes are for.' })}
+      {fArea('history', 'Company history', { full: true, rows: 3, guide: 'When did the company start, and which milestones shaped it?' })}
+      {fArea('approach', 'Design & construction approach', { full: true, rows: 3, guide: 'How do you design, build and hand over your projects?' })}
+      {fTags('specialties', 'Project types', DEVELOPER_TYPE_SUG, { full: true, guide: 'What do you build? Apartments, villas, master communities…' })}
+      {fText('completedProjects', 'Projects delivered', { type: 'number', min: 0, maxNum: 100000 })}
+      {fText('unitsDelivered', 'Units delivered', { type: 'number', min: 0, maxNum: 10000000 })}
+      {projectsEditor()}
+      {whyEditor()}
+      {achNote}
+    </div>
+  ) : isA ? (
     <div className="fgrid">
       {fArea('bio', 'Company biography', { req: true, full: true, max: 2000, rows: 5, guide: 'Who is the agency, which teams do you have, and who do you serve?' })}
       {fArea('history', 'Company history', { full: true, rows: 3, guide: 'When and how did the agency start, and how has it grown?' })}
@@ -1094,8 +1204,14 @@ export function BrokerProfileBuilder() {
     const setCred = (i: number, patch: any) => mutate('credentials', (n) => { n.credentials[i] = { ...n.credentials[i], ...patch, verified: false }; });
     return (
       <>
+        {isD ? (
+          <div className="fgrid">
+            {fText('registrationNumber', 'Developer registration number', { full: true, max: 60, help: 'RERA / DLD developer number or trade licence. Shown on your public profile as you enter it — it is not a verified badge.' })}
+          </div>
+        ) : (
         <p className="sub-h">{isA ? 'Registration & licence from your account' : 'Registration from your account'}</p>
-        {isA ? (
+        )}
+        {isD ? null : isA ? (
           <>
             {credCard('RERA Office Registration (ORN)', 'Dubai Land Department / RERA', orn, ast(orn), ast(orn) === 'verified' ? 'Checked' : orn ? 'Uploaded' : 'Not uploaded')}
             <div style={{ marginTop: 8 }}>{credCard('Trade Licence', 'Dubai Department of Economy and Tourism', licence, ast(licence), user.credentials?.licenceFile ? (ast(licence) === 'verified' ? 'Checked' : 'Uploaded') : 'Not uploaded')}</div>
@@ -1120,10 +1236,10 @@ export function BrokerProfileBuilder() {
           </Link>
         </div>
         )}
-        <div className="info-note" style={{ marginTop: 10 }}>
+        {!isD && <div className="info-note" style={{ marginTop: 10 }}>
           <Icon name="info-circle" />
           <span>These records live in Account → Credentials and are not duplicated here. A verified badge appears publicly only when the underlying record is verified. Emirate08 does not simulate government verification.</span>
-        </div>
+        </div>}
         <p className="sub-h">Additional certifications</p>
         <div className="rep">
           {extra.length
@@ -1173,7 +1289,7 @@ export function BrokerProfileBuilder() {
           {fText('publicPhone', 'Business phone', { type: 'tel', auto: 'tel', ph: '+971' })}
           {fText('whatsapp', 'WhatsApp Business number', { type: 'tel', ph: '+971', help: 'Include the country code. Powers the WhatsApp buttons.' })}
           {fSelect('preferred', 'Preferred contact method', [['whatsapp', 'WhatsApp'], ['call', 'Phone call'], ['email', 'Email'], ['form', 'Enquiry form']])}
-          {isA ? fText('address', 'Business address', { full: true, ph: 'Office, building, area, emirate' }) : fText('booking', 'Appointment booking URL', { type: 'url', ph: 'https://' })}
+          {isOrg ? fText('address', isD ? 'Sales centre address' : 'Business address', { full: true, ph: 'Office, building, area, emirate' }) : fText('booking', 'Appointment booking URL', { type: 'url', ph: 'https://' })}
           {fText('website', 'Existing website', { type: 'url', ph: 'https://' })}
         </div>
         <p className="info-note" style={{ marginTop: 12 }}>
@@ -1643,7 +1759,7 @@ export function BrokerProfileBuilder() {
 
   const active = ownListings.filter((l) => placement(l) === 'active');
   const done = D.showClosed !== false ? ownListings.filter((l) => placement(l) === 'completed') : [];
-  const groups = readiness(D, { active, done, verified, published: true, fieldStatus: fs, agency: isA });
+  const groups = readiness(D, { active, done, verified, published: true, fieldStatus: fs, agency: isA, developer: isD });
 
   const secVisibility = () => {
     const when = published.publishedAt || published.updatedAt;
@@ -1674,7 +1790,7 @@ export function BrokerProfileBuilder() {
           <div>Published version<b>{when ? new Date(when).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : 'Never published'}</b></div>
           <div>Draft<b>{dirty ? 'Has unpublished changes' : 'Matches published version'}</b></div>
           <div>Search engines<b>{published.isPublic !== false && published.indexable !== false ? 'Indexable' : 'Not indexed (noindex)'}</b></div>
-          <div>{isA ? 'Agency directory' : 'Find an Agent'}<b>{published.isPublic !== false && published.searchable !== false ? 'Listed' : 'Not listed'}</b></div>
+          <div>{isD ? 'Developers directory' : isA ? 'Agency directory' : 'Find an Agent'}<b>{published.isPublic !== false && published.searchable !== false ? 'Listed' : 'Not listed'}</b></div>
         </div>
         <p className="sub-h">Public profile URL</p>
         {isA && agencyPath ? (
@@ -1700,12 +1816,12 @@ export function BrokerProfileBuilder() {
         <div className={'field' + (errAt('slug') ? ' has-error' : '')} data-field="slug">
           <label className="label" htmlFor="slug-in">Profile address</label>
           <div className="slug">
-            <span>emirate8.com/brokers/</span>
+            <span>emirate8.com/{isD ? 'developers' : 'brokers'}/</span>
             <input id="slug-in" value={D.slug || ''} spellCheck={false} autoCapitalize="off" aria-describedby="slug-state" aria-invalid={si ? true : undefined} onChange={(e) => set('slug', e.target.value.trim().toLowerCase().replace(/[^a-z0-9-]/g, ''))} />
           </div>
           <p className={'slug-state ' + (si ? 'bad' : 'ok')} id="slug-state" aria-live="polite">
             <Icon name={si ? 'x-circle' : 'check-circle'} />
-            {si || (published.slug === D.slug ? 'Current address' : 'Available') + ' — emirate8.com/brokers/' + D.slug}
+            {si || (published.slug === D.slug ? 'Current address' : 'Available') + ' — emirate8.com/' + (isD ? 'developers' : 'brokers') + '/' + D.slug}
           </p>
           <div className="media-actions">
             <button type="button" className="btn btn-outline btn-sm" onClick={copyProfile}>
@@ -1723,7 +1839,7 @@ export function BrokerProfileBuilder() {
         <p className="sub-h">Visibility settings</p>
         <div>
           {sw('isPublic', 'Public profile', 'When off, the page shows “profile unavailable” to visitors and is excluded from search engines.')}
-          {sw('searchable', isA ? 'Show in agency directory' : 'Show in Find an Agent', 'Lists you in the Emirate08 directory. Turning this off does not make your page private — it stays reachable by its link.', D.isPublic === false)}
+          {sw('searchable', isD ? 'Show in Developers directory' : isA ? 'Show in agency directory' : 'Show in Find an Agent', 'Lists you in the Emirate08 directory. Turning this off does not make your page private — it stays reachable by its link.', D.isPublic === false)}
           {sw('indexable', 'Allow search engine indexing', 'Separate from the directory: controls whether search engines may index this page.', D.isPublic === false)}
           {sw('showClosed', 'Show sold & rented history', 'Shows completed transactions in the Sold tab. Turn off to hide the tab entirely.')}
           {sw('showSocials', 'Show social links', 'Shows the social profiles you added in Contact & Social Links.')}
@@ -1741,7 +1857,7 @@ export function BrokerProfileBuilder() {
         <ProfileSeo
           seo={D.seo && typeof D.seo === 'object' ? D.seo : null}
           profile={{ ...brokerFromUser({ ...currentUser(), portfolio: D }), ...(isA && empty(D.displayName) && currentUser().agency?.name ? { name: currentUser().agency.name } : {}) }}
-          agency={isA}
+          agency={isOrg}
           onChange={(seo) => set('seo', seo)}
           onCopy={({ headline, intro }) => {
             // SEO-written hero copy replaces the Identity fields only when the member applies it; marked AI-filled.
@@ -1812,7 +1928,7 @@ export function BrokerProfileBuilder() {
     });
     return c;
   };
-  const secDone = portfolioSectionCompletion(D, user, active.length > 0, isA ? ws.team : undefined);
+  const secDone = portfolioSectionCompletion(D, user, active.length > 0, isA ? ws.team : undefined, isD);
   const doneCount = Object.values(secDone).filter(Boolean).length;
   const n = { ai: 0, edited: 0, missing: 0, verify: 0, error: 0 } as Record<string, number>;
   Object.values(fs).forEach((v) => (n[v] = (n[v] || 0) + 1));
@@ -1841,13 +1957,15 @@ export function BrokerProfileBuilder() {
       <div className="container">
         <div className="dash-head">
           <div>
-            <p className="eyebrow">{isA ? 'Your agency presence' : 'Your professional presence'}</p>
+            <p className="eyebrow">{isOrg ? `Your ${orgWord} presence` : 'Your professional presence'}</p>
             <div className="dash-head__meta" style={{ marginTop: 4 }}>
-              <h1>{isA ? 'Build Your Agency Portfolio' : 'Build Your Professional Portfolio'}</h1>
+              <h1>{isD ? 'Build Your Developer Portfolio' : isA ? 'Build Your Agency Portfolio' : 'Build Your Professional Portfolio'}</h1>
               <span className={'status-pill status-pill--' + pill[0]}>{pill[1]}</span>
             </div>
             <p className="lead">
-              {isA
+              {isD
+                ? 'Showcase your company, key projects and published inventory on one public developer page that buyers and brokers can find, share and enquire from.'
+                : isA
                 ? 'Showcase your agency, property portfolio, professional team, and expertise through one powerful online presence designed to attract potential clients.'
                 : 'Create a professional online presence that showcases your expertise, properties, and achievements. Help potential buyers discover, evaluate, and contact you—all from one place.'}
             </p>
@@ -1861,7 +1979,7 @@ export function BrokerProfileBuilder() {
         <div style={{ marginTop: 20 }}>
           <AiAutofill
             id="profile-ai"
-            context={isA ? 'agency-profile' : 'broker-profile'}
+            context={isD ? 'developer-portfolio' : isA ? 'agency-profile' : 'broker-profile'}
             defaultOpen={typeof window !== 'undefined' && location.hash === '#autofill'}
             current={D}
             onApply={applyAutofill}
@@ -2091,7 +2209,7 @@ export function BrokerProfileBuilder() {
           <div className="pv__stage">
             <div className="pv__frame">
               <div className="pv__scroll">
-                <BrokerPublicProfile preview b={preview_b} profilePath={agencyPath || undefined} listings={ownListings.map((l) => ({ ...l, brokerId: l.ownerMemberId ?? l.brokerId }))} notices={['Preview of your unsaved draft. Changes are not public until you publish.']} />
+                <BrokerPublicProfile preview b={preview_b} profilePath={agencyPath || (isD ? publicPath(D.slug) : undefined)} listings={ownListings.map((l) => ({ ...l, brokerId: l.ownerMemberId ?? l.brokerId }))} notices={['Preview of your unsaved draft. Changes are not public until you publish.']} />
               </div>
             </div>
           </div>
