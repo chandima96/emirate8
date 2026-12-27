@@ -5,6 +5,23 @@ function textOr(value: unknown, fallback = '') {
   return typeof value === 'string' ? value : fallback;
 }
 
+/*
+ * Profile keys that must never be copied into the brokers mirror. Brokers rows are read by public pages and
+ * populated into properties, so the mirror only carries what a public profile needs. Credentials (licence
+ * documents), billing, sign-in identity, review notes, trial and promotion state stay on the member record.
+ */
+const PRIVATE_PROFILE_KEYS = [
+  'credentials', 'billing', 'pendingUpgrade', 'credentialReview', 'googleSubject', 'authProvider', 'passwordSet',
+  'emailVerified', 'emailVerifiedAt', 'promotion', 'controlRole', 'trial', 'trialEnds', 'trialStartedAt', 'trialUsed',
+  'cancelled', 'agencyBrokerOnboarding', 'notifications', 'prefs',
+];
+
+export function publicProfileMirror(profile: Record<string, unknown>) {
+  const mirror = { ...profile };
+  for (const key of PRIVATE_PROFILE_KEYS) delete mirror[key];
+  return mirror;
+}
+
 function profileData(member: any) {
   const isAgency = memberRole(member) === 'agency';
   const profile = member.profile && typeof member.profile === 'object' ? member.profile : {};
@@ -21,7 +38,7 @@ function profileData(member: any) {
 
   return {
     // accountType lets public pages tell a developer's mirror row from a broker (developers are public at /developers).
-    appData: { ...profile, ownerMemberId: Number(member.id), accountType: memberRole(member) },
+    appData: { ...publicProfileMirror(profile), ownerMemberId: Number(member.id), accountType: memberRole(member) },
     name,
     slug: textOr(portfolio.slug, `member-${member.id}`),
     reraNumber: textOr(credentials.brn) || null,

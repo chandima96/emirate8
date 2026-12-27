@@ -1,3 +1,4 @@
+import { staffEdit, staffRead } from '../lib/staffAccess';
 import type { CollectionConfig } from 'payload';
 
 export const Enquiries: CollectionConfig = {
@@ -9,9 +10,9 @@ export const Enquiries: CollectionConfig = {
   access: {
     // Public creation and member inbox access go through scoped server routes.
     create: () => false,
-    read: ({ req: { user } }) => Boolean(user && user.collection === 'users'),
-    update: ({ req: { user } }) => Boolean(user && user.collection === 'users'),
-    delete: ({ req: { user } }) => Boolean(user && user.collection === 'users'),
+    read: staffRead,
+    update: staffEdit,
+    delete: staffEdit,
   },
   fields: [
     { name: 'name', type: 'text', required: true },

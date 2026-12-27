@@ -1,3 +1,5 @@
+import { isActiveStaff, staffEdit } from '../lib/staffAccess';
+import { REGISTRATION_EVIDENCE_PREFIX } from '../lib/mediaPrefixes';
 import type { CollectionConfig } from 'payload';
 import { bundledMediaURL, getBundledMediaPath } from '../lib/server/bundledMedia';
 
@@ -36,9 +38,19 @@ export const Media: CollectionConfig = {
     },
   ],
   access: {
-    read: () => true,
-    create: ({ req: { user } }) => Boolean(user && user.collection === 'users'),
-    update: ({ req: { user } }) => Boolean(user && user.collection === 'users'),
-    delete: ({ req: { user } }) => Boolean(user && user.collection === 'users'),
+    // Registration evidence (licence cards, trade licences) is private: only staff can find it through the
+    // API (security audit H-1). Everything else is public page media.
+    read: ({ req: { user } }) =>
+      isActiveStaff(user)
+        ? true
+        : {
+            or: [
+              { sourcePath: { exists: false } },
+              { sourcePath: { not_like: `${REGISTRATION_EVIDENCE_PREFIX}%` } },
+            ],
+          },
+    create: staffEdit,
+    update: staffEdit,
+    delete: staffEdit,
   },
 };

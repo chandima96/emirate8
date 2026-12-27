@@ -1,3 +1,4 @@
+import { staffEdit } from '../lib/staffAccess';
 import type { CollectionConfig } from 'payload';
 
 export const AmenityDefinitions: CollectionConfig = {
@@ -9,9 +10,9 @@ export const AmenityDefinitions: CollectionConfig = {
   },
   access: {
     read: () => true,
-    create: ({ req: { user } }) => Boolean(user && user.collection === 'users'),
-    update: ({ req: { user } }) => Boolean(user && user.collection === 'users'),
-    delete: ({ req: { user } }) => Boolean(user && user.collection === 'users'),
+    create: staffEdit,
+    update: staffEdit,
+    delete: staffEdit,
   },
   fields: [
     { name: 'category', type: 'text', required: true, index: true },

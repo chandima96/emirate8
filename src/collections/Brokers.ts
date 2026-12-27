@@ -1,3 +1,4 @@
+import { staffEdit } from '../lib/staffAccess';
 import { activeInventoryAccess } from '../lib/server/activeInventory';
 import type { CollectionConfig } from 'payload';
 import { invalidateCmsCache } from '@/lib/payloadCacheHooks';
@@ -11,9 +12,9 @@ export const Brokers: CollectionConfig = {
   },
   access: {
     read: activeInventoryAccess('brokers'),
-    create: ({ req: { user } }) => user?.collection === 'users',
-    update: ({ req: { user } }) => user?.collection === 'users',
-    delete: ({ req: { user } }) => user?.collection === 'users',
+    create: staffEdit,
+    update: staffEdit,
+    delete: staffEdit,
   },
   hooks: {
     afterChange: [invalidateCmsCache, indexNowBroker],
@@ -26,7 +27,14 @@ export const Brokers: CollectionConfig = {
       type: 'ui',
       admin: { position: 'sidebar', components: { Field: '@/components/payload/SeoGenerateButton#SeoGenerateButton' } },
     },
-    { name: 'appData', type: 'json', admin: { hidden: true } },
+    {
+      name: 'appData',
+      type: 'json',
+      admin: { hidden: true },
+      // Workspace snapshot of a member's profile. Server code reads it through the Local API (overrideAccess);
+      // the public REST API must never return it (security audit C-1).
+      access: { read: ({ req: { user } }) => user?.collection === 'users' },
+    },
     {
       name: 'name',
       type: 'text',

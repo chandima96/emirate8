@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ListingConflict, listingFromProperty, syncMemberProperties } from '../src/lib/server/member-properties';
+import { ListingConflict, ListingLimitReached, applyPublisherRules, listingFromProperty, syncMemberProperties } from '../src/lib/server/member-properties';
 
 test('CMS fields override stale workspace JSON while retaining listing identity', () => {
   const listing = listingFromProperty({
@@ -86,4 +86,66 @@ test('workspace saves update, create and remove only the authenticated member’
     [2],
   );
   await assert.rejects(syncMemberProperties(payload as any, 2, {}), /must be an array/);
+});
+
+/* Security audit H-2: publishing and developer ownership are decided on the server. */
+function publishPayload(stored: any[] = []) {
+  const created: any[] = [], updated: any[] = [];
+  return {
+    created, updated,
+    payload: {
+      find: async () => ({ docs: stored }),
+      update: async (args: any) => updated.push(args),
+      create: async (args: any) => created.push(args),
+      delete: async () => {},
+    },
+  };
+}
+
+test('an unverified or non-professional member cannot publish: the listing is saved as pending', async () => {
+  for (const publisher of [
+    { role: 'buyer', verified: true, listingLimit: null },
+    { role: 'broker', verified: false, listingLimit: null },
+  ]) {
+    const { payload, created } = publishPayload();
+    await syncMemberProperties(payload as any, 5, { listings: [{ id: 'x', title: 'Villa', status: 'published' }] }, { publisher });
+    assert.equal(created[0].data.status, 'pending');
+  }
+  const { payload, created } = publishPayload();
+  await syncMemberProperties(payload as any, 5, { listings: [{ id: 'x', title: 'Villa', status: 'published' }] },
+    { publisher: { role: 'broker', verified: true, listingLimit: null } });
+  assert.equal(created[0].data.status, 'published');
+});
+
+test('an already published listing stays published when re-saved', async () => {
+  const { payload, updated } = publishPayload([{ id: 9, status: 'published', slug: 's', appData: { id: 'x', ownerMemberId: 5 } }]);
+  await syncMemberProperties(payload as any, 5, { listings: [{ id: 'x', title: 'Renamed', status: 'published', slug: 's' }] },
+    { publisher: { role: 'broker', verified: false, listingLimit: null } });
+  assert.equal(updated[0].data.status, 'published');
+});
+
+test('the plan’s published-listing limit is enforced on the server', async () => {
+  const { payload } = publishPayload([{ id: 9, status: 'published', slug: 's', appData: { id: 'a', ownerMemberId: 5 } }]);
+  await assert.rejects(
+    syncMemberProperties(payload as any, 5, {
+      listings: [{ id: 'a', title: 'A', status: 'published', slug: 's' }, { id: 'b', title: 'B', status: 'published' }],
+    }, { publisher: { role: 'broker', verified: true, listingLimit: 1 } }),
+    ListingLimitReached,
+  );
+});
+
+test('only a developer sets developer ownership, and only to itself', () => {
+  const spoofed = () => ({ status: 'draft', ownerDeveloper: 77, ownerDirect: true, claimable: true, appData: { ownerDeveloper: 77, ownerDirect: true } });
+  const broker = applyPublisherRules(spoofed(), null, { role: 'broker', verified: true, listingLimit: null }, 5);
+  assert.equal('ownerDeveloper' in broker, false);
+  assert.equal('ownerDirect' in broker, false);
+  assert.equal('claimable' in broker, false);
+  assert.equal('ownerDeveloper' in broker.appData, false);
+  // A non-developer keeps the stored snapshot values of an existing developer property.
+  const kept = applyPublisherRules(spoofed(), { appData: { ownerDeveloper: 3 } }, { role: 'agency', verified: true, listingLimit: null }, 5);
+  assert.equal(kept.appData.ownerDeveloper, 3);
+  const developer = applyPublisherRules(spoofed(), null, { role: 'developer', verified: true, listingLimit: null }, 5);
+  assert.equal(developer.ownerDeveloper, 5);
+  assert.equal(developer.appData.ownerDeveloper, 5);
+  assert.equal(developer.ownerDirect, true);
 });

@@ -5,6 +5,9 @@ import { getPayload } from 'payload';
 import { result, isRecord } from './result';
 import { authenticate } from './auth';
 import { confirmationCodeEmail } from './emailTemplates';
+import { attemptCount, countAttempt, lockAttempts } from './authAttempts';
+import { MAX_SENDS, sendKey } from './emailVerification';
+import { signupProfile } from './signupProfile';
 import { pendingInvitationsFor, summarizeInvitation } from './agencyInvitations';
 
 /*
@@ -78,13 +81,20 @@ export function pendingCookie(value: string) {
   };
 }
 
+const TOO_MANY_SENDS = 'Too many codes requested. Please wait a few minutes and try again.';
+const TOO_MANY_TRIES = 'Too many attempts. Send a new code and try again.';
+const attemptsKey = (hash: string) => `signup-code:${hash}`;
+
+/** Emails a new code; null when this address has been sent too many codes recently. */
 async function sendCode(name: string, email: string) {
-  const code = String(randomInt(100000, 1000000));
   const config = await configPromise;
   const payload = await getPayload({ config });
+  if ((await countAttempt(payload, sendKey(email), TTL)) > MAX_SENDS) return null;
+  const code = String(randomInt(100000, 1000000));
   await payload.sendEmail({ to: email, ...confirmationCodeEmail({ name, code }) });
   return hashCode(code, email);
 }
+
 
 /** Checks the sign-up details and emails a code. No account is created yet. */
 export async function startRegistration(body: unknown, requestHeaders: Headers) {
@@ -100,14 +110,15 @@ export async function startRegistration(body: unknown, requestHeaders: Headers) 
   const check = await authenticate({ action: 'check-registration-email', email }, requestHeaders);
   if (check.status >= 400) return check;
 
-  let hash: string;
+  let hash: string | null;
   try {
     hash = await sendCode(name, email);
   } catch (error) {
     console.error('[signup] Could not send confirmation email:', error);
     return result({ error: 'We couldn’t send the code right now. Please try again in a moment.' }, { status: 502 });
   }
-  const profile = isRecord(body.profile) ? body.profile : {};
+  if (!hash) return result({ error: TOO_MANY_SENDS }, { status: 429 });
+  const profile = signupProfile(name, body.profile);
   const response = result({ ok: true, email });
   response.cookie = pendingCookie(encrypt({ name, email, password, profile, hash, exp: Date.now() + TTL * 1000, tries: 0 }));
   return response;
@@ -119,6 +130,7 @@ export async function resendRegistrationCode(requestHeaders: Headers) {
   if (!pending) return result({ error: 'Your sign-up has expired. Go back and enter your details again.', expired: true }, { status: 400 });
   try {
     const hash = await sendCode(pending.name, pending.email);
+    if (!hash) return result({ error: TOO_MANY_SENDS }, { status: 429 });
     const response = result({ ok: true, email: pending.email });
     response.cookie = pendingCookie(encrypt({ ...pending, hash, exp: Date.now() + TTL * 1000, tries: 0 }));
     return response;
@@ -136,15 +148,23 @@ export async function completeRegistration(code: unknown, requestHeaders: Header
   const pending = readPending(requestHeaders);
   if (!pending) return result({ error: 'Your sign-up has expired. Go back and enter your details again.', expired: true }, { status: 400 });
 
+  // Attempts are counted per issued code on the server (security audit M-1); the cookie can be replayed.
+  const payload = await getPayload({ config: await configPromise });
+  const key = attemptsKey(pending.hash);
+  if (!pending.hash || (await attemptCount(payload, key)) >= MAX_ATTEMPTS) {
+    const response = result({ error: TOO_MANY_TRIES, field: 'code' }, { status: 400 });
+    response.cookie = pendingCookie(encrypt({ ...pending, tries: MAX_ATTEMPTS, hash: '' }));
+    return response;
+  }
   const entered = typeof code === 'string' ? code.replace(/\D/g, '') : '';
   const expected = Buffer.from(pending.hash);
   const given = Buffer.from(hashCode(entered, pending.email));
   if (entered.length !== 6 || expected.length !== given.length || !timingSafeEqual(expected, given)) {
-    const tries = pending.tries + 1;
+    const tries = Math.max(pending.tries + 1, await countAttempt(payload, key, TTL));
     const locked = tries >= MAX_ATTEMPTS;
     const response = result(
       {
-        error: locked ? 'Too many attempts. Send a new code and try again.' : 'That code doesn’t match. Check your email and try again.',
+        error: locked ? TOO_MANY_TRIES : 'That code doesn’t match. Check your email and try again.',
         field: 'code',
       },
       { status: 400 },
@@ -154,6 +174,8 @@ export async function completeRegistration(code: unknown, requestHeaders: Header
     return response;
   }
 
+  // A code works once.
+  await lockAttempts(payload, key, MAX_ATTEMPTS, TTL);
   const registered = await authenticate(
     {
       action: 'register',
@@ -162,7 +184,8 @@ export async function completeRegistration(code: unknown, requestHeaders: Header
       password: pending.password,
       accountType: 'buyer',
       plan: 'starter',
-      profile: { ...pending.profile, emailVerified: true, emailVerifiedAt: new Date().toISOString() },
+      // Re-filtered here too, for sign-ups started before the allowlist existed.
+      profile: { ...signupProfile(pending.name, pending.profile), emailVerified: true, emailVerifiedAt: new Date().toISOString() },
     },
     requestHeaders,
   );

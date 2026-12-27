@@ -84,6 +84,28 @@ const nextConfig = {
   // it is kept out of search results because the property page is the canonical listing.
   async headers() {
     return [
+      // Security headers for every page except the partner embed (security audit M-5). Framing is limited to
+      // our own origin (the listing editor previews pages in an iframe); the embed rule below overrides the CSP
+      // so partner sites can frame /embed. HSTS is ignored by browsers on plain-HTTP local runs.
+      {
+        source: '/(.*)',
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            value: "frame-ancestors 'self'; base-uri 'self'; object-src 'none'",
+          },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Strict-Transport-Security', value: 'max-age=63072000' },
+          { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(), payment=(self "https://js.stripe.com")' },
+          { key: 'Cross-Origin-Opener-Policy', value: 'same-origin-allow-popups' },
+        ],
+      },
+      // X-Frame-Options has no "any site" value, so it is set everywhere except /embed.
+      {
+        source: '/((?!embed/).*)',
+        headers: [{ key: 'X-Frame-Options', value: 'SAMEORIGIN' }],
+      },
       {
         source: '/embed/:path*',
         headers: [

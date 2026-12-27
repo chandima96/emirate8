@@ -1,10 +1,31 @@
+import { isActiveStaff, staffEdit } from '../lib/staffAccess';
 import { activeInventoryAccess } from '../lib/server/activeInventory';
-import type { CollectionConfig } from 'payload';
+import type { Access, CollectionConfig, FieldAccess } from 'payload';
 import { invalidateCmsCache } from '@/lib/payloadCacheHooks';
 import { indexNowProperty, indexNowPropertyDelete } from '@/lib/server/indexNow';
 import { notifyAgencyBrokers, notifyDeveloperSubscribers } from '@/lib/server/propertyNotifications';
 import { finishListingAutofill, hasPublished } from '@/lib/listingPublication';
 import { MAX_PROPERTY_BROKERS } from '@/lib/propertyBrokers';
+
+/*
+ * Public REST reads see only published, visible listings; a member also sees their own; staff see all
+ * (security audit H-3). Server code reads properties through the Local API, which skips these rules.
+ */
+const PUBLISHED = { and: [{ status: { equals: 'published' } }, { 'display.visible': { not_equals: false } }] };
+const inventoryRead = activeInventoryAccess('properties');
+const propertyRead: Access = async (args) => {
+  const { user } = args.req;
+  if (isActiveStaff(user)) return true;
+  const active = await inventoryRead(args);
+  if (active === false) return false;
+  const own = user?.collection === 'members' ? { 'appData.ownerMemberId': { equals: user.id } } : null;
+  const scope = own ? { or: [PUBLISHED, own] } : PUBLISHED;
+  return active === true ? scope : { and: [active, scope] };
+};
+
+/** Workspace snapshot and permit document: staff and the member who owns the listing only. */
+const ownerOrStaff: FieldAccess = ({ req: { user }, doc }) =>
+  isActiveStaff(user) || (user?.collection === 'members' && String(doc?.appData?.ownerMemberId) === String(user.id));
 
 export const Properties: CollectionConfig = {
   slug: 'properties',
@@ -14,10 +35,10 @@ export const Properties: CollectionConfig = {
     listSearchableFields: ['title', 'ref', 'area', 'community'],
   },
   access: {
-    read: activeInventoryAccess('properties'),
-    create: ({ req: { user } }) => user?.collection === 'users',
-    update: ({ req: { user } }) => user?.collection === 'users',
-    delete: ({ req: { user } }) => user?.collection === 'users',
+    read: propertyRead,
+    create: staffEdit,
+    update: staffEdit,
+    delete: staffEdit,
   },
   hooks: {
     beforeChange: [({ data, originalDoc }) => {
@@ -44,10 +65,7 @@ export const Properties: CollectionConfig = {
       name: 'appData',
       type: 'json',
       admin: { hidden: true },
-      access: {
-        read: ({ req: { user }, doc }) =>
-          Boolean(user && (user.collection === 'users' || String(doc?.appData?.ownerMemberId) === String(user.id))),
-      },
+      access: { read: ownerOrStaff },
     },
     { name: 'slug', type: 'text', required: true, unique: true },
     { name: 'ref', type: 'text', label: 'Reference Number (e.g. E08-12345)' },
@@ -201,7 +219,7 @@ export const Properties: CollectionConfig = {
       fields: [
         { name: 'number', type: 'text', label: 'Permit Number' },
         { name: 'expiry', type: 'date', label: 'Expiry Date' },
-        { name: 'document', type: 'upload', relationTo: 'media', label: 'Permit Document' },
+        { name: 'document', type: 'upload', relationTo: 'media', label: 'Permit Document', access: { read: ownerOrStaff } },
       ],
     },
     // ── Brokers ───────────────────────────────────────────────

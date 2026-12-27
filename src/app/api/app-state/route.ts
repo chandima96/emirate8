@@ -3,10 +3,11 @@ import { agencyRosterWhere } from '@/lib/server/brokerMemberships';
 import { agencyId, memberRole } from '@/lib/server/roleWorkspace/member';
 import { agencyBrokerReview, REVIEW_REQUIRED } from '@/lib/agencyBrokerReview';
 import { NextResponse } from 'next/server';
-import { agencyAccount } from '@/lib/server/agencyAccount';
+import { agencyAccount, withAgencySettings } from '@/lib/server/agencyAccount';
+import { memberPlan } from '@/lib/server/planLimits';
 import { getMemberContext } from '@/lib/server/memberContext';
 import { AGENCY_READ_ONLY, isAgencyViewer } from '@/lib/memberType';
-import { inventoryWhere, ListingConflict, listingFromProperty, syncMemberProperties, type ListingVersions } from '@/lib/server/member-properties';
+import { inventoryWhere, ListingConflict, ListingLimitReached, listingFromProperty, syncMemberProperties, type ListingPublisher, type ListingVersions } from '@/lib/server/member-properties';
 import { MAX_PROPERTY_BROKERS, brokerIdsOf } from '@/lib/propertyBrokers';
 
 export const dynamic = 'force-dynamic';
@@ -15,8 +16,19 @@ async function getContext(request: Request) {
   const context = await getMemberContext(request.headers);
   if (!context) return null;
   const account = await agencyAccount(context.payload, context.member);
-  return { payload: context.payload, user: context.member, accountId: Number(account?.id ?? context.member.id),
+  return { payload: context.payload, user: context.member, account, accountId: Number(account?.id ?? context.member.id),
     agency: memberRole(context.member) === 'agency' ? agencyId(context.member) : null };
+}
+
+/**
+ * The publishing rules for whoever is saving (security audit H-2). Agency seats are judged by their agency
+ * account's verification and plan, exactly as the workspace UI shows them (withAgencySettings).
+ */
+async function listingPublisher(payload: any, member: any, account: any): Promise<ListingPublisher> {
+  const view = withAgencySettings(member, account);
+  const role = memberRole(view);
+  const plan = ['broker', 'agency', 'developer'].includes(role) ? await memberPlan(payload, view) : null;
+  return { role, verified: view.credentialStatus === 'verified', listingLimit: plan ? plan.listings ?? null : 0 };
 }
 
 const relationId = (value: any) => String(value && typeof value === 'object' && 'id' in value ? value.id : value || '');
@@ -230,9 +242,11 @@ export async function PUT(request: Request) {
     if (listingsChanged) {
       try {
         savedListings = await syncMemberProperties(context.payload, Number(context.user.id), brokersState.value,
-          { agencyId: context.agency, changes, accountId: context.accountId });
+          { agencyId: context.agency, changes, accountId: context.accountId,
+            publisher: await listingPublisher(context.payload, context.user, context.account) });
       } catch (error) {
         if (error instanceof ListingConflict) return NextResponse.json({ error: error.message }, { status: 409 });
+        if (error instanceof ListingLimitReached) return NextResponse.json({ error: error.message }, { status: 403 });
         console.error('[app-state] Could not sync member properties:', error);
         return NextResponse.json({ error: userMessage(error, 'We could not save your properties. Please try again.') }, { status: 500 });
       }

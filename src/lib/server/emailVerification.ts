@@ -4,6 +4,7 @@ import configPromise from '@payload-config';
 import { getPayload } from 'payload';
 import { result } from './result';
 import { confirmationCodeEmail } from './emailTemplates';
+import { attemptCount, countAttempt, lockAttempts } from './authAttempts';
 
 /*
  * Email confirmation for new accounts. Every account is created as a buyer and confirms its email
@@ -15,6 +16,9 @@ import { confirmationCodeEmail } from './emailTemplates';
 export const EMAIL_CODE_COOKIE = 'e08-email-code';
 const CODE_TTL = 15 * 60; // seconds
 const MAX_ATTEMPTS = 5;
+/** Codes one email address may be sent per CODE_TTL window (sign-up and confirmation share it). */
+export const MAX_SENDS = 5;
+export const sendKey = (email: string) => `code-send:${String(email).trim().toLowerCase()}`;
 
 type CodeTicket = { member: string; email: string; hash: string; exp: number; tries: number };
 
@@ -82,6 +86,9 @@ export async function sendEmailCode(requestHeaders: Headers) {
   if (!member) return result({ error: 'Sign in to confirm your email.' }, { status: 401 });
   if (isEmailVerified(member)) return result({ ok: true, alreadyVerified: true });
 
+  if ((await countAttempt(payload, sendKey(member.email), CODE_TTL)) > MAX_SENDS) {
+    return result({ error: 'Too many codes requested. Please wait a few minutes and try again.' }, { status: 429 });
+  }
   const code = String(randomInt(100000, 1000000));
   const id = String(member.id);
   const message = confirmationCodeEmail({ name: member.name, code });
@@ -110,11 +117,18 @@ export async function confirmEmailCode(code: unknown, requestHeaders: Headers) {
     response.cookie = codeCookie('');
     return response;
   }
+  // Attempts are counted per issued code on the server; the cookie's own count can be replayed.
+  const attemptsKey = `verify-code:${ticket.hash}`;
+  if ((await attemptCount(payload, attemptsKey)) >= MAX_ATTEMPTS) {
+    const response = result({ error: 'Too many attempts. Send a new code and try again.', field: 'code' }, { status: 400 });
+    response.cookie = codeCookie('');
+    return response;
+  }
   const entered = typeof code === 'string' ? code.replace(/\D/g, '') : '';
   const expected = Buffer.from(ticket.hash);
   const given = Buffer.from(hashCode(entered, id));
   if (entered.length !== 6 || expected.length !== given.length || !timingSafeEqual(expected, given)) {
-    const tries = ticket.tries + 1;
+    const tries = Math.max(ticket.tries + 1, await countAttempt(payload, attemptsKey, CODE_TTL));
     const locked = tries >= MAX_ATTEMPTS;
     const response = result(
       { error: locked ? 'Too many attempts. Send a new code and try again.' : 'That code doesn’t match. Check your email and try again.', field: 'code' },
@@ -124,6 +138,8 @@ export async function confirmEmailCode(code: unknown, requestHeaders: Headers) {
     return response;
   }
 
+  // A code works once.
+  await lockAttempts(payload, attemptsKey, MAX_ATTEMPTS, CODE_TTL);
   const profile = member.profile && typeof member.profile === 'object' ? member.profile : {};
   await payload.update({
     collection: 'members',

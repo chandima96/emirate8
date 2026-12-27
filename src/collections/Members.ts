@@ -1,3 +1,4 @@
+import { secureCookies } from '../lib/trustedOrigins';
 import { APIError, type CollectionConfig } from 'payload';
 import { PLAN_CATALOG, planIdForAudience } from '@/config/plans';
 import { invalidateCmsCache } from '@/lib/payloadCacheHooks';
@@ -17,6 +18,8 @@ export const Members: CollectionConfig = {
   auth: {
     useAPIKey: false,
     tokenExpiration: 60 * 60 * 24 * 30,
+    // Secure over HTTPS (security audit M-4); Payload's default is never Secure.
+    cookies: { secure: secureCookies(), sameSite: 'Lax' },
   },
   admin: {
     useAsTitle: 'email',

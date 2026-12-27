@@ -327,10 +327,52 @@ export type ListingVersions = Record<string, string | null>;
 export class ListingConflict extends Error {
   constructor() { super('This property changed since you opened it. Reload the workspace and try again.'); }
 }
+export class ListingLimitReached extends Error {
+  constructor(limit: number) {
+    super(`You’ve reached the ${limit} published listings on your plan. Unpublish a listing or upgrade to publish more.`);
+  }
+}
+
+/**
+ * Who is saving, for the server-side publishing rules (security audit H-2). The workspace UI applies the
+ * same rules, but the server cannot rely on it:
+ *  - only a verified broker, agency or developer account can move a listing into `published`; anyone else's
+ *    publish is saved as `pending` (awaiting credential verification), as the editor does;
+ *  - a newly published listing must fit the plan's published-listing limit;
+ *  - only a developer can set developer ownership, and only to its own account. Everyone else keeps the
+ *    stored owner, owner-direct and claim settings.
+ */
+export type ListingPublisher = { role: string; verified: boolean; listingLimit: number | null };
+
+const PUBLISHING_ROLES = ['broker', 'agency', 'developer'];
+const DEVELOPER_FIELDS = ['ownerDeveloper', 'ownerDirect', 'claimable', 'claimPolicy'] as const;
+
+export function applyPublisherRules(data: any, match: any, publisher: ListingPublisher, accountId: number) {
+  const wasPublished = match?.status === 'published';
+  if (data.status === 'published' && !wasPublished && !(PUBLISHING_ROLES.includes(publisher.role) && publisher.verified)) {
+    data.status = 'pending';
+    if (data.appData) data.appData.status = 'pending';
+  }
+  if (publisher.role === 'developer') {
+    if (data.ownerDeveloper != null) data.ownerDeveloper = accountId;
+    if (data.appData && data.appData.ownerDeveloper != null) data.appData.ownerDeveloper = accountId;
+  } else {
+    // Omitted fields keep their stored values on update and their defaults on create.
+    for (const field of DEVELOPER_FIELDS) {
+      delete data[field];
+      if (data.appData) {
+        if (match?.appData && field in match.appData) data.appData[field] = match.appData[field];
+        else delete data.appData[field];
+      }
+    }
+  }
+  return data;
+}
 
 /** Mirror every member listing into Payload's properties collection. */
 export async function syncMemberProperties(payload: Payload, memberId: number, state: any,
-  { agencyId, changes, accountId = memberId }: { agencyId?: string | number; changes?: ListingVersions; accountId?: number } = {}) {
+  { agencyId, changes, accountId = memberId, publisher }:
+    { agencyId?: string | number; changes?: ListingVersions; accountId?: number; publisher?: ListingPublisher } = {}) {
   if (!Array.isArray(state?.listings)) throw new Error('Workspace listings must be an array.');
   const listings = state.listings;
   const existing = await payload.find({
@@ -377,6 +419,8 @@ export async function syncMemberProperties(payload: Payload, memberId: number, s
     ...(collisions.docs as any[]).filter((doc) => doc.slug).map((doc) => [doc.slug, doc.id] as [string, unknown]),
   ]);
   const savedListings: { id: string; slug: string }[] = [];
+  // Published listings in this inventory, kept current as the loop saves, for the plan's publish limit.
+  const published = new Set(owned.filter((doc) => doc.status === 'published').map(listingKey));
   for (const listing of listings) {
     if (!listing || typeof listing !== 'object' || !listing.id) continue;
     const listingId = String(listing.id);
@@ -392,6 +436,15 @@ export async function syncMemberProperties(payload: Payload, memberId: number, s
     const ownerId = Number(match?.appData?.ownerMemberId) || accountId;
     const slug = memberListingSlug(listing, ownerId, match, occupied);
     const data = propertyData({ ...listing, slug }, ownerId);
+    if (publisher) {
+      applyPublisherRules(data, match, publisher, accountId);
+      if (data.status === 'published') {
+        if (!published.has(listingId) && publisher.listingLimit != null && published.size >= publisher.listingLimit) {
+          throw new ListingLimitReached(publisher.listingLimit);
+        }
+        published.add(listingId);
+      } else published.delete(listingId);
+    }
     occupied.set(slug, match?.id || 'new:' + listingId);
     if (!listingEdited(listing, match) || !propertyChanged(match, data)) {
       savedListings.push({ id: listingId, slug });

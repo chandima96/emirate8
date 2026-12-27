@@ -1,3 +1,4 @@
+import { staffEdit } from '../lib/staffAccess';
 import type { CollectionConfig } from 'payload';
 import { invalidateCmsCache } from '@/lib/payloadCacheHooks';
 
@@ -9,9 +10,9 @@ export const Agencies: CollectionConfig = {
   },
   access: {
     read: () => true,
-    create: ({ req: { user } }) => user?.collection === 'users',
-    update: ({ req: { user } }) => user?.collection === 'users',
-    delete: ({ req: { user } }) => user?.collection === 'users',
+    create: staffEdit,
+    update: staffEdit,
+    delete: staffEdit,
   },
   hooks: {
     afterChange: [invalidateCmsCache],

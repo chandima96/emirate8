@@ -1,3 +1,4 @@
+import { staffEdit, staffRead } from '../lib/staffAccess';
 import type { CollectionConfig } from 'payload';
 
 export const WaitlistSignups: CollectionConfig = {
@@ -6,11 +7,13 @@ export const WaitlistSignups: CollectionConfig = {
     useAsTitle: 'email',
     defaultColumns: ['email', 'name', 'role', 'source', 'createdAt'],
   },
+  // Names, emails and phone numbers of people who are not members: staff only (security audit M-3).
+  // Sign-ups are created by /api/waitlist and the join-waitlist action (overrideAccess), never by REST.
   access: {
-    create: () => true,
-    read: ({ req: { user } }) => Boolean(user),
-    update: ({ req: { user } }) => user?.collection === 'users',
-    delete: ({ req: { user } }) => user?.collection === 'users',
+    create: () => false,
+    read: staffRead,
+    update: staffEdit,
+    delete: staffEdit,
   },
   fields: [
     { name: 'email', type: 'email', required: true, unique: true },

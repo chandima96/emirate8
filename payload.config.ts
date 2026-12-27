@@ -26,6 +26,7 @@ import { SeoContent } from './src/collections/SeoContent';
 import { SearchTerms } from './src/collections/SearchTerms';
 import { ApiFeeds } from './src/collections/ApiFeeds';
 import { Promotions } from './src/collections/Promotions';
+import { trustedOrigins } from './src/lib/trustedOrigins';
 
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
@@ -153,6 +154,9 @@ export default buildConfig({
   ],
 
   secret: process.env.PAYLOAD_SECRET || '',
+
+  // Requests carrying an auth cookie are accepted only from the site's own origins (security audit M-4).
+  csrf: trustedOrigins(),
 
   typescript: {
     outputFile: path.resolve(dirname, 'payload-types.ts'),

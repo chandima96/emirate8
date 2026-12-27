@@ -1,4 +1,5 @@
 import type { Access, FindOptions, Payload, Where } from 'payload';
+import { isActiveStaff } from '../staffAccess';
 
 type Inventory = 'brokers' | 'properties';
 type Hidden = Record<Inventory, number[]>;
@@ -26,7 +27,7 @@ const requestInventory = new WeakMap<object, Promise<Hidden>>();
 
 export function activeInventoryAccess(collection: Inventory): Access {
   return async ({ req }) => {
-    if (req.user?.collection === 'users') return true;
+    if (isActiveStaff(req.user)) return true;
     let inventory = requestInventory.get(req);
     if (!inventory) {
       inventory = hiddenInventory(req.payload);
