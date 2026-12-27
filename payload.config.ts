@@ -27,6 +27,7 @@ import { SearchTerms } from './src/collections/SearchTerms';
 import { ApiFeeds } from './src/collections/ApiFeeds';
 import { Promotions } from './src/collections/Promotions';
 import { trustedOrigins } from './src/lib/trustedOrigins';
+import { databaseSsl } from './src/lib/databaseSsl';
 
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
@@ -99,12 +100,8 @@ export default buildConfig({
       // Payload keeps a client checked out for connection recovery, so leave at
       // least one additional client available for queries in each process.
       max: databasePoolMax,
-      ssl:
-        process.env.DATABASE_SSL === 'false'
-          ? false
-          : process.env.DATABASE_URI && !process.env.DATABASE_URI.includes('localhost')
-            ? { rejectUnauthorized: false }
-            : false,
+      // Verified against DATABASE_SSL_CA when it is set (security audit L-4).
+      ssl: databaseSsl(),
     },
   }),
 

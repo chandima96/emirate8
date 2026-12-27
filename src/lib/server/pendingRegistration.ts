@@ -1,4 +1,5 @@
 import 'server-only';
+import { payloadSecret } from './secrets';
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import configPromise from '@payload-config';
 import { getPayload } from 'payload';
@@ -36,7 +37,7 @@ type PendingSignup = {
 };
 
 function secret() {
-  return process.env.PAYLOAD_SECRET || 'emirate08-pending-signup';
+  return payloadSecret();
 }
 function key() {
   return createHash('sha256').update(`${secret()}:pending-signup`).digest();

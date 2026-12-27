@@ -47,3 +47,6 @@ src/app/(payload)/custom.scss
 
 # Local brochure PDFs
 /brochure/
+
+# Local TLS certificates (e.g. the Supabase root CA used by DATABASE_SSL_CA_FILE)
+/.certs/

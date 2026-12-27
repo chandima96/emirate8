@@ -1,5 +1,6 @@
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { isPrivateAddress, pinnedFetch } from './server/safeFetch';
 
 /* Server-only: finding the photos on a public listing page and downloading one of them for the editor.
  * Everything here fetches user-supplied URLs, so each request (and each redirect) is checked to point at a
@@ -16,17 +17,7 @@ const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const USER_AGENT = 'Mozilla/5.0 (compatible; ListingPhotoFetcher/1.0)';
 
 /** True for loopback, private, link-local, CGNAT, multicast and other non-public addresses. */
-export function isPrivateAddress(address: string) {
-  const ip = address.replace(/^\[|\]$/g, '').toLowerCase();
-  const mapped = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  if (mapped) return isPrivateAddress(mapped[1]);
-  if (isIP(ip) === 4) {
-    const [a, b] = ip.split('.').map(Number);
-    return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 198 && (b === 18 || b === 19));
-  }
-  if (isIP(ip) === 6) return ip === '::' || ip === '::1' || /^f[cd]/.test(ip) || /^fe[89ab]/.test(ip) || /^ff/.test(ip);
-  return true;
-}
+export { isPrivateAddress };
 
 /** Throws unless the URL is http(s) on a public host name that resolves only to public addresses. */
 export async function assertPublicUrl(raw: string | URL) {
@@ -40,11 +31,14 @@ export async function assertPublicUrl(raw: string | URL) {
   return url;
 }
 
-/** fetch() that follows at most three redirects, checking every hop is public. */
-async function publicFetch(raw: string, init: RequestInit & { signal: AbortSignal }) {
+/**
+ * GET that follows at most three redirects, checking every hop is public. The connection itself re-checks
+ * the address it connects to (pinnedFetch), so DNS rebinding cannot slip past the first check (audit L-1).
+ */
+async function publicFetch(raw: string, init: { signal: AbortSignal; headers?: Record<string, string> }) {
   let url = await assertPublicUrl(raw);
   for (let hop = 0; hop < 4; hop++) {
-    const response = await fetch(url, { ...init, redirect: 'manual', headers: { 'user-agent': USER_AGENT, ...(init.headers || {}) } });
+    const response = await pinnedFetch(url, { signal: init.signal, headers: { 'user-agent': USER_AGENT, ...(init.headers || {}) } });
     const location = response.headers.get('location');
     if (response.status < 300 || response.status >= 400 || !location) return response;
     url = await assertPublicUrl(new URL(location, url));

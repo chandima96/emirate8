@@ -12,6 +12,9 @@ import { MAX_PROPERTY_BROKERS, brokerIdsOf } from '@/lib/propertyBrokers';
 
 export const dynamic = 'force-dynamic';
 
+/** Above Vercel's 4.5 MB request limit, so it only bounds self-hosted deployments' stored snapshots. */
+const MAX_STATE_BYTES = 6 * 1024 * 1024;
+
 async function getContext(request: Request) {
   const context = await getMemberContext(request.headers);
   if (!context) return null;
@@ -194,7 +197,10 @@ export async function PUT(request: Request) {
 
   let body: { key?: unknown; value?: unknown; listingChanges?: ListingVersions };
   try {
-    body = await request.json();
+    // Workspace snapshots are stored as JSON; bound their size (security audit L-3).
+    const text = await request.text();
+    if (text.length > MAX_STATE_BYTES) return NextResponse.json({ error: 'This workspace update is too large to save.' }, { status: 413 });
+    body = JSON.parse(text);
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body.' }, { status: 400 });
   }

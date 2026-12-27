@@ -230,10 +230,10 @@ export async function adminRequest(body: unknown, headers: Headers) {
       return result({ error: 'Email and password are required.' }, { status: 400 });
     }
     const email = body.email.trim().toLowerCase();
-    const targetStaff: any = (await payload.find({ collection: 'users', where: { email: { equals: email } }, limit: 1, overrideAccess: true })).docs[0];
-    if (targetStaff?.isSuspended === true) return result({ error: 'This account has been suspended. Contact an administrator.' }, { status: 403 });
+    // Suspension is reported only after the password matched (the beforeLogin hooks of users and members),
+    // so this form does not reveal which addresses have suspended accounts (security audit L-2).
+    const suspended = () => result({ error: 'This account has been suspended. Contact an administrator.' }, { status: 403 });
     const targetMember: any = (await payload.find({ collection: 'members', where: { email: { equals: email } }, limit: 1, overrideAccess: true })).docs[0];
-    if (targetMember?.isSuspended === true) return result({ error: 'This account has been suspended. Contact an administrator.' }, { status: 403 });
     try {
       const adminLogin = await payload.login({ collection: 'users', data: { email, password: body.password } });
       if (adminLogin.token && controlUsers(adminLogin.user)) {
@@ -246,7 +246,9 @@ export async function adminRequest(body: unknown, headers: Headers) {
         });
         return response;
       }
-    } catch {}
+    } catch (error) {
+      if ((error as any)?.status === 403) return suspended();
+    }
 
     // Only try the members auth collection for accounts that are actually
     // eligible for Control Room access. The regular login form calls this
@@ -265,7 +267,9 @@ export async function adminRequest(body: unknown, headers: Headers) {
           });
           return response;
         }
-      } catch {}
+      } catch (error) {
+        if ((error as any)?.status === 403) return suspended();
+      }
     }
     return result({ error: 'Control Room access is limited to approved admin accounts.' }, { status: 401 });
   }

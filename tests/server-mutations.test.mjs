@@ -237,7 +237,8 @@ test('agency viewers can load inventory and cannot mutate workspace data through
   });
   const state = load('../../app/api/app-state/route');
   const workspace = load('../../app/api/role-workspace/route');
-  const request = { headers: new Headers(), json: async () => ({ key: 'data:21', value: { listings: [] }, action: 'invite-team' }) };
+  const body = { key: 'data:21', value: { listings: [] }, action: 'invite-team' };
+  const request = { headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) };
   const response = await state.GET(request);
   assert.equal((await response.json()).state['data:21'].listings[0].title, 'Agency draft');
   for (const handler of [state.PUT, state.DELETE, workspace.POST]) {
@@ -281,14 +282,12 @@ test('a manager creates a property under the agency account through the workspac
     create: async args => { writes.push(args); return args.data; },
   }, {}, { 'node:util': {} });
   const route = load('../../app/api/app-state/route');
-  const response = await route.PUT({
-    headers: new Headers(),
-    json: async () => ({
-      key: 'data:22', listingChanges: { new: null }, value: {
-        activity: [], listings: [{ id: 'new', title: 'Agency property', updatedAt: '2026-12-01T09:00:00.000Z' }],
-      },
-    }),
-  });
+  const saveBody = {
+    key: 'data:22', listingChanges: { new: null }, value: {
+      activity: [], listings: [{ id: 'new', title: 'Agency property', updatedAt: '2026-12-01T09:00:00.000Z' }],
+    },
+  };
+  const response = await route.PUT({ headers: new Headers(), json: async () => saveBody, text: async () => JSON.stringify(saveBody) });
   assert.equal(response.status, 200);
   const property = writes.find(w => w.collection === 'properties').data;
   assert.equal(property.ownerAgency, 7);

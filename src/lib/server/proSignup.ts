@@ -1,4 +1,5 @@
 import 'server-only';
+import { payloadSecret } from './secrets';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 /*
@@ -20,7 +21,7 @@ export type ProSignupTicket = {
 };
 
 function secret() {
-  return process.env.PAYLOAD_SECRET || 'emirate08-pro-signup';
+  return payloadSecret();
 }
 
 function sign(body: string) {
@@ -72,7 +73,7 @@ export function proSignupCookie(value: string, secure: boolean) {
 
 /** The password of an account created with Google; the Google callback signs in with it. */
 export function googlePassword(subject: string) {
-  return createHmac('sha256', process.env.PAYLOAD_SECRET || 'emirate08-google-oauth')
+  return createHmac('sha256', payloadSecret())
     .update(`google:${subject}`)
     .digest('hex');
 }

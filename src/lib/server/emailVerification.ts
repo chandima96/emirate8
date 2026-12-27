@@ -1,4 +1,5 @@
 import 'server-only';
+import { payloadSecret } from './secrets';
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import configPromise from '@payload-config';
 import { getPayload } from 'payload';
@@ -23,7 +24,7 @@ export const sendKey = (email: string) => `code-send:${String(email).trim().toLo
 type CodeTicket = { member: string; email: string; hash: string; exp: number; tries: number };
 
 function secret() {
-  return process.env.PAYLOAD_SECRET || 'emirate08-email-code';
+  return payloadSecret();
 }
 function hashCode(code: string, member: string) {
   return createHmac('sha256', `${secret()}:email-code`).update(`${member}:${code}`).digest('base64url');

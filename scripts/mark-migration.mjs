@@ -16,7 +16,10 @@ const dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URI,
-  ssl: { rejectUnauthorized: false },
+  // Verified against DATABASE_SSL_CA (PEM, \n escapes allowed) when it is set; see src/lib/databaseSsl.ts.
+  ssl: process.env.DATABASE_SSL_CA
+    ? { ca: process.env.DATABASE_SSL_CA.replace(/\\n/g, '\n'), rejectUnauthorized: true }
+    : { rejectUnauthorized: false },
 });
 
 async function run() {

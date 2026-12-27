@@ -10,3 +10,16 @@ export function getStripe() {
   client ??= new Stripe(key);
   return client;
 }
+
+/**
+ * The member's own Stripe subscription. A subscription ID read from a profile is only acted on when Stripe's
+ * metadata, written at checkout, names this member (security audit L-6). Otherwise null.
+ */
+export async function ownSubscription(stripe: Stripe, subscriptionId: string, memberId: string | number) {
+  const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+  if (subscription.metadata?.memberId !== String(memberId)) {
+    console.error('[stripe] Subscription', subscriptionId, 'does not belong to member', memberId);
+    return null;
+  }
+  return subscription;
+}

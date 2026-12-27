@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { hasBearerSecret } from '@/lib/server/secrets';
 import { searchConsoleEnabled, syncSearchConsole } from '@/lib/server/searchConsole';
 import { runSeoAgent } from '@/lib/server/seoAgent/run';
 
@@ -17,7 +18,7 @@ export const maxDuration = 300;
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
   if (!secret) return NextResponse.json({ error: 'CRON_SECRET is not set.' }, { status: 503 });
-  if (request.headers.get('authorization') !== `Bearer ${secret}`) return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
+  if (!hasBearerSecret(request, secret)) return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
   if (!searchConsoleEnabled())
     return NextResponse.json({ error: 'Search Console is not configured (GSC_SITE_URL, GSC_CLIENT_EMAIL, GSC_PRIVATE_KEY).' }, { status: 503 });
 

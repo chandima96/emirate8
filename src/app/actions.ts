@@ -103,7 +103,7 @@ export async function updateEnquiryStatusAction(id: string, status: string) {
 }
 
 export async function joinWaitlistAction(body: unknown) {
-  return run(() => joinWaitlist(body), 'Could not join the waitlist. Please try again.');
+  return run(async () => joinWaitlist(body, await headers()), 'Could not join the waitlist. Please try again.');
 }
 
 /** A live membership offer for the sign-up page (`?promo=`). */

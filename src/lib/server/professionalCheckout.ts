@@ -8,7 +8,7 @@ import { PLAN_CATALOG, demoPlanPrice, effectivePlan, planIdForAudience, trialSta
 import { memberRole } from './roleWorkspace/member';
 import { agencyRosterWhere } from './brokerMemberships';
 import { result, isRecord } from './result';
-import { getStripe } from './stripe';
+import { getStripe, ownSubscription } from './stripe';
 import { isEmailVerified } from './emailVerification';
 import { checkoutTrialDays } from './trial';
 import { checkoutPromotion, recordPromotionRedemption } from './promotions';
@@ -415,7 +415,8 @@ export async function changePlan(planId: unknown, requestHeaders: Headers) {
     if (!target.price) return result({ error: 'This plan is not available online yet. Please contact us to change plan.' }, { status: 409 });
     const stripe = getStripe();
     if (!stripe) return result({ error: 'Billing is not available right now. Please try again later.' }, { status: 503 });
-    const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+    const subscription = await ownSubscription(stripe, subscriptionId, member.id);
+    if (!subscription) return result({ error: 'We could not find your subscription. Please contact us to change plan.' }, { status: 409 });
     const item = subscription.items.data[0];
     if (!item || ['canceled', 'incomplete_expired'].includes(subscription.status)) {
       return result({ error: 'Your subscription has ended. Please contact us to restart it.' }, { status: 409 });

@@ -10,6 +10,7 @@ import { brokerProfilesOf } from '../brokerRelation';
 import { result, isRecord } from './result';
 import configPromise from '@payload-config';
 import { getPayload } from 'payload';
+import { clientIp, overLimit, TOO_MANY_REQUESTS } from './rateLimit';
 
 // Agency roles that oversee the whole agency inbox. `agency_broker` members only see their own enquiries.
 const AGENCY_INBOX_ROLES = ['agency_admin', 'agency_manager', 'agency_viewer'];
@@ -165,6 +166,14 @@ export async function createEnquiry(body: unknown, requestHeaders: Headers) {
       return result({ error: `${field} is required.` }, { status: 400 });
     }
   }
+  // Public form: bounded fields and a shared per-IP limit (security audit L-3).
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(body.email.trim())) return result({ error: 'Enter a valid email address.' }, { status: 400 });
+  if (body.name.length > 120 || body.email.length > 200 || body.message.length > 5000) {
+    return result({ error: 'Your message is too long. Please shorten it and try again.' }, { status: 400 });
+  }
+  if (await overLimit(payload, `enquiry:${clientIp(requestHeaders)}`, 10, 10 * 60)) {
+    return result({ error: TOO_MANY_REQUESTS }, { status: 429 });
+  }
 
   const { user } = await payload.auth({ headers: requestHeaders });
   const chosen = body.brokerId == null ? '' : String(body.brokerId);
@@ -185,7 +194,7 @@ export async function createEnquiry(body: unknown, requestHeaders: Headers) {
     data: {
       name: body.name.trim(),
       email: body.email.trim().toLowerCase(),
-      phone: typeof body.phone === 'string' ? body.phone : '',
+      phone: clip(body.phone, 40),
       message: body.message.trim(),
       type: body.propertyId ? 'property' : 'broker',
       kind: body.kind === 'viewing' ? 'viewing' : 'message',
@@ -195,11 +204,11 @@ export async function createEnquiry(body: unknown, requestHeaders: Headers) {
       agency: recipient.agency,
       agencyName: recipient.agencyName,
       propertyRef: listingId,
-      propertyTitle: typeof body.propertyTitle === 'string' ? body.propertyTitle : '',
-      preferredDate: typeof body.preferredDate === 'string' ? body.preferredDate : '',
+      propertyTitle: clip(body.propertyTitle, 300),
+      preferredDate: clip(body.preferredDate, 80),
       preferredContact: 'any',
       status: 'new',
-      source: requestHeaders.get('referer') || '',
+      source: (requestHeaders.get('referer') || '').slice(0, 500),
       fromMember: memberID,
     },
   });

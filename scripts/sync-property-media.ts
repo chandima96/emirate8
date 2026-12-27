@@ -5,6 +5,7 @@ import { HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s
 import { postgresAdapter, type PostgresAdapter } from '@payloadcms/db-postgres';
 import { getPayload } from 'payload';
 import configPromise from '../payload.config';
+import { databaseSsl } from '../src/lib/databaseSsl';
 
 async function imageFiles(directory: string): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -26,7 +27,7 @@ async function main() {
       max: 3,
       connectionTimeoutMillis: 15000,
       connectionString: process.env.DATABASE_URI,
-      ssl: process.env.DATABASE_SSL === 'false' || process.env.DATABASE_URI.includes('localhost') ? false : { rejectUnauthorized: false },
+      ssl: databaseSsl(),
     },
   }), allowIDOnCreate: false, name: 'postgres' };
   const payload = await getPayload({ config });

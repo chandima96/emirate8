@@ -47,13 +47,13 @@ The custom application code is above average. It re-checks ownership in code, ha
 | M-3 | Waitlist personal data readable by any signed-in member | Medium | `src/collections/WaitlistSignups.ts:10-11` | ✅ **Fixed** |
 | M-4 | Payload CSRF allowlist empty; auth cookies not marked `Secure` | Medium | `payload.config.ts`, Payload defaults | ✅ **Fixed** (set `PAYLOAD_CSRF_ORIGINS` for any extra domain) |
 | M-5 | No CSP, frame-ancestors, HSTS or nosniff on admin and workspace pages | Medium | `next.config.mjs:85` | ✅ **Fixed** (partial: CSP has no `script-src` yet; see §8) |
-| L-1 | SSRF guard can be beaten by DNS rebinding; CGNAT range not blocked | Low | `src/lib/server/profileAutofill/website.ts:72` | Open |
-| L-2 | Account enumeration (login and sign-up messages) | Low | `src/lib/server/auth.ts:316` | Open |
-| L-3 | No rate limit on enquiries and waitlist; workspace state size unbounded | Low | `enquiries.ts`, `waitlist.ts`, `app-state/route.ts` | Open |
-| L-4 | Database TLS does not verify the certificate (`rejectUnauthorized: false`) | Low | `payload.config.ts:105` | Open |
-| L-5 | `/api/revalidate` takes `PAYLOAD_SECRET` in the query string; non-constant-time comparison | Low | `src/app/api/revalidate/route.ts:13` | Open |
-| L-6 | `changePlan` does not check that the Stripe subscription belongs to the member | Low | `src/lib/server/professionalCheckout.ts:413` | Open |
-| L-7 | Hard-coded fallback secrets if `PAYLOAD_SECRET` is unset | Low | `proSignup.ts`, `emailVerification.ts`, `pendingRegistration.ts` | Open |
+| L-1 | SSRF guard can be beaten by DNS rebinding; CGNAT range not blocked | Low | `src/lib/server/profileAutofill/website.ts:72` | ✅ **Fixed** |
+| L-2 | Account enumeration (login and sign-up messages) | Low | `src/lib/server/auth.ts:316` | ✅ **Fixed** (residual: sign-up must say an address is taken; rate limited) |
+| L-3 | No rate limit on enquiries and waitlist; workspace state size unbounded | Low | `enquiries.ts`, `waitlist.ts`, `app-state/route.ts` | ✅ **Fixed** |
+| L-4 | Database TLS does not verify the certificate (`rejectUnauthorized: false`) | Low | `payload.config.ts:105` | ✅ **Fixed** (takes effect once `DATABASE_SSL_CA` is set) |
+| L-5 | `/api/revalidate` takes `PAYLOAD_SECRET` in the query string; non-constant-time comparison | Low | `src/app/api/revalidate/route.ts:13` | ✅ **Fixed** |
+| L-6 | `changePlan` does not check that the Stripe subscription belongs to the member | Low | `src/lib/server/professionalCheckout.ts:413` | ✅ **Fixed** |
+| L-7 | Hard-coded fallback secrets if `PAYLOAD_SECRET` is unset | Low | `proSignup.ts`, `emailVerification.ts`, `pendingRegistration.ts` | ✅ **Fixed** |
 | I-1 | Dependency advisories (19 in total; most in dev tooling) | Info | `package.json` | Open |
 | I-2 | Staff and member IDs can overlap in `MemberState` / `Notifications` access | Info | `src/collections/MemberState.ts`, `Notifications.ts` | Open |
 
@@ -236,8 +236,10 @@ Only `/embed/*` sets headers. `/admin`, `/control-room` and the workspace pages 
 - [x] `csrf` set; auth cookies marked `Secure` over HTTPS (M-4)
 - [x] Security headers: frame-ancestors / X-Frame-Options, nosniff, HSTS, Referrer-Policy, Permissions-Policy (M-5)
 - [ ] Full CSP with `script-src` (nonces), rolled out in report-only mode first
-- [ ] Rate limits on public forms and uploads
-- [ ] Database TLS verifies the certificate; `PAYLOAD_SECRET` required at startup
+- [x] Rate limits on public forms and uploads (H-1, M-1, L-3)
+- [ ] Database TLS verifies the certificate: set `DATABASE_SSL_CA` (or `DATABASE_SSL_CA_FILE`) in production (L-4)
+- [x] No fallback for `PAYLOAD_SECRET` (L-7)
+- [ ] `REVALIDATE_SECRET` set only if `/api/revalidate` is used (it is disabled otherwise)
 - [ ] `next` and Payload patched; no high or critical runtime advisories
 - [ ] Stripe in live mode with webhook secret set; `NEXT_PUBLIC_STRIPE_DEMO_PRICES` unset
 
@@ -245,11 +247,12 @@ Only `/embed/*` sets headers. `/admin`, `/control-room` and the workspace pages 
 
 **At audit time: NOT SAFE FOR PRODUCTION.** C-1 and H-1 leaked member and credential data to anyone without signing in, and C-2 allowed staff privilege escalation.
 
-**After the remediation in §8 and §9: ACCEPTABLE WITH MINOR SECURITY IMPROVEMENTS, subject to staging verification.** All Critical, High and Medium findings are fixed in code and covered by unit tests. The fixes have not yet been exercised against a running server. Before launch:
+**After the remediation in §8–§10: ACCEPTABLE WITH MINOR SECURITY IMPROVEMENTS, subject to staging verification.** All Critical, High, Medium and Low findings are fixed in code and covered by unit tests. The fixes have not yet been exercised against a running server. Before launch:
 1. Apply the migration and run the broker mirror re-sync.
 2. Set `PAYLOAD_CSRF_ORIGINS` if the site is served from any domain other than `NEXT_PUBLIC_SITE_URL` and its www/apex twin.
-3. Run the staging checks in §8 and §9.
-4. Plan the remaining Low and Info items, especially patching `next` and Payload (I-1) and the full CSP.
+3. Set `DATABASE_SSL_CA` so the database certificate is verified.
+4. Run the staging checks in §8–§10.
+5. Remaining: the Info items (above all, patching `next` and Payload, I-1) and the full script CSP.
 
 ---
 
@@ -309,5 +312,38 @@ All changes were verified with `tsc --noEmit` (clean), ESLint on the changed fil
 
 **Residual risk and follow-ups**
 - **M-5:** the CSP does not yet restrict scripts. A `script-src` with nonces, set in middleware, should be rolled out in report-only mode first because Next, Payload admin and Stripe all need allowances.
-- **M-1:** the per-IP sign-up rate limit is not added; the per-address limit covers email bombing.
+- **M-1:** the per-IP sign-up rate limit is not added; the per-address limit covers email bombing. Email-availability checks are rate limited per IP since L-2 (§10).
+
+---
+
+## 10. Remediation log, Low findings (2026-12-27)
+
+All changes were verified with `tsc --noEmit` (clean), ESLint on the changed files (clean) and the full test suite: **180/180 passing**, including 6 new tests in `tests/low-findings.test.ts`. Two existing test fakes in `tests/server-mutations.test.mjs` gained a `text()` method because the workspace save route now reads the raw body. `pinnedFetch` was also smoke-tested against public sites (plain, gzip-compressed and redirecting responses).
+
+| ID | Change | Files |
+|---|---|---|
+| L-1 | New `pinnedFetch`: user-supplied URLs are fetched over Node `http`/`https` with a `lookup` hook, so the public-address check runs on the exact address each socket connects to. This closes the DNS-rebinding window between checking a name and connecting. Literal IPs, credentials in URLs and `localhost` / `.local` / `.internal` names are refused up front. Compressed responses are decoded as `fetch` does, and redirects are still checked hop by hop by the callers. One shared `isPrivateAddress` now covers CGNAT `100.64/10`, `198.18/15`, `192.0.0/24`, IPv4-mapped and -compatible IPv6 (dotted and hex), NAT64 (embedded address checked; local-use /48 refused), 6to4, Teredo, documentation, ULA, link-local, site-local, multicast and zone IDs. Both the profile-website reader and the listing-photo fetcher use it. | `src/lib/server/safeFetch.ts` (new), `src/lib/server/profileAutofill/website.ts`, `src/lib/listingImagesServer.ts` |
+| L-2 | Member login gives the same answer ("The email or password you entered is incorrect.") whether or not the account exists. For unknown accounts it runs a password-hash computation with Payload's current settings, so the response takes roughly the same time. "Inactive" is reported only after the password matched (Payload runs `beforeLogin` after the password check). The Control Room login no longer reveals suspended addresses before the password check. Email-availability checks (sign-up, professional sign-up) are limited to 30 per IP per 15 minutes. | `src/lib/server/auth.ts`, `src/lib/server/admin.ts`, `src/lib/server/rateLimit.ts` (new) |
+| L-3 | A shared, Postgres-backed rate limiter (`auth_attempts` table, holds across serverless instances) applies to public enquiries (10 per IP per 10 minutes; route and Server Action) and waitlist sign-ups (10 per IP per 10 minutes; route and Server Action). If the store fails, requests are allowed rather than the feature going down. Enquiry fields are bounded (name 120, email 200 and format-checked, message 5000, phone 40, property title 300, date 80, referer 500), as are waitlist name and phone. Workspace saves (`PUT /api/app-state`) over 6 MB are refused with 413. | `src/lib/server/rateLimit.ts` (new), `src/lib/server/enquiries.ts`, `src/lib/server/waitlist.ts`, `src/app/actions.ts`, `src/app/api/waitlist/route.ts`, `src/app/api/app-state/route.ts` |
+| L-4 | `databaseSsl()`: with `DATABASE_SSL_CA` (PEM) or `DATABASE_SSL_CA_FILE` set, the Postgres server certificate is verified (`rejectUnauthorized: true`). Without it the connection stays encrypted but unverified, as before, and production logs one warning. The maintenance scripts honour the same variable. | `src/lib/databaseSsl.ts` (new), `payload.config.ts`, `scripts/sync-property-media.ts`, `scripts/drop-all.mjs`, `scripts/mark-migration.mjs`, `env.example` |
+| L-5 | `/api/revalidate` takes its own `REVALIDATE_SECRET`, sent as `Authorization: Bearer`, never in the URL. The route is disabled when the variable is unset; nothing in the app calls it. Tags are validated. The `CRON_SECRET` checks in `/api/seo-agent/run` and `/api/search-terms/sync` are now constant-time (`secretMatches` hashes both sides, so length is not leaked either). | `src/lib/server/secrets.ts` (new), `src/app/api/revalidate/route.ts`, `src/app/api/seo-agent/run/route.ts`, `src/app/api/search-terms/sync/route.ts`, `env.example` |
+| L-6 | `ownSubscription()` acts on a Stripe subscription only when its metadata `memberId` matches the member. It is used by plan changes, trial cancellation and moving the trial end at approval (the Control Room card summary already checked this). | `src/lib/server/stripe.ts`, `src/lib/server/professionalCheckout.ts`, `src/lib/server/trial.ts` |
+| L-7 | The hard-coded fallbacks (`'emirate08-pro-signup'`, `'emirate08-google-oauth'`, `'emirate08-email-code'`, `'emirate08-pending-signup'`) are removed; `payloadSecret()` throws if `PAYLOAD_SECRET` is missing. When the secret is set, every derived value is unchanged, so existing cookies and Google-derived passwords keep working. | `src/lib/server/secrets.ts` (new), `src/lib/server/proSignup.ts`, `src/lib/server/emailVerification.ts`, `src/lib/server/pendingRegistration.ts` |
+
+**Behaviour changes to know about**
+- **L-2:** a login with an unknown mobile number or email now shows the generic "incorrect" message instead of "We could not find an account".
+- **L-5:** scripts that called `/api/revalidate?secret=…` must switch to the `Authorization: Bearer <REVALIDATE_SECRET>` header (none were found in the repository).
+- **L-6:** a subscription created by hand in the Stripe dashboard without `memberId` metadata can no longer be changed or cancelled from the workspace. Add the metadata in Stripe, or handle it from the dashboard.
+
+**Verification to repeat on staging**
+- Log in with an unknown email and with a known email plus a wrong password → identical message, similar response time.
+- Send an 11th enquiry from one IP within 10 minutes → 429.
+- Profile autofill with a URL whose host resolves to `127.0.0.1` or `169.254.169.254` → "not publicly reachable".
+- With `DATABASE_SSL_CA` set, the app connects; with a wrong CA it refuses to connect.
+- `POST /api/revalidate?secret=<PAYLOAD_SECRET>` → 401 or 503.
+
+**Residual risk**
+- **L-2:** sign-up has to tell people an address is already registered. That check is now rate limited but cannot be removed without changing the sign-up flow.
+- **L-3:** the 6 MB workspace cap sits above Vercel's own 4.5 MB request limit, so on Vercel the platform limit is the effective one.
+- **L-4:** verification stays off until the CA is configured.
 

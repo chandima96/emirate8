@@ -6,7 +6,7 @@ import { TRIAL_DAYS, trialEndsFrom, trialState } from '@/config/plans';
 import { isAgencyViewer, AGENCY_READ_ONLY } from '../memberType';
 import { agencyAccount, withAgencySettings } from './agencyAccount';
 import { result } from './result';
-import { getStripe } from './stripe';
+import { getStripe, ownSubscription } from './stripe';
 import { trialEndingEmail } from './emailTemplates';
 import { toAppUser } from './session';
 
@@ -32,8 +32,8 @@ export async function syncStripeTrialEnd(member: Record<string, any>) {
   const stripe = getStripe();
   if (!stripe || !subscriptionId || !ends) return;
   try {
-    const subscription = await stripe.subscriptions.retrieve(subscriptionId);
-    if (subscription.status !== 'trialing') return;
+    const subscription = await ownSubscription(stripe, subscriptionId, member.id);
+    if (!subscription || subscription.status !== 'trialing') return;
     await stripe.subscriptions.update(subscriptionId, { trial_end: Math.floor(new Date(ends).getTime() / 1000), proration_behavior: 'none' });
   } catch (error) {
     console.error('[trial] Could not move the Stripe trial end:', error);
@@ -61,6 +61,9 @@ export async function cancelTrial(requestHeaders: Headers) {
   if (subscriptionId) {
     const stripe = getStripe();
     if (!stripe) return result({ error: 'Billing is not available right now. Please try again later.' }, { status: 503 });
+    if (!(await ownSubscription(stripe, subscriptionId, member.id))) {
+      return result({ error: 'We could not find your subscription. Please contact us to cancel.' }, { status: 409 });
+    }
     await stripe.subscriptions.update(subscriptionId, { cancel_at_period_end: true });
   }
   const updated = await payload.update({

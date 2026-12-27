@@ -1,4 +1,5 @@
 import 'server-only';
+import { pbkdf2, randomBytes } from 'node:crypto';
 import { agencyAccount, withAgencySettings } from './agencyAccount';
 import { memberRole } from './roleWorkspace/member';
 
@@ -8,6 +9,17 @@ import { generateExpiredPayloadCookie, generatePayloadCookie } from 'payload/sha
 import { getPayload } from 'payload';
 import { PLAN_CATALOG } from '@/config/plans';
 import { googlePassword, ticketFromHeaders } from './proSignup';
+import { clientIp, overLimit, TOO_MANY_REQUESTS } from './rateLimit';
+
+const INCORRECT_CREDENTIALS = 'The email or password you entered is incorrect.';
+const INACTIVE_ACCOUNT = 'This account is inactive. Contact support to reactivate it.';
+
+/** The work of one Payload password check (current pbkdf2 settings), so unknown accounts answer no faster. */
+function simulatePasswordCheck(password: string) {
+  return new Promise<void>((resolve) => {
+    pbkdf2(password, randomBytes(32).toString('hex'), 600000, 32, 'sha256', () => resolve());
+  });
+}
 
 export function safeMember(user: Record<string, any>) {
   const profile = user.profile && typeof user.profile === 'object' ? user.profile : {};
@@ -227,6 +239,10 @@ export async function authenticate(body: unknown, requestHeaders: Headers) {
       if (!validEmail) {
         return result({ error: 'Enter a valid email address.', field: 'email' }, { status: 400 });
       }
+      // Sign-up has to say an address is taken; limit how fast anyone can ask (security audit L-2).
+      if (body.action === 'check-registration-email' && (await overLimit(payload, `email-check:${clientIp(requestHeaders)}`, 30, 15 * 60))) {
+        return result({ error: TOO_MANY_REQUESTS, field: 'email' }, { status: 429 });
+      }
       const existingMember = await payload.find({
         collection: 'members',
         where: { email: { equals: email } },
@@ -312,11 +328,12 @@ export async function authenticate(body: unknown, requestHeaders: Headers) {
       overrideAccess: true,
     });
     const member = found.docs[0];
+    // Same answer, and roughly the same time, whether or not the account exists (security audit L-2).
+    // Suspension is reported by the Members beforeLogin hook, which Payload runs only after the password matched.
     if (!member?.email) {
-      return result({ error: 'We could not find an account with that email or mobile number.' }, { status: 401 });
+      await simulatePasswordCheck(body.password);
+      return result({ error: INCORRECT_CREDENTIALS }, { status: 401 });
     }
-    if (member.isSuspended === true)
-      return result({ error: 'This account is inactive. Contact support to reactivate it.' }, { status: 403 });
 
     const loggedIn = await payload.login({
       collection: 'members',
@@ -337,8 +354,11 @@ export async function authenticate(body: unknown, requestHeaders: Headers) {
     const failure = error as {
       name?: string;
       message?: string;
+      status?: number;
       data?: { errors?: Array<{ path?: string; label?: string }> };
     };
+    // Raised by the Members beforeLogin hook after the password matched.
+    if (body.action === 'login' && failure.status === 403) return result({ error: INACTIVE_ACCOUNT }, { status: 403 });
     console.error('[auth] action failed:', body.action, error);
     const message = failure.message || 'Authentication failed.';
     const duplicate = body.action === 'register' && /duplicate|already exists/i.test(message);
@@ -356,7 +376,7 @@ export async function authenticate(body: unknown, requestHeaders: Headers) {
           : invalidEmail
             ? 'Enter a valid email address.'
             : credentials
-              ? 'The email or password you entered is incorrect.'
+              ? INCORRECT_CREDENTIALS
               : locked
                 ? 'This account is temporarily locked after too many attempts. Please try again later.'
                 : failure.name === 'ValidationError'

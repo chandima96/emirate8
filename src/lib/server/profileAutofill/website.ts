@@ -1,6 +1,7 @@
 import 'server-only';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { isPrivateAddress, pinnedFetch } from '../safeFetch';
 
 export const WEBSITE_FETCH_TIMEOUT_MS = 20_000;
 
@@ -45,21 +46,7 @@ function prune(value: unknown, depth = 0): unknown {
   return value;
 }
 
-function isPrivateAddress(address: string) {
-  const normalized = address.toLowerCase();
-  if (normalized.startsWith('::ffff:')) {
-    const mapped = normalized.slice('::ffff:'.length);
-    if (isIP(mapped) === 4) return isPrivateAddress(mapped);
-    const hex = mapped.split(':').map((part) => parseInt(part || '0', 16));
-    if (hex.length === 2) return isPrivateAddress(`${hex[0] >> 8}.${hex[0] & 255}.${hex[1] >> 8}.${hex[1] & 255}`);
-  }
-  if (normalized === '::' || normalized === '::1' || normalized.startsWith('fc') || normalized.startsWith('fd') ||
-      /^fe[89ab]/.test(normalized) || normalized.startsWith('ff') || normalized.startsWith('2001:db8:')) return true;
-  const parts = address.split('.').map(Number);
-  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false;
-  return parts[0] === 10 || parts[0] === 127 || parts[0] === 0 || (parts[0] === 169 && parts[1] === 254) ||
-    (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) || (parts[0] === 192 && parts[1] === 168) || parts[0] >= 224;
-}
+// Address checks shared with the listing photo fetcher (security audit L-1).
 
 export async function checkedUrl(raw: string) {
   let url: URL;
@@ -76,7 +63,8 @@ export async function checkedUrl(raw: string) {
 export async function readWebsite(raw: string) {
   let url = await checkedUrl(raw);
   for (let redirects = 0; redirects <= 3; redirects++) {
-    const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(5000), headers: { 'User-Agent': 'Emirate08-ProfileImporter/1.0', Accept: 'text/html,text/plain' } });
+    // pinnedFetch re-checks the address each connection uses, so DNS rebinding cannot bypass checkedUrl.
+    const response = await pinnedFetch(url, { signal: AbortSignal.timeout(5000), headers: { 'User-Agent': 'Emirate08-ProfileImporter/1.0', Accept: 'text/html,text/plain' } });
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       const location = response.headers.get('location');
       if (!location || redirects === 3) throw new Error('The website redirected too many times.');
