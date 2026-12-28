@@ -1729,6 +1729,7 @@ E08.ProfileService = { getProfile: () => ({ portfolios: [] }) };
       desc: 'Describe the property factually. Buyers contact you through the listing — not through details in the text.',
       sections: [
         { id: 'mk-copy', title: 'Title & description', kind: 'generate', fields: ['title', 'description'] },
+        { id: 'mk-seo', title: 'Search & AI visibility', kind: 'seo' },
         { id: 'mk-hl', title: 'Key highlights', optional: true, kind: 'highlights' },
         { id: 'mk-loc', title: 'Location highlights', optional: true, fields: ['locHighlights'] },
         {
@@ -2637,7 +2638,6 @@ E08.ProfileService = { getProfile: () => ({ portfolios: [] }) };
       if (!ok) m.push(r.mode === 'pct' ? 'a percentage' : 'an AED amount');
       if (!r.trigger) m.push('when it is due');
       else if (r.trigger === 'date' && !U.validDate(r.when)) m.push('a valid date');
-      else if (r.trigger === 'construction' && !U.trim1(r.when)) m.push('the construction milestone');
       if (m.length) out[r.id] = 'Add ' + m.join(', ') + '.';
     });
     return out;

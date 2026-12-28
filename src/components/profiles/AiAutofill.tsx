@@ -138,12 +138,64 @@ function collectCandidates(sources: { label: string; suggestions: Record<string,
   return out;
 }
 
-export function AiChatMessage({ loading = false, children }: { loading?: boolean; children: ReactNode }) {
-  return <div className={'aif-chat__bubble' + (loading ? ' aif-chat__bubble--loading' : '')}>
-    <Icon name="stars" />
-    <span>{children}</span>
-    {loading && <span className="aif-chat__typing" aria-hidden="true"><i /><i /><i /></span>}
-  </div>;
+/** The glowing "working" card: a light travels round the border only (Star Border), the label shimmers (Shiny Text). */
+function ThinkingCard({ label, detail, live = false }: { label: ReactNode; detail?: string; live?: boolean }) {
+  const [secs, setSecs] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setSecs((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <div className="aif-think__card">
+      <span className="aif-think__ring" aria-hidden="true" />
+      <span className="aif-think__text" {...(live ? { role: 'status', 'aria-live': 'polite' as const, 'aria-atomic': true } : {})}>
+        <span key={String(label)} className="aif-think__label"><span className="aif-shiny">{label}</span></span>
+        {detail && <small key={detail} className="aif-think__detail">{detail}</small>}
+      </span>
+      <span className="aif-think__time" aria-hidden="true">{secs}s</span>
+    </div>
+  );
+}
+
+/** An assistant message in the listing sidebar. `loading` shows the thinking card; `label`/`title` give it a heading. */
+export function AiChatMessage({ loading = false, label, title, tone, children }: { loading?: boolean; label?: string; title?: ReactNode; tone?: 'error'; children?: ReactNode }) {
+  if (loading) return <ThinkingCard label={children} />;
+  return (
+    <div className={'aif-msg' + (tone === 'error' ? ' aif-msg--error' : '')}>
+      {label && <span className="aif-msg__label">{label}</span>}
+      {title && <strong className="aif-msg__title">{title}</strong>}
+      {children && <div className="aif-msg__body">{children}</div>}
+    </div>
+  );
+}
+
+/** Listing assistant "thinking" state: a glowing card with the live step (shiny text), elapsed time, a compact
+ * step checklist and progress. Patterns: Fabric / ClickUp loading states (Mobbin); Shiny Text + Star Border
+ * (React Bits), re-done in plain CSS so no dependency is added. */
+function AiThinking({ steps, labels, onCancel }: { steps: [StepState, string][]; labels: string[]; onCancel: () => void }) {
+  const active = steps.findIndex(([s]) => s === 'run');
+  const settled = steps.filter(([s]) => s !== 'wait' && s !== 'run').length;
+  const pct = Math.min(96, Math.round(((settled + (active >= 0 ? 0.5 : 0)) / steps.length) * 100));
+  const label = active >= 0 ? labels[active] : 'Processing your resources';
+  const detail = active >= 0 ? steps[active][1] : '';
+  return (
+    <div className="aif-think">
+      <ThinkingCard label={label + '…'} detail={detail} live />
+      <ol className="aif-think__steps" aria-label="Progress">
+        {steps.map(([s], i) => (
+          <li key={i} className={'aif-think__step is-' + s}>
+            <span className="aif-think__dot" aria-hidden="true">{s === 'ok' || s === 'warn' ? <Icon name="check-lg" /> : s === 'skip' ? <Icon name="dash" /> : null}</span>
+            <span>{labels[i]}<span className="sr-only"> — {STEP_LABEL[s]}</span></span>
+          </li>
+        ))}
+      </ol>
+      <div className="aif-think__foot">
+        <span className="aif-think__bar" aria-hidden="true"><i style={{ width: pct + '%' }} /></span>
+        <span className="aif-think__count">Step {Math.min(steps.length, (active >= 0 ? active : settled) + 1)} of {steps.length}</span>
+        <button type="button" className="aif-think__cancel" onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  );
 }
 
 export function AiAutofill({ context, current, onApply, onReview, onUndo, onManual, listingReview, chatReply, id = 'ai-autofill', defaultOpen = false, sidebar = false, onClose }: Props) {
@@ -514,10 +566,10 @@ export function AiAutofill({ context, current, onApply, onReview, onUndo, onManu
               {C.panel}
             </h3>}
             {listingChat && (busy || (!steps && !showReview && !chatReply)) && <div className="aif-hero"><AiOrb3D size={148} busy={busy} /></div>}
+            {listingChat && busy && steps && <AiThinking steps={steps} labels={C.steps} onCancel={cancel} />}
             {listingChat && <div role="status" aria-live="polite" aria-atomic="true">
-              {(steps || showReview) && <AiChatMessage key={busy ? activeStep : 'reply'} loading={busy}>{chatMessage}</AiChatMessage>}
+              {!busy && (steps || showReview) && <AiChatMessage key="reply">{chatMessage}</AiChatMessage>}
             </div>}
-            {listingChat && busy && <button type="button" className="linkish aif-chat__cancel" onClick={cancel}>Cancel</button>}
             {showReview && listingReview && onUndo && <div className="aif-chat__actions">
               {onReview && (listingReview.review > 0 || listingReview.filled > 0) && <button type="button" className="btn btn-sm aif-chat__review" onClick={onReview}>
                 {listingReview.review > 0 ? 'Review suggestions' : 'Review filled fields'}

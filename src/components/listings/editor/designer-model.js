@@ -31,18 +31,35 @@ export function formatListingTitle(d) {
   if (!typeLabel || !purpose) return '';
   const words = (s) => text(s).trim().replace(/\s+/g, ' ').replace(/(^|[\s/-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
   const c = S.ctxOf(d);
+  // Several answers (e.g. a project selling 1, 2 and 3 bedroom units) are all named in the title.
+  const several = (key) => (Array.isArray(d[key + 'Multi']) && d[key + 'Multi'].length > 1 ? d[key + 'Multi'] : null);
+  const list = (items) => (items.length > 1 ? items.slice(0, -1).join(', ') + ' & ' + items[items.length - 1] : items[0] || '');
   let beds = '';
-  if (c.resUnit) {
+  const bedChoices = c.resUnit ? several('bedrooms') : null;
+  if (bedChoices) {
+    const nums = [...new Set(bedChoices.filter((v) => v !== 'studio').map((v) => decimal(v)).filter((n) => n !== ''))].sort((a, b) => a - b);
+    const parts = [...(bedChoices.includes('studio') ? ['Studio'] : []), ...nums.map(String)];
+    beds = nums.length ? `${list(parts)} Bedroom` : 'Studio';
+  } else if (c.resUnit) {
     if (d.bedrooms === 'studio') beds = 'Studio';
     else {
       const n = decimal(d.bedrooms === 'custom' ? d.bedroomsCustom : d.bedrooms);
       if (n !== '') beds = `${n} Bedroom`;
     }
   }
+  // Several unit sizes or types read as plural: "1, 2 & 3 Bedroom Apartments", "Villas & Townhouses".
+  const plural = (s) => s.replace(/(\w+)$/, (w) => (/(s|x|sh|ch)$/i.test(w) ? w + 'es' : w + 's'));
+  const typeChoices = (several('ptype') || []).map((t) => S.PTYPE_LABEL[t]).filter(Boolean);
+  const typeText =
+    typeChoices.length > 1 && typeChoices.length <= 3
+      ? list(typeChoices.map((t) => plural(words(t))))
+      : bedChoices
+        ? plural(words(typeLabel))
+        : words(typeLabel);
   const building = words(d.proposing ? d.propName : d.buildingName);
   const community = words(d.communityId);
   const sameName = building && community && (building.toLowerCase().includes(community.toLowerCase()) || community.toLowerCase().includes(building.toLowerCase()));
-  const head = [beds, words(typeLabel), 'for', purpose].filter(Boolean).join(' ');
+  const head = [beds, typeText, 'for', purpose].filter(Boolean).join(' ');
   const full = [building, sameName ? '' : community].filter(Boolean).join(', ');
   const short = building || community;
   for (const place of [full, short, '']) {
@@ -147,6 +164,9 @@ export function hydrateEditor(l) {
   };
 }
 
+/** Public "when due" text for milestones without a date (the free-text "Due details" field was removed). */
+const DUE_LABEL = { booking: 'On booking', construction: 'During construction', handover: 'On handover', post: 'Post-handover' };
+
 export function editorState(l) {
   const e = hydrateEditor(l).editor;
   return {
@@ -201,7 +221,7 @@ export function projectListing(l) {
             ? 'handover'
             : 'construction',
     pct: m.mode === 'pct' ? decimal(m.value) : money(d.unitPrice) > 0 ? (money(m.value) / money(d.unitPrice)) * 100 : 0,
-    due: m.when || m.trigger,
+    due: m.trigger === 'date' ? m.when || '' : DUE_LABEL[m.trigger] || '',
   }));
   const amen = Object.entries(st.amen || {})
     .filter(([, a]) => a.selected !== false)

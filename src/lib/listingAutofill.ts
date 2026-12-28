@@ -72,7 +72,7 @@ export const LISTING_AI_HINTS: Record<string, string> = {
   street: 'Street name or address line, only when stated.',
   mapLocation: 'Only an exact Google Maps URL explicitly present in the source for this property. Never create or infer one.',
   // Size & layout
-  bedrooms: 'Bedrooms of the advertised unit. "Studio, 1 & 2 bedroom apartments" gives ["studio","1","2"].',
+  bedrooms: 'Bedrooms of the advertised unit. When the source is a project or development page offering several unit types, return every bedroom type it offers, not only the first or cheapest: "Studio, 1 & 2 bedroom apartments" gives ["studio","1","2"]; "1, 2 and 3 BR from AED 900K" gives ["1","2","3"]. Check unit-type tables, floor-plan lists and price-from lines.',
   bathrooms: 'Bathrooms of the advertised unit, only when stated.',
   parking: 'Number of parking spaces for the unit, only when a number is stated ("six covered parking slots" gives 6, "2 Parking" gives 2). "Allocated Covered Parking" or "Parking Spaces" without a number are amenities, not this field.',
   extraRooms: 'Maid\'s room, study and driver\'s room stated for this unit, e.g. "4BR + Maid\'s", "5 Beds + Maid", "Maids Room", "Study Room", "a dedicated study". One row per room.',
@@ -391,6 +391,64 @@ function cleanMilestones(value: unknown) {
     }];
   });
   return rows.length ? rows : null;
+}
+
+type MilestoneRow = { id: string; name: string; mode: string; value: string; trigger: string; when: string };
+const STAGE_RANK: Record<string, number> = { booking: 0, date: 1, construction: 1, handover: 2, post: 3 };
+const STAGE_NAME: Record<string, string> = { booking: 'On booking', date: 'Instalment', construction: 'During construction', handover: 'On handover', post: 'Post-handover' };
+const bpText = (bp: number) => String(Number((bp / 100).toFixed(2)));
+
+/**
+ * Makes an AI-written payment schedule pass the editor's checks, so autofill never leaves the schedule in
+ * error: one booking row, first; "On a date" rows without a valid date become construction rows; AED rows
+ * become percentages of the unit price when it is known; percentages have at most two decimals and total
+ * exactly 100% — a shortfall is the balance due on handover, an overshoot is scaled back proportionally.
+ */
+export function balanceMilestones(input: MilestoneRow[], unitPrice?: unknown): MilestoneRow[] {
+  const U = S.util;
+  const price = U.parseMoney(String(unitPrice ?? ''));
+  const okPrice = price != null && !Number.isNaN(price) && price > 0;
+  let seenBooking = false;
+  const rows = input
+    .map((row) => {
+      const r = { ...row, name: String(row.name ?? '').trim(), value: String(row.value ?? '').replace(/[%,\s]|AED/gi, '') };
+      if (!STAGE_RANK.hasOwnProperty(r.trigger) || (r.trigger === 'date' && !U.validDate(r.when))) r.trigger = 'construction';
+      if (r.trigger === 'booking') {
+        if (seenBooking) r.trigger = 'construction';
+        seenBooking = true;
+      }
+      if (r.trigger !== 'date') r.when = '';
+      if (!r.name) r.name = STAGE_NAME[r.trigger];
+      const n = Number(r.value);
+      if (!(n > 0)) return null;
+      if (r.mode === 'aed' && okPrice) {
+        const fils = U.parseMoney(n.toFixed(2));
+        return { ...r, mode: 'pct', bp: Math.round((fils * 10000) / price) };
+      }
+      return r.mode === 'aed' ? { ...r, bp: NaN, value: String(Number(n.toFixed(2))) } : { ...r, mode: 'pct', bp: Math.round(n * 100) };
+    })
+    .filter((r): r is MilestoneRow & { bp: number } => !!r && (r.mode === 'aed' || r.bp > 0))
+    .map((r, i) => ({ r, i }))
+    .sort((a, b) => STAGE_RANK[a.r.trigger] - STAGE_RANK[b.r.trigger] || a.i - b.i)
+    .map(({ r }) => r);
+
+  // With AED rows and no unit price yet the total can't be checked here; the editor asks for the price.
+  if (rows.length && rows.every((r) => r.mode === 'pct')) {
+    const sum = rows.reduce((s, r) => s + r.bp, 0);
+    if (sum < 10000) {
+      const handover = rows.findIndex((r) => r.trigger === 'handover');
+      if (handover >= 0) rows[handover].bp += 10000 - sum;
+      else {
+        const at = rows.findIndex((r) => r.trigger === 'post');
+        rows.splice(at < 0 ? rows.length : at, 0, { id: 'ai-ms-balance', name: 'On handover', mode: 'pct', value: '', trigger: 'handover', when: '', bp: 10000 - sum });
+      }
+    } else if (sum > 10000) {
+      for (const r of rows) r.bp = Math.max(1, Math.round((r.bp * 10000) / sum));
+      const largest = rows.reduce((a, r, i) => (r.bp > rows[a].bp ? i : a), 0);
+      rows[largest].bp += 10000 - rows.reduce((s, r) => s + r.bp, 0);
+    }
+  }
+  return rows.map(({ bp, ...r }) => (r.mode === 'pct' ? { ...r, value: bpText(bp) } : r));
 }
 
 export function cleanListingSuggestions(input: unknown, opts: { allowPrivate?: boolean } = {}) {

@@ -37,7 +37,7 @@ import { formatListingTitle, hydrateEditor, projectListing, validateEditorStep, 
 import { publicListing } from '@/lib/publicListing';
 import { PreviewModal } from './PreviewModal';
 import { finishListingAutofill, hasPublished } from '@/lib/listingPublication';
-import { LISTING_AI_PRIVATE_FIELDS } from '@/lib/listingAutofill';
+import { balanceMilestones, LISTING_AI_PRIVATE_FIELDS } from '@/lib/listingAutofill';
 import { readAiResponse } from '@/components/ai/AiCredits';
 import { BrokerPicker } from './BrokerPicker';
 import { ListingAiSidebar, useListingAiSidebar } from './ListingAiSidebar';
@@ -269,6 +269,8 @@ export function ListingEditor({ id = undefined }) {
   const aiChanges: Record<string, AiChange> = aiState.changes || {};
   const aiAmenChanges: Record<string, AiChange> = aiState.amen || {};
   const aiPlanChange: AiChange | null = aiState.plan || null;
+  // The listing's `seo` block (SEO title, meta description, FAQ) as it was before the SEO assistant wrote it.
+  const aiSeoChange: AiChange | null = aiState.seo || null;
   const aiSuggestions: Record<string, AiSuggestion> = aiState.suggestions || {};
   // Which wizard step each AI-fillable answer lives on.
   const stepFor: Record<string, number> = { purpose: 1, category: 1, ptype: 1, devStatus: 1, stage: 1, txn: 1, emirate: 2, communityId: 2, subcommunity: 2, mapLocation: 2, buildingName: 2, developer: 2, street: 2, bedrooms: 3, bathrooms: 3, parking: 3, unitArea: 3, builtUpArea: 3, plotArea: 3, floorBand: 3, amenities: 3, furnishing: 3, condition: 3, occupancy: 3, completionYear: 3, handoverQ: 3, handoverY: 3, tenure: 3, askingPrice: 4, possession: 4, unitPrice: 4, annualRent: 4, serviceCharge: 4, serviceBasis: 4, title: 5, description: 5, locHighlights: 5 };
@@ -276,9 +278,9 @@ export function ListingEditor({ id = undefined }) {
     const n = stepFor[key] || (S.STEP_OF[key.replace(/(Max|Multi)$/, '')] ?? 0) + 1;
     return n === STEPS ? reviewStep : n;
   };
-  const patchAi = (field: 'changes' | 'amen' | 'plan' | 'suggestions', next: any) => {
+  const patchAi = (field: 'changes' | 'amen' | 'plan' | 'suggestions' | 'seo', next: any) => {
     const patch = (current) => {
-      const value = typeof next === 'function' ? next(current[field] || (field === 'plan' ? null : {})) : next;
+      const value = typeof next === 'function' ? next(current[field] || (field === 'plan' || field === 'seo' ? null : {})) : next;
       return { ...current, [field]: value };
     };
     if (publishedOnce) setSessionReview(patch);
@@ -301,9 +303,12 @@ export function ListingEditor({ id = undefined }) {
   const [seoIssues, setSeoIssues] = useState<string[]>([]);
   const seoQueued = useRef(false);
   const seoRunning = useRef(false);
+  // Bumped by "Undo AI changes" so an SEO run still in flight is discarded instead of landing afterwards.
+  const seoGeneration = useRef(0);
   const runSeo = async () => {
     if (seoRunning.current) return;
     seoRunning.current = true;
+    const generation = seoGeneration.current;
     setSeoBusy(true);
     setSeoError('');
     setSeoReply('');
@@ -315,9 +320,12 @@ export function ListingEditor({ id = undefined }) {
         body: JSON.stringify({ listing: projectListing(clone(Lref.current)) }),
       });
       const out = await readAiResponse(response);
+      if (generation !== seoGeneration.current) return;
       if (!response.ok) throw new Error(out.error || 'SEO could not be written.');
       if (hasPublished(savedRef.current) || hasPublished(Lref.current)) {
+        const before = Lref.current.seo;
         setField('seo', out.seo);
+        patchAi('seo', (current: AiChange | null) => ({ before: current ? current.before : before, applied: out.seo }));
         setSeoIssues(Array.isArray(out.issues) ? out.issues : []);
         setSeoReply('The meta description and FAQ are ready in Marketing.');
         return;
@@ -338,7 +346,8 @@ export function ListingEditor({ id = undefined }) {
         const ai = next.editor?.ai || {};
         const changes = { ...(ai.changes || {}) };
         for (const [k, v] of Object.entries(fills)) changes[k] = { before: changes[k]?.before ?? prev.editor.d[k], applied: v };
-        return setIn(next, 'editor.ai', { ...ai, changes, suggestions: { ...(ai.suggestions || {}), ...pending } });
+        const seo = { before: ai.seo ? ai.seo.before : prev.seo, applied: out.seo };
+        return setIn(next, 'editor.ai', { ...ai, changes, seo, suggestions: { ...(ai.suggestions || {}), ...pending } });
       });
       setSeoIssues(Array.isArray(out.issues) ? out.issues : []);
       setSeoReply(
@@ -347,7 +356,7 @@ export function ListingEditor({ id = undefined }) {
           : 'The meta description and FAQ are ready in Marketing.',
       );
     } catch (error) {
-      setSeoError(userMessage(error, 'SEO could not be written.'));
+      if (generation === seoGeneration.current) setSeoError(userMessage(error, 'SEO could not be written.'));
     } finally {
       seoRunning.current = false;
       setSeoBusy(false);
@@ -852,6 +861,9 @@ export function ListingEditor({ id = undefined }) {
     ed.set('editor.d', data);
     ed.set('editor.amen', amenities);
     if (planChange !== previousPlanChange) {
+      // The AI's schedule is balanced so it passes the checks: one booking row, valid dates, 100% in total.
+      milestones = balanceMilestones(milestones || [], data.unitPrice);
+      planChange = { before: planChange.before, applied: milestones };
       ed.set('editor.milestones', milestones);
       setAiPlanChange(planChange);
     }
@@ -899,6 +911,15 @@ export function ListingEditor({ id = undefined }) {
     ed.set('editor.amen', amenities);
     if (aiPlanChange && JSON.stringify(next.editor.milestones) === JSON.stringify(aiPlanChange.applied))
       ed.set('editor.milestones', aiPlanChange.before || []);
+    // SEO title, meta description and FAQ go back too, unless the user has edited them since.
+    if (aiSeoChange && JSON.stringify(next.seo) === JSON.stringify(aiSeoChange.applied)) ed.set('seo', aiSeoChange.before);
+    seoGeneration.current++;
+    seoQueued.current = false;
+    setSeoBusy(false);
+    setSeoReply('');
+    setSeoError('');
+    setSeoIssues([]);
+    patchAi('seo', null);
     setAiPlanChange(null);
     setAiAmenChanges({});
     setAiChanges({});
@@ -1291,13 +1312,12 @@ export function ListingEditor({ id = undefined }) {
         chatReply={seoBusy ? (
           <AiChatMessage loading>Writing your SEO title, meta description and FAQ…</AiChatMessage>
         ) : seoError ? (
-          <AiChatMessage>
+          <AiChatMessage tone="error" label="SEO copy">
             {seoError}{' '}
             <button type="button" className="underline" onClick={() => void runSeo()}>Try again</button>
           </AiChatMessage>
         ) : seoReply ? (
-          <AiChatMessage>
-            {L.seo?.title && <>SEO title <strong className="block">{L.seo.title}</strong></>}
+          <AiChatMessage label={L.seo?.title ? 'SEO title' : 'SEO copy'} title={L.seo?.title || undefined}>
             {seoReply}
           </AiChatMessage>
         ) : null}

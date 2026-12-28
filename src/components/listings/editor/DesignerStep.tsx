@@ -7,6 +7,7 @@ import { Icon } from '@/components/ui/Icon';
 import { listingSchema as S } from './designer-schema';
 import { DesignerField } from './DesignerFields';
 import { VideoManager } from './VideoManager';
+import { SeoAssistant } from './SeoAssistant';
 import { StepMedia } from './StepMedia';
 import { StepReview } from './StepsMore';
 import {
@@ -128,6 +129,7 @@ export function DesignerStep({ ed, step, preview, ready }) {
             )}
             {['cheques', 'extra'].includes(section.kind) && <TermsWidget ed={ed} kind={section.kind} />}
             {['generate', 'highlights'].includes(section.kind) && <MarketingWidget ed={ed} kind={section.kind} />}
+            {section.kind === 'seo' && <SeoAssistant ed={ed} />}
             {section.kind === 'doc' && <PrivateDocument name={section.doc} ed={ed} />}
             {['broker', 'contact', 'precisionNote'].includes(section.kind) && (
               <ProfileWidget ed={ed} kind={section.kind} />

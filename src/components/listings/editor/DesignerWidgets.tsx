@@ -10,7 +10,6 @@ import { uid } from '@/lib/utils';
 import { listingSchema as S } from './designer-schema';
 import { editorState } from './designer-model';
 import { BuildingPicker } from './AutofillWidgets';
-import { SeoAssistant } from './SeoAssistant';
 import { BrokerPicker } from './BrokerPicker';
 
 const U = S.util;
@@ -485,12 +484,12 @@ export function MilestonesWidget({ ed }) {
                 <option value="post">Post-handover</option>
               </select>
             </Field>
-            {['date', 'construction', 'post'].includes(r.trigger) && (
-              <Field id={'ms-when-' + r.id} label={r.trigger === 'date' ? 'Due date' : 'Due details'} value={r.when}>
+            {r.trigger === 'date' && (
+              <Field id={'ms-when-' + r.id} label="Due date" value={r.when}>
                 <input
                   id={'ms-when-' + r.id}
                   className="input"
-                  type={r.trigger === 'date' ? 'date' : 'text'}
+                  type="date"
                   value={r.when || ''}
                   onChange={(e) => change(r.id, 'when', e.target.value)}
                 />
@@ -744,10 +743,17 @@ export function MarketingWidget({ ed, kind }) {
     d = l.editor.d;
   if (kind === 'generate')
     return (
-      <div className="mb-4">
+      <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-mist/60 px-4 py-3">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white text-[#4f46e5] shadow-sm" aria-hidden="true">
+          <Icon name="magic" />
+        </span>
+        <p className="min-w-[12rem] flex-1 text-xs leading-relaxed text-muted">
+          <span className="block text-[13px] font-semibold text-ink">Draft from property details</span>
+          A factual title and description from what you entered, including building facts. Edit it before publishing.
+        </p>
         <button
           type="button"
-          className="btn btn-outline btn-sm"
+          className="btn btn-outline btn-sm bg-white"
           onClick={async () => {
             if (
               (d.title || d.description) &&
@@ -763,14 +769,8 @@ export function MarketingWidget({ ed, kind }) {
             ed.set('editor.d', { ...d, title: title.slice(0, 100), description });
           }}
         >
-          <Icon name="magic" />
-          Generate from property details
+          Generate copy
         </button>
-        <p className="mt-2 text-xs text-muted">
-          Drafts a factual title and description from the details you entered, including building facts. Edit it before
-          publishing.
-        </p>
-        <SeoAssistant ed={ed} />
       </div>
     );
   const rows = l.highlights || [];
