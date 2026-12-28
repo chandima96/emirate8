@@ -1,6 +1,7 @@
 /*
  * Property search rules shared by the server (initial HTML, landing pages) and the browser (live
- * filtering), so both render the same results for the same URL.
+ * filtering), so both render the same results for the same URL. Saved-search alerts (B1) use the same
+ * rules, so an alert never names a listing the search page would not show.
  */
 import { slugify } from './utils';
 
@@ -29,6 +30,61 @@ export function maxOptions(purpose: string): [number | '', string][] {
   return [['', 'Any price']];
 }
 
+/** Price floors, per purpose like the ceilings. */
+export function minOptions(purpose: string): [number | '', string][] {
+  if (purpose === 'rent')
+    return [
+      ['', 'No minimum'],
+      [50000, 'From AED 50k /yr'],
+      [100000, 'From AED 100k /yr'],
+      [200000, 'From AED 200k /yr'],
+      [300000, 'From AED 300k /yr'],
+    ];
+  if (purpose === 'sale')
+    return [
+      ['', 'No minimum'],
+      [500000, 'From AED 500k'],
+      [1000000, 'From AED 1M'],
+      [2000000, 'From AED 2M'],
+      [3000000, 'From AED 3M'],
+      [5000000, 'From AED 5M'],
+      [10000000, 'From AED 10M'],
+    ];
+  return [['', 'No minimum']];
+}
+
+export const BED_OPTIONS: [string, string][] = [
+  ['', 'Any beds'],
+  ['0', 'Studio'],
+  ['1', '1 bed'],
+  ['2', '2 beds'],
+  ['3', '3 beds'],
+  ['4', '4+ beds'],
+];
+
+/** Bathrooms are a minimum (“2+”). */
+export const BATH_OPTIONS: [string, string][] = [
+  ['', 'Any baths'],
+  ['1', '1+ baths'],
+  ['2', '2+ baths'],
+  ['3', '3+ baths'],
+  ['4', '4+ baths'],
+];
+
+/** URL values for furnishing, and the labels the listing editor stores (several are joined by “ / ”). */
+export const FURNISHING_OPTIONS: [string, string][] = [
+  ['', 'Any furnishing'],
+  ['furnished', 'Furnished'],
+  ['partly', 'Partly furnished'],
+  ['unfurnished', 'Unfurnished'],
+];
+
+/** “Handover by” years: this year and the next six (Dubai time is close enough for a year list). */
+export function handoverYears(now = new Date()) {
+  const first = now.getUTCFullYear();
+  return Array.from({ length: 7 }, (_, i) => String(first + i));
+}
+
 const time = (l: any) => {
   const t = new Date(l.createdAt || 0).getTime();
   return Number.isFinite(t) ? t : 0;
@@ -42,14 +98,49 @@ export const SORTS: Record<string, (a: any, b: any) => number> = {
   priceDesc: (a, b) => (Number(b.price) || 0) - (Number(a.price) || 0),
 };
 
-export const URL_KEYS = ['purpose', 'q', 'type', 'completion', 'max', 'sort', 'page'] as const;
+export const URL_KEYS = [
+  'purpose',
+  'q',
+  'type',
+  'completion',
+  'beds',
+  'baths',
+  'min',
+  'max',
+  'minSize',
+  'maxSize',
+  'community',
+  'furnishing',
+  'handover',
+  'developer',
+  'amenities',
+  'sort',
+  'page',
+] as const;
+
+/** The keys that define which listings match (everything but sort order and page): what a saved search keeps. */
+export const MATCH_KEYS = URL_KEYS.filter((k) => k !== 'sort' && k !== 'page');
 
 export type SearchFilters = {
   purpose: 'all' | 'sale' | 'rent';
   q: string;
   type: string;
   completion: string;
+  beds: string;
+  baths: string;
+  min: string;
   max: string;
+  minSize: string;
+  maxSize: string;
+  /** Area slug (matches the listing's area, community or sub-community). */
+  community: string;
+  furnishing: string;
+  /** “Handover by” year. */
+  handover: string;
+  /** Developer slug. */
+  developer: string;
+  /** Searchable amenity keys (AmenityDefinitions with `searchable` ticked). */
+  amenities: string[];
   sort: string;
   page: number;
 };
@@ -66,20 +157,37 @@ export function paramReader(params: Record<string, string | string[] | undefined
   };
 }
 
-/** Reads the filters from the URL (the source of truth), sanitising the price ceiling for the purpose. */
+const oneOf = (value: string, options: [string | number, string][]) =>
+  options.some((x) => String(x[0]) === value) ? value : '';
+const wholeNumber = (value: string | null) => {
+  const n = Math.floor(Number(value));
+  return Number.isFinite(n) && n > 0 && n < 1e7 ? String(n) : '';
+};
+const slugParam = (value: string | null) => (value && /^[a-z0-9-]{1,80}$/.test(value) ? value : '');
+
+/** Reads the filters from the URL (the source of truth), sanitising each value. */
 export function fromParams(sp: ParamReader): SearchFilters {
   const rawPurpose = sp.get('purpose');
   const purpose = rawPurpose === 'sale' || rawPurpose === 'rent' ? rawPurpose : 'all';
-  const maxRaw = sp.get('max') || '';
-  const max = maxOptions(purpose).some((x) => String(x[0]) === maxRaw) ? maxRaw : '';
   const sort = sp.get('sort') || '';
   const page = Math.floor(Number(sp.get('page')));
+  const handover = sp.get('handover') || '';
   return {
     purpose,
-    q: sp.get('q') || '',
-    type: sp.get('type') || '',
-    completion: sp.get('completion') || '',
-    max,
+    q: (sp.get('q') || '').slice(0, 120),
+    type: (sp.get('type') || '').slice(0, 60),
+    completion: oneOf(sp.get('completion') || '', [['ready', ''], ['offplan', '']]),
+    beds: oneOf(sp.get('beds') || '', BED_OPTIONS),
+    baths: oneOf(sp.get('baths') || '', BATH_OPTIONS),
+    min: oneOf(sp.get('min') || '', minOptions(purpose)),
+    max: oneOf(sp.get('max') || '', maxOptions(purpose)),
+    minSize: wholeNumber(sp.get('minSize')),
+    maxSize: wholeNumber(sp.get('maxSize')),
+    community: slugParam(sp.get('community')),
+    furnishing: oneOf(sp.get('furnishing') || '', FURNISHING_OPTIONS),
+    handover: /^20\d\d$/.test(handover) ? handover : '',
+    developer: slugParam(sp.get('developer')),
+    amenities: [...new Set((sp.get('amenities') || '').split(',').map((a) => slugParam(a.trim())).filter(Boolean))].slice(0, 12),
     sort: SORTS[sort] ? sort : 'newest',
     page: Number.isFinite(page) && page > 1 ? page : 1,
   };
@@ -89,7 +197,8 @@ export function fromParams(sp: ParamReader): SearchFilters {
 export function filterQuery(f: Partial<SearchFilters>) {
   const url = new URLSearchParams();
   URL_KEYS.forEach((k) => {
-    const v = f[k];
+    const raw = f[k];
+    const v = Array.isArray(raw) ? raw.join(',') : raw;
     if (!v || v === 'all' || (k === 'sort' && v === 'newest') || (k === 'page' && Number(v) <= 1)) return;
     url.set(k, String(v));
   });
@@ -97,36 +206,140 @@ export function filterQuery(f: Partial<SearchFilters>) {
   return s ? '?' + s : '';
 }
 
+/** True when any filter beyond purpose and page is set (those pages are not indexed). */
+export function isFaceted(f: SearchFilters) {
+  return f.sort !== 'newest' || MATCH_KEYS.some((k) => k !== 'purpose' && (Array.isArray(f[k]) ? f[k].length : f[k]));
+}
+
+/** True when the search narrows the results at all (used to offer “Save search”). */
+export function hasMatchFilters(f: SearchFilters) {
+  return MATCH_KEYS.some((k) => (Array.isArray(f[k]) ? f[k].length : f[k] && f[k] !== 'all'));
+}
+
 /** Same rule as the client store's `isPublic`: published, visible, and the broker profile is public. */
 export function isPublicListing(l: any) {
   return l?.status === 'published' && l.display?.visible !== false && (!l.broker || l.broker.isPublic !== false);
 }
 
-export function searchListings(list: any[], f: SearchFilters, beds = '') {
+/** The developer a listing names (off-plan project developer, or the developer account that owns it). */
+export function listingDeveloper(l: any) {
+  return String(l?.developer || l?.offplan?.developer || l?.owner?.name || '').trim();
+}
+
+/** Handover year: off-plan handover (“Q4 2027”), handover date, or the completion year of a ready building. */
+export function handoverYear(l: any) {
+  for (const value of [l?.offplan?.handover, l?.handover, l?.handoverDate, l?.completionYear]) {
+    const m = /(20\d\d)/.exec(String(value || ''));
+    if (m) return Number(m[1]);
+  }
+  return null;
+}
+
+const norm = (value: any) => String(value || '').trim().toLowerCase();
+const num = (value: any) => (value === '' || value == null ? NaN : Number(value));
+
+export type SearchOptions = {
+  /** Searchable amenity key → label, from AmenityDefinitions. */
+  amenityLabels?: Record<string, string>;
+};
+
+/** Whether one listing matches the filters (not counting `isPublicListing`). */
+export function matchesFilters(n: any, f: SearchFilters, options: SearchOptions = {}) {
   const s = f.q.toLowerCase();
-  return list
-    .filter((n) => {
-      if (!isPublicListing(n)) return false;
-      if (f.purpose !== 'all' && n.purpose !== f.purpose) return false;
-      if (f.type && n.type !== f.type) return false;
-      if (f.completion && n.completion !== f.completion) return false;
-      if (beds !== '') {
-        const b = +beds;
-        if (b >= 4 ? Number(n.beds) < 4 : Number(n.beds) !== b) return false;
-      }
-      if (f.max && Number(n.price) > +f.max) return false;
-      if (
-        s &&
-        [n.title, n.area, n.emirate, n.type, n.building, n.broker?.name]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase()
-          .indexOf(s) < 0
-      )
-        return false;
-      return true;
-    })
-    .sort(SORTS[f.sort] || SORTS.newest);
+  if (f.purpose !== 'all' && n.purpose !== f.purpose) return false;
+  if (f.type && n.type !== f.type) return false;
+  if (f.completion && n.completion !== f.completion) return false;
+  if (f.beds !== '') {
+    const b = +f.beds;
+    const low = num(n.beds);
+    const high = Number.isFinite(num(n.bedsMax)) ? num(n.bedsMax) : low;
+    if (!Number.isFinite(low)) return false;
+    if (b >= 4 ? high < 4 : b < low || b > high) return false;
+  }
+  if (f.baths) {
+    const high = Math.max(num(n.baths) || 0, num(n.bathsMax) || 0);
+    if (high < +f.baths) return false;
+  }
+  if (f.min || f.max) {
+    const price = num(n.price);
+    const top = Number.isFinite(num(n.priceMax)) ? num(n.priceMax) : price;
+    // Price on request (no public price) cannot be compared with a budget.
+    if (!Number.isFinite(price)) return false;
+    if (f.max && price > +f.max) return false;
+    if (f.min && top < +f.min) return false;
+  }
+  if (f.minSize || f.maxSize) {
+    const size = num(n.size);
+    const top = Number.isFinite(num(n.sizeMax)) ? num(n.sizeMax) : size;
+    if (!Number.isFinite(size)) return false;
+    if (f.maxSize && size > +f.maxSize) return false;
+    if (f.minSize && top < +f.minSize) return false;
+  }
+  if (f.community && ![n.area, n.community, n.subcommunity].some((v) => v && areaSlug(String(v)) === f.community)) return false;
+  if (f.furnishing) {
+    const label = norm(FURNISHING_OPTIONS.find((o) => o[0] === f.furnishing)?.[1]);
+    if (!String(n.furnishing || '').split('/').map(norm).includes(label)) return false;
+  }
+  if (f.handover) {
+    const year = handoverYear(n);
+    if (!year || year > +f.handover) return false;
+  }
+  if (f.developer && slugify(listingDeveloper(n)) !== f.developer) return false;
+  if (f.amenities.length) {
+    const have = new Set((n.amenities || []).flatMap((a: any) => [slugify(String(a)), norm(a)]));
+    const labels = options.amenityLabels || {};
+    if (!f.amenities.every((key) => have.has(key) || (labels[key] && have.has(norm(labels[key]))))) return false;
+  }
+  if (
+    s &&
+    [n.title, n.area, n.community, n.emirate, n.type, n.building, n.broker?.name]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase()
+      .indexOf(s) < 0
+  )
+    return false;
+  return true;
+}
+
+export function searchListings(list: any[], f: SearchFilters, options: SearchOptions = {}) {
+  return list.filter((n) => isPublicListing(n) && matchesFilters(n, f, options)).sort(SORTS[f.sort] || SORTS.newest);
+}
+
+/** Distinct developers named by public listings, for the developer filter. */
+export function listingDevelopers(list: any[]) {
+  const developers = new Map<string, { name: string; slug: string; count: number }>();
+  list.filter(isPublicListing).forEach((l) => {
+    const name = listingDeveloper(l);
+    if (!name) return;
+    const slug = slugify(name);
+    const entry = developers.get(slug) || { name, slug, count: 0 };
+    entry.count += 1;
+    developers.set(slug, entry);
+  });
+  return [...developers.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** A short human summary of a filter set (“2 beds · Dubai Marina · up to AED 3M”), for saved searches. */
+export function describeFilters(f: SearchFilters, names: { community?: string; developer?: string; amenities?: string[] } = {}) {
+  const price = (v: string) => (+v >= 1e6 ? `${+v / 1e6}M` : `${Math.round(+v / 1e3)}k`);
+  return [
+    f.purpose === 'rent' ? 'For rent' : f.purpose === 'sale' ? 'For sale' : '',
+    f.type,
+    f.completion === 'offplan' ? 'Off-plan' : f.completion === 'ready' ? 'Ready' : '',
+    BED_OPTIONS.find((o) => o[0] === f.beds && f.beds !== '')?.[1] || '',
+    BATH_OPTIONS.find((o) => o[0] === f.baths && f.baths !== '')?.[1] || '',
+    names.community || (f.community ? f.community.replace(/-/g, ' ') : ''),
+    f.q ? `“${f.q}”` : '',
+    f.min && f.max ? `AED ${price(f.min)}–${price(f.max)}` : f.min ? `from AED ${price(f.min)}` : f.max ? `up to AED ${price(f.max)}` : '',
+    f.minSize && f.maxSize ? `${f.minSize}–${f.maxSize} sq ft` : f.minSize ? `${f.minSize}+ sq ft` : f.maxSize ? `up to ${f.maxSize} sq ft` : '',
+    FURNISHING_OPTIONS.find((o) => o[0] === f.furnishing && f.furnishing)?.[1] || '',
+    f.handover ? `handover by ${f.handover}` : '',
+    names.developer || (f.developer ? f.developer.replace(/-/g, ' ') : ''),
+    ...(names.amenities || f.amenities.map((a) => a.replace(/-/g, ' '))),
+  ]
+    .filter(Boolean)
+    .join(' · ') || 'All properties';
 }
 
 export function pageCount(total: number) {

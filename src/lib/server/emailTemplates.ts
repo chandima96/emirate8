@@ -191,3 +191,64 @@ export function contactMessageEmail({ name, email, topic, message, page }: { nam
     }),
   };
 }
+
+/** Saved-search alert (B1): new or reduced listings for one saved search. Sent only with email consent. */
+export function savedSearchAlertEmail({
+  name,
+  searchName,
+  searchUrl,
+  manageUrl,
+  matches,
+  more = 0,
+}: {
+  name: string;
+  searchName: string;
+  searchUrl: string;
+  manageUrl: string;
+  matches: { title: string; url: string; price?: number; purpose?: string; area?: string; reason: 'new' | 'price' }[];
+  more?: number;
+}) {
+  const first = escapeHtml((name || '').trim().split(/\s+/)[0] || 'there');
+  const search = escapeHtml(searchName);
+  const price = (m: (typeof matches)[number]) =>
+    Number(m.price) > 0 ? `AED ${Number(m.price).toLocaleString('en-AE')}${m.purpose === 'rent' ? ' /yr' : ''}` : 'Price on request';
+  const subject =
+    matches.length === 1
+      ? `${matches[0].reason === 'price' ? 'Price reduced' : 'New match'}: ${matches[0].title}`
+      : `${matches.length + more} new matches for “${searchName}”`;
+  const rows = matches
+    .map(
+      (m) => `
+        <tr><td style="padding:14px 0;border-top:1px solid ${LINE};">
+          <p style="margin:0 0 2px;font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:${m.reason === 'price' ? '#3f7a52' : MUTED};">${m.reason === 'price' ? 'Price reduced' : 'New listing'}</p>
+          <a href="${escapeHtml(m.url)}" style="font-size:15px;font-weight:600;color:${INK};text-decoration:none;">${escapeHtml(m.title)}</a>
+          <p style="margin:2px 0 0;font-size:13px;color:${MUTED};">${escapeHtml(price(m))}${m.area ? ' · ' + escapeHtml(m.area) : ''}</p>
+        </td></tr>`,
+    )
+    .join('');
+  const text = [
+    `Hi ${first},`,
+    '',
+    `New and reduced properties for your saved search "${searchName}":`,
+    '',
+    ...matches.map((m) => `${m.reason === 'price' ? '[Price reduced] ' : ''}${m.title} — ${price(m)}\n${m.url}`),
+    more ? `\n…and ${more} more: ${searchUrl}` : `\nSee all results: ${searchUrl}`,
+    '',
+    `Change or turn off these emails: ${manageUrl}`,
+  ].join('\n');
+  return {
+    subject,
+    text,
+    html: layout({
+      preheader: `${matches.length + more} update${matches.length + more === 1 ? '' : 's'} for “${searchName}”`,
+      footer: 'You received this email because you turned on email alerts for a saved search on Emirate08.',
+      body: `
+        <h1 style="margin:0 0 8px;font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:600;">Your saved search: ${search}</h1>
+        <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:${MUTED};">Hi ${first}, these properties match your search.</p>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>
+        ${more ? `<p style="margin:8px 0 0;font-size:13px;color:${MUTED};">…and ${more} more.</p>` : ''}
+        <a href="${escapeHtml(searchUrl)}" style="display:inline-block;margin-top:20px;background:${INK};color:#FFFFFF;text-decoration:none;font-size:14px;font-weight:600;padding:12px 20px;border-radius:8px;">See all results &rarr;</a>
+        <p style="margin:24px 0 0;padding:12px;border-radius:8px;background:${PAPER};font-size:12px;line-height:1.6;color:${MUTED};">Prices and availability are set by the listing broker. <a href="${escapeHtml(manageUrl)}" style="color:${MUTED};">Change how often you hear from us, or turn these emails off</a>.</p>`,
+    }),
+  };
+}

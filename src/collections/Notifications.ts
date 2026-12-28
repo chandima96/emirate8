@@ -27,6 +27,7 @@ export const Notifications: CollectionConfig = {
         'claim_decision',
         'broker_assigned',
         'subscription',
+        'saved_search',
         'general',
       ],
     },

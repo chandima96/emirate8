@@ -9,23 +9,26 @@ import { useStoreVersion } from '@/hooks/useStore';
 import { read } from '@/lib/storage';
 import { broker, brokerUrl, enquiries, findListing, relTime } from '@/lib/store';
 import { EmptyState } from './EmptyState';
+import { SavedSearches } from './SavedSearches';
 
 const TABS = [
   ['saved', 'Saved'],
+  ['searches', 'Searches'],
   ['recent', 'Recently viewed'],
   ['enquiries', 'Enquiries'],
 ];
 const fromHash = () => {
   const h = window.location.hash.slice(1);
-  return h === 'recent' || h === 'enquiries' ? h : 'saved';
+  return h === 'recent' || h === 'enquiries' || h === 'searches' ? h : 'saved';
 };
 const GRID = 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4';
 
-/** Saved / Recently viewed / Enquiries tabs. The tab follows the URL hash (#recent, #enquiries). */
+/** Saved / Searches / Recently viewed / Enquiries tabs. The tab follows the URL hash (#searches, #recent, #enquiries). */
 export function SavedActivity() {
   const { ready } = useSession();
   useStoreVersion();
   const [tab, setTab] = useState('saved');
+  const [searchCount, setSearchCount] = useState<number | null>(null);
 
   useEffect(() => {
     const sync = () => setTab(fromHash());
@@ -42,7 +45,7 @@ export function SavedActivity() {
   const saved = ready ? read('saved', []).map(findListing).filter(Boolean) : [];
   const recent = ready ? read('recent', []).map(findListing).filter(Boolean) : [];
   const enq = ready ? enquiries() : [];
-  const count = { saved: saved.length, recent: recent.length, enquiries: enq.length };
+  const count = { saved: saved.length, searches: searchCount ?? '', recent: recent.length, enquiries: enq.length };
 
   return (
     <>
@@ -58,7 +61,7 @@ export function SavedActivity() {
             aria-controls={'sp-' + k}
             onClick={() => choose(k)}
           >
-            {label} <span className="count ml-1">{count[k]}</span>
+            {label} {count[k] !== '' && <span className="count ml-1">{count[k]}</span>}
           </button>
         ))}
       </div>
@@ -80,6 +83,9 @@ export function SavedActivity() {
               </EmptyState>
             ))}
         </div>
+      </div>
+      <div id="sp-searches" className="mt-6" role="tabpanel" aria-labelledby="st-searches" hidden={tab !== 'searches'}>
+        <SavedSearches onCount={setSearchCount} />
       </div>
       <div id="sp-recent" className="mt-6" role="tabpanel" aria-labelledby="st-recent" hidden={tab !== 'recent'}>
         <div className={GRID}>

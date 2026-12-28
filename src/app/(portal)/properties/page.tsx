@@ -1,19 +1,40 @@
 import Link from 'next/link';
 import { PropertySearch } from '@/components/portal/PropertySearch';
 import { loadPublicDataSafe } from '@/lib/server/publicData';
-import { PAGE_SIZE, filterQuery, fromParams, listingAreas, pageCount, pageSlice, paramReader, searchListings } from '@/lib/propertySearch';
+import {
+  PAGE_SIZE,
+  filterQuery,
+  fromParams,
+  isFaceted,
+  listingAreas,
+  listingDevelopers,
+  pageCount,
+  pageSlice,
+  paramReader,
+  searchListings,
+} from '@/lib/propertySearch';
+import { getSearchableAmenities } from '@/lib/cms';
 import { absoluteUrl, jsonLdScript } from '@/lib/siteUrl';
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 async function results(searchParams: Props['searchParams']) {
   const f = fromParams(paramReader(await searchParams));
-  const data = await loadPublicDataSafe();
+  const [data, amenities] = await Promise.all([loadPublicDataSafe(), getSearchableAmenities()]);
   const listings: any[] = data?.listings || [];
-  const all = searchListings(listings, f);
+  const all = searchListings(listings, f, { amenityLabels: Object.fromEntries(amenities.map((a) => [a.key, a.label])) });
   const pages = pageCount(all.length);
   const page = Math.min(f.page, pages);
-  return { f: { ...f, page }, all, page, pages, items: pageSlice(all, page), areas: listingAreas(listings) };
+  return {
+    f: { ...f, page },
+    all,
+    page,
+    pages,
+    items: pageSlice(all, page),
+    areas: listingAreas(listings),
+    developers: listingDevelopers(listings),
+    amenities,
+  };
 }
 
 function heading(f: { purpose: string; q: string }) {
@@ -25,12 +46,12 @@ export async function generateMetadata({ searchParams }: Props) {
   const { f, page, all } = await results(searchParams);
   // Purpose and page are the only filters with their own indexable URL; the rest are search facets.
   const canonical = '/properties' + filterQuery({ purpose: f.purpose, page });
-  const faceted = Boolean(f.q || f.type || f.completion || f.max || f.sort !== 'newest');
+  const faceted = isFaceted(f);
   const title = heading(f) + (page > 1 ? ` – page ${page}` : '');
   const description =
     `Browse ${all.length} ${f.purpose === 'rent' ? 'rental ' : ''}propert${all.length === 1 ? 'y' : 'ies'}` +
     `${f.purpose === 'sale' ? ' for sale' : ''} in ${f.q || 'Dubai and the UAE'} from licensed brokers. ` +
-    'Filter by type, bedrooms, completion and price, and contact the listing broker directly.';
+    'Filter by type, bedrooms, bathrooms, price, size, community, furnishing, handover and developer, and contact the listing broker directly.';
   return {
     title,
     description,
@@ -41,7 +62,7 @@ export async function generateMetadata({ searchParams }: Props) {
 }
 
 export default async function PropertiesPage({ searchParams }: Props) {
-  const { f, all, items, page, areas } = await results(searchParams);
+  const { f, all, items, page, areas, developers, amenities } = await results(searchParams);
   const jsonld = {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
@@ -59,7 +80,7 @@ export default async function PropertiesPage({ searchParams }: Props) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(jsonld) }} />
       {/* No Suspense boundary: the page renders per request (it reads searchParams), so the results go
           straight into the HTML instead of a hidden streamed chunk that crawlers without JavaScript skip. */}
-      <PropertySearch initialListings={items} initialTotal={all.length} />
+      <PropertySearch initialListings={items} initialTotal={all.length} areas={areas} developers={developers} amenities={amenities} />
       {areas.length > 0 && (
         <section className="wrap pb-14" aria-labelledby="areas-title">
           <h2 id="areas-title" className="h4">

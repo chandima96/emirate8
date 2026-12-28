@@ -3,7 +3,7 @@ import { QueryToasts } from '@/components/portal/QueryToasts';
 
 export const metadata = {
   title: 'Saved Properties',
-  description: 'Your saved properties, recently viewed listings and enquiries, stored with your account.',
+  description: 'Your saved properties, saved searches and alerts, recently viewed listings and enquiries, stored with your account.',
 };
 
 export default function SavedPage() {
@@ -13,7 +13,7 @@ export default function SavedPage() {
       <p className="eyebrow">Your activity</p>
       <h1 className="h2 mt-3">Saved &amp; recent</h1>
       <p className="mt-2 max-w-[560px] text-[14px] text-muted">
-        Your saved properties and activity are synced with your Emirate08 account.
+        Your saved properties, saved searches and activity are synced with your Emirate08 account.
       </p>
       <SavedActivity />
     </div>

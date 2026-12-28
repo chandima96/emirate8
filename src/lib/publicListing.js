@@ -17,6 +17,11 @@ export function publicListing(source) {
       ...(l.permit.url ? { url: l.permit.url } : {}),
       ...(l.permit.authority ? { authority: l.permit.authority } : {}),
     };
+  // Price drops stay public as a date only (saved-search alerts, B1); the history itself is private.
+  const history = Array.isArray(l.priceHistory) ? l.priceHistory : [];
+  const lastChange = history[history.length - 1];
+  if (lastChange && Number(lastChange.price) > Number(l.price) && !l.priceOnRequest) l.priceDroppedAt = lastChange.at || '';
+  else delete l.priceDroppedAt;
   delete l.priceHistory;
   delete l.qualityScore;
   if (l.priceOnRequest) {

@@ -1,11 +1,15 @@
 import { isActiveStaff, staffEdit } from '../lib/staffAccess';
 import { activeInventoryAccess } from '../lib/server/activeInventory';
-import type { Access, CollectionConfig, FieldAccess } from 'payload';
+import type { Access, CollectionAfterChangeHook, CollectionConfig, FieldAccess } from 'payload';
 import { invalidateCmsCache } from '@/lib/payloadCacheHooks';
 import { indexNowProperty, indexNowPropertyDelete } from '@/lib/server/indexNow';
 import { notifyAgencyBrokers, notifyDeveloperSubscribers } from '@/lib/server/propertyNotifications';
 import { finishListingAutofill, hasPublished } from '@/lib/listingPublication';
 import { MAX_PROPERTY_BROKERS } from '@/lib/propertyBrokers';
+
+/* Loaded on first use: the alert code is server-only, and the Payload CLI loads this config outside Next.js. */
+const notifySavedSearches: CollectionAfterChangeHook = async (args) =>
+  (await import('@/lib/server/savedSearches')).notifySavedSearches(args);
 
 /*
  * Public REST reads see only published, visible listings; a member also sees their own; staff see all
@@ -46,10 +50,18 @@ export const Properties: CollectionConfig = {
       if (snapshot && (data.status === 'published' || originalDoc?.status === 'published' || hasPublished(snapshot) || originalDoc?.appData?.slugLocked)) {
         data.appData = { ...snapshot };
         finishListingAutofill(data.appData);
+        // First publication time, kept for saved-search digests (B1); a re-publication keeps the first one.
+        // Listings already live before this field existed count from their creation date.
+        const first =
+          snapshot.firstPublishedAt ||
+          originalDoc?.appData?.firstPublishedAt ||
+          (originalDoc?.status === 'published' ? originalDoc.createdAt : null) ||
+          ((data.status ?? originalDoc?.status) === 'published' ? new Date().toISOString() : null);
+        if (first) data.appData.firstPublishedAt = first;
       }
       return data;
     }],
-    afterChange: [invalidateCmsCache, notifyAgencyBrokers, notifyDeveloperSubscribers, indexNowProperty],
+    afterChange: [invalidateCmsCache, notifyAgencyBrokers, notifyDeveloperSubscribers, notifySavedSearches, indexNowProperty],
     afterDelete: [invalidateCmsCache, indexNowPropertyDelete],
   },
   fields: [

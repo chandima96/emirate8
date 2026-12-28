@@ -19,6 +19,7 @@ import { WaitlistSignups } from './src/collections/WaitlistSignups';
 import { PropertyBrokerClaims } from './src/collections/PropertyBrokerClaims';
 import { DeveloperSubscriptions } from './src/collections/DeveloperSubscriptions';
 import { Notifications } from './src/collections/Notifications';
+import { SavedSearches } from './src/collections/SavedSearches';
 import { AmenityDefinitions } from './src/collections/AmenityDefinitions';
 import { AgencyInvitations } from './src/collections/AgencyInvitations';
 import { AiUsage } from './src/collections/AiUsage';
@@ -80,6 +81,7 @@ export default buildConfig({
     PropertyBrokerClaims,
     DeveloperSubscriptions,
     Notifications,
+    SavedSearches,
     AmenityDefinitions,
     AgencyInvitations,
     AiUsage,

@@ -370,6 +370,38 @@ export const getPlans = nextCache(
   { tags: ['cms'], revalidate: REVALIDATE },
 );
 
+// ── Search amenities ──────────────────────────────────────────────────────────
+
+/**
+ * Amenities buyers can filter by (B2): AmenityDefinitions that staff marked active, public and searchable
+ * in Payload admin. Listings match by label, so the definition's label must match the editor's amenity label.
+ */
+export const getSearchableAmenities = nextCache(
+  async (): Promise<{ key: string; label: string }[]> => {
+    try {
+      const payload = await getPayloadClient();
+      const { docs } = await payload.find({
+        collection: 'amenity-definitions',
+        where: {
+          and: [{ active: { not_equals: false } }, { public: { not_equals: false } }, { searchable: { equals: true } }],
+        },
+        sort: 'sortOrder',
+        limit: 60,
+        depth: 0,
+      });
+      const seen = new Set<string>();
+      return (docs as any[])
+        .map((doc) => ({ key: String(doc.key || '').trim().toLowerCase(), label: String(doc.label || '').trim() }))
+        .filter((a) => /^[a-z0-9-]{1,80}$/.test(a.key) && a.label && !seen.has(a.key) && seen.add(a.key));
+    } catch (err) {
+      console.error('[cms] getSearchableAmenities error:', err);
+      return [];
+    }
+  },
+  ['cms-searchable-amenities'],
+  { tags: ['cms'], revalidate: REVALIDATE },
+);
+
 // ── Cache revalidation helper ──────────────────────────────────────────────────
 
 /** Call this from a route handler or Payload hook to bust all CMS caches. */

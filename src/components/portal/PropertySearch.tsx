@@ -10,9 +10,24 @@ import { useStoreVersion } from '@/hooks/useStore';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { publicListings } from '@/lib/store';
 import { TYPES } from '@/config/reference';
-import { filterQuery, fromParams, maxOptions, pageCount, pageSlice, searchListings } from '@/lib/propertySearch';
+import {
+  BATH_OPTIONS,
+  BED_OPTIONS,
+  FURNISHING_OPTIONS,
+  filterQuery,
+  fromParams,
+  handoverYears,
+  listingAreas,
+  listingDevelopers,
+  maxOptions,
+  minOptions,
+  pageCount,
+  pageSlice,
+  searchListings,
+} from '@/lib/propertySearch';
 import { EmptyState } from './EmptyState';
 import { Pagination } from './Pagination';
+import { SaveSearchButton } from './SaveSearch';
 
 const ALL_TYPES = TYPES.residential.concat(TYPES.commercial);
 const CHIPS = [
@@ -29,56 +44,96 @@ const PURPOSES = [
   ['sale', 'Buy'],
   ['rent', 'Rent'],
 ];
+/** Filters in the “More filters” panel, counted on its button. */
+const MORE_KEYS = ['baths', 'minSize', 'maxSize', 'community', 'furnishing', 'handover', 'developer', 'amenities'];
+
+type Option = { name: string; slug: string; count?: number };
 
 /**
  * Property search. The server renders the current page of results (`initialListings`, already filtered
  * and paged for the URL, out of `initialTotal`) so crawlers and first paint get real listings; once the
- * browser store has loaded, results are filtered live from it.
+ * browser store has loaded, results are filtered live from it. Every filter lives in the URL (B2), so a
+ * search can be shared, bookmarked or saved with alerts (B1).
  */
-export function PropertySearch({ initialListings = [], initialTotal = 0 }: { initialListings?: any[]; initialTotal?: number }) {
+export function PropertySearch({
+  initialListings = [],
+  initialTotal = 0,
+  areas = [],
+  developers = [],
+  amenities = [],
+}: {
+  initialListings?: any[];
+  initialTotal?: number;
+  areas?: Option[];
+  developers?: Option[];
+  /** Searchable amenities (AmenityDefinitions with `searchable` ticked). */
+  amenities?: { key: string; label: string }[];
+}) {
   const { ready } = useSession();
   useStoreVersion();
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
   const f = fromParams(sp);
-  /* Bedrooms are not kept in the URL (as before). */
-  const [beds, setBeds] = useState('');
-  /* The search box follows the URL, but typing is debounced before it reaches the URL. */
+  /* The search box and size inputs follow the URL; typing is debounced (search) or applied on blur (sizes). */
   const [qInput, setQInput] = useState(f.q);
-  const [syncedQ, setSyncedQ] = useState(f.q);
-  if (syncedQ !== f.q) {
-    setSyncedQ(f.q);
+  const [sizeInput, setSizeInput] = useState({ min: f.minSize, max: f.maxSize });
+  const [synced, setSynced] = useState({ q: f.q, minSize: f.minSize, maxSize: f.maxSize });
+  if (synced.q !== f.q || synced.minSize !== f.minSize || synced.maxSize !== f.maxSize) {
+    setSynced({ q: f.q, minSize: f.minSize, maxSize: f.maxSize });
     setQInput(f.q);
+    setSizeInput({ min: f.minSize, max: f.maxSize });
   }
+  const moreCount = MORE_KEYS.filter((k) => (Array.isArray(f[k]) ? f[k].length : f[k])).length;
+  const [more, setMore] = useState(moreCount > 0);
   const timer = useRef(null);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const update = (patch) => {
     // Any filter change starts again from the first page.
     const next = { ...f, page: 1, ...patch };
-    if (patch.purpose !== undefined && !maxOptions(next.purpose).some((x) => String(x[0]) === String(next.max)))
-      next.max = '';
+    if (patch.purpose !== undefined) {
+      if (!maxOptions(next.purpose).some((x) => String(x[0]) === String(next.max))) next.max = '';
+      if (!minOptions(next.purpose).some((x) => String(x[0]) === String(next.min))) next.min = '';
+    }
     router.replace(pathname + filterQuery(next), { scroll: false });
   };
   const setQuery = (v) => {
     clearTimeout(timer.current);
-    setSyncedQ(v);
+    setSynced((s) => ({ ...s, q: v }));
     update({ q: v });
+  };
+  const sizeValue = (v) => {
+    const n = Math.floor(Number(String(v).replace(/[^\d]/g, '')));
+    return Number.isFinite(n) && n > 0 ? String(n) : '';
+  };
+  const commitSizes = () => {
+    const minSize = sizeValue(sizeInput.min);
+    const maxSize = sizeValue(sizeInput.max);
+    if (minSize !== f.minSize || maxSize !== f.maxSize) update({ minSize, maxSize });
   };
   const reset = () => {
     clearTimeout(timer.current);
-    setBeds('');
     setQInput('');
-    setSyncedQ('');
+    setSizeInput({ min: '', max: '' });
+    setSynced({ q: '', minSize: '', maxSize: '' });
     router.replace(pathname, { scroll: false });
   };
+  const toggleAmenity = (key) =>
+    update({ amenities: f.amenities.includes(key) ? f.amenities.filter((a) => a !== key) : [...f.amenities, key] });
 
-  const all = ready ? searchListings(publicListings(), f, beds) : null;
+  const amenityLabels = Object.fromEntries(amenities.map((a) => [a.key, a.label]));
+  const live = ready ? publicListings() : null;
+  const all = live ? searchListings(live, f, { amenityLabels }) : null;
   const total = all ? all.length : initialTotal;
   const pages = pageCount(total);
   const page = Math.min(f.page, pages);
   const items = all ? pageSlice(all, page) : initialListings;
+  const areaOptions: Option[] = live ? listingAreas(live) : areas;
+  const developerOptions: Option[] = live ? listingDevelopers(live) : developers;
+  // Keep a chosen value selectable even when no listing currently has it.
+  const withChosen = (options: Option[], slug: string) =>
+    slug && !options.some((o) => o.slug === slug) ? [{ name: slug.replace(/-/g, ' '), slug }, ...options] : options;
   // Without server results (none match, or the CMS was unreachable) wait for the store before saying so.
   const loading = !ready && !initialListings.length;
   const label =
@@ -88,6 +143,26 @@ export function PropertySearch({ initialListings = [], initialTotal = 0 }: { ini
         ? 'Properties for sale'
         : 'Properties for sale & rent';
   useDocumentTitle(label + ' · Emirate08');
+  const names = {
+    community: areaOptions.find((a) => a.slug === f.community)?.name,
+    developer: developerOptions.find((d) => d.slug === f.developer)?.name,
+    amenities: f.amenities.map((key) => amenityLabels[key] || key.replace(/-/g, ' ')),
+  };
+
+  const select = (id, text, value, options, onChange, disabled = false) => (
+    <div>
+      <label className="sr-only" htmlFor={id}>
+        {text}
+      </label>
+      <select id={id} className="select" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+        {options.map(([v, l]) => (
+          <option key={String(v) + l} value={v}>
+            {l}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
 
   return (
     <>
@@ -98,7 +173,8 @@ export function PropertySearch({ initialListings = [], initialTotal = 0 }: { ini
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
-            setQuery(qInput.trim());
+            clearTimeout(timer.current);
+            update({ q: qInput.trim(), minSize: sizeValue(sizeInput.min), maxSize: sizeValue(sizeInput.max) });
           }}
         >
           <div className="flex h-11 items-center rounded border border-line bg-white pr-1 pl-3 focus-within:border-ink">
@@ -130,77 +206,121 @@ export function PropertySearch({ initialListings = [], initialTotal = 0 }: { ini
               </button>
             ))}
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 md:col-span-2">
-            <div>
-              <label className="sr-only" htmlFor="ps-type">
-                Property type
-              </label>
-              <select id="ps-type" className="select" value={f.type} onChange={(e) => update({ type: e.target.value })}>
-                <option value="">Any type</option>
-                {ALL_TYPES.map((t) => (
-                  <option key={t}>{t}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="sr-only" htmlFor="ps-beds">
-                Bedrooms
-              </label>
-              <select id="ps-beds" className="select" value={beds} onChange={(e) => {
-                  setBeds(e.target.value);
-                  if (f.page > 1) update({});
-                }}>
-                <option value="">Any beds</option>
-                <option value="0">Studio</option>
-                <option value="1">1 bed</option>
-                <option value="2">2 beds</option>
-                <option value="3">3 beds</option>
-                <option value="4">4+ beds</option>
-              </select>
-            </div>
-            <div>
-              <label className="sr-only" htmlFor="ps-completion">
-                Completion
-              </label>
-              <select
-                id="ps-completion"
-                className="select"
-                value={f.completion}
-                onChange={(e) => update({ completion: e.target.value })}
-              >
-                <option value="">Ready &amp; off-plan</option>
-                <option value="ready">Ready</option>
-                <option value="offplan">Off-plan</option>
-              </select>
-            </div>
-            <div>
-              <label className="sr-only" htmlFor="ps-max">
-                Maximum price
-              </label>
-              <select
-                id="ps-max"
-                className="select"
-                value={f.max}
-                disabled={f.purpose === 'all'}
-                onChange={(e) => update({ max: e.target.value })}
-              >
-                {maxOptions(f.purpose).map(([v, l]) => (
-                  <option key={l} value={v}>
-                    {l}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="col-span-2 sm:col-span-1">
-              <label className="sr-only" htmlFor="ps-sort">
-                Sort by
-              </label>
-              <select id="ps-sort" className="select" value={f.sort} onChange={(e) => update({ sort: e.target.value })}>
-                <option value="newest">Newest first</option>
-                <option value="featured">Most photos</option>
-                <option value="priceAsc">Price: low to high</option>
-                <option value="priceDesc">Price: high to low</option>
-              </select>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6 md:col-span-2">
+            {select('ps-type', 'Property type', f.type, [['', 'Any type'], ...ALL_TYPES.map((t) => [t, t])], (type) => update({ type }))}
+            {select('ps-beds', 'Bedrooms', f.beds, BED_OPTIONS, (beds) => update({ beds }))}
+            {select(
+              'ps-completion',
+              'Completion',
+              f.completion,
+              [
+                ['', 'Ready & off-plan'],
+                ['ready', 'Ready'],
+                ['offplan', 'Off-plan'],
+              ],
+              (completion) => update({ completion }),
+            )}
+            {select('ps-min', 'Minimum price', f.min, minOptions(f.purpose), (min) => update({ min }), f.purpose === 'all')}
+            {select('ps-max', 'Maximum price', f.max, maxOptions(f.purpose), (max) => update({ max }), f.purpose === 'all')}
+            {select(
+              'ps-sort',
+              'Sort by',
+              f.sort,
+              [
+                ['newest', 'Newest first'],
+                ['featured', 'Most photos'],
+                ['priceAsc', 'Price: low to high'],
+                ['priceDesc', 'Price: high to low'],
+              ],
+              (sort) => update({ sort }),
+            )}
+          </div>
+          <div className="md:col-span-2">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm -ml-2"
+              aria-expanded={more}
+              aria-controls="ps-more"
+              onClick={() => setMore((v) => !v)}
+            >
+              <Icon name="sliders" />
+              More filters{moreCount ? ` (${moreCount})` : ''}
+              <Icon name={more ? 'chevron-up' : 'chevron-down'} className="h-3 w-3" />
+            </button>
+            <div id="ps-more" hidden={!more} className="mt-2 grid gap-2">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                {select('ps-baths', 'Bathrooms', f.baths, BATH_OPTIONS, (baths) => update({ baths }))}
+                <div>
+                  <label className="sr-only" htmlFor="ps-min-size">
+                    Minimum size (sq ft)
+                  </label>
+                  <input
+                    id="ps-min-size"
+                    className="input"
+                    inputMode="numeric"
+                    placeholder="Min sq ft"
+                    value={sizeInput.min}
+                    onChange={(e) => setSizeInput((s) => ({ ...s, min: e.target.value }))}
+                    onBlur={commitSizes}
+                  />
+                </div>
+                <div>
+                  <label className="sr-only" htmlFor="ps-max-size">
+                    Maximum size (sq ft)
+                  </label>
+                  <input
+                    id="ps-max-size"
+                    className="input"
+                    inputMode="numeric"
+                    placeholder="Max sq ft"
+                    value={sizeInput.max}
+                    onChange={(e) => setSizeInput((s) => ({ ...s, max: e.target.value }))}
+                    onBlur={commitSizes}
+                  />
+                </div>
+                {select(
+                  'ps-community',
+                  'Community',
+                  f.community,
+                  [['', 'Any community'], ...withChosen(areaOptions, f.community).map((a) => [a.slug, a.name])],
+                  (community) => update({ community }),
+                )}
+                {select('ps-furnishing', 'Furnishing', f.furnishing, FURNISHING_OPTIONS, (furnishing) => update({ furnishing }))}
+                {select(
+                  'ps-handover',
+                  'Handover by',
+                  f.handover,
+                  [['', 'Any handover'], ...handoverYears().map((y) => [y, `Handover by ${y}`])],
+                  (handover) => update({ handover }),
+                )}
+                {select(
+                  'ps-developer',
+                  'Developer',
+                  f.developer,
+                  [['', 'Any developer'], ...withChosen(developerOptions, f.developer).map((d) => [d.slug, d.name])],
+                  (developer) => update({ developer }),
+                )}
+              </div>
+              {amenities.length > 0 && (
+                <fieldset className="flex flex-wrap items-center gap-2">
+                  <legend className="sr-only">Amenities</legend>
+                  <span className="text-[12px] font-semibold text-muted">Amenities:</span>
+                  {amenities.map((a) => (
+                    <button
+                      key={a.key}
+                      type="button"
+                      aria-pressed={f.amenities.includes(a.key)}
+                      className={
+                        'chip px-3 py-1.5 text-[12px] ' +
+                        (f.amenities.includes(a.key) ? 'border-ink bg-ink text-white' : 'hover:border-ink')
+                      }
+                      onClick={() => toggleAmenity(a.key)}
+                    >
+                      {a.label}
+                    </button>
+                  ))}
+                </fieldset>
+              )}
             </div>
           </div>
         </form>
@@ -209,16 +329,19 @@ export function PropertySearch({ initialListings = [], initialTotal = 0 }: { ini
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 id="results-title" className="h3">
-              {label + (f.q ? ' in ' + f.q : ' in the UAE')}
+              {label + (f.q ? ' in ' + f.q : names.community ? ' in ' + names.community : ' in the UAE')}
             </h1>
             <p className="mt-1 text-[13px] text-muted" aria-live="polite">
               {loading ? '' : `${total} result${total === 1 ? '' : 's'}${pages > 1 ? ` · page ${page} of ${pages}` : ''}`}
             </p>
           </div>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>
-            <Icon name="arrow-counterclockwise" />
-            Clear filters
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <SaveSearchButton filters={f} names={names} />
+            <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>
+              <Icon name="arrow-counterclockwise" />
+              Clear filters
+            </button>
+          </div>
         </div>
         <div className="mt-5 no-scrollbar flex gap-2 overflow-x-auto pb-1" aria-label="Popular communities">
           {CHIPS.map((c) => (
@@ -243,11 +366,14 @@ export function PropertySearch({ initialListings = [], initialTotal = 0 }: { ini
             ) : (
               <EmptyState
                 title="No properties match your search"
-                text="Try another community, a wider price range, or clear the filters."
+                text="Try another community, a wider price range, or clear the filters. Or save the search and we will tell you when a match is listed."
               >
-                <button type="button" className="btn btn-outline btn-sm mt-4" onClick={reset}>
-                  Clear filters
-                </button>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  <SaveSearchButton filters={f} names={names} className="btn btn-dark btn-sm" label="Alert me" />
+                  <button type="button" className="btn btn-outline btn-sm" onClick={reset}>
+                    Clear filters
+                  </button>
+                </div>
               </EmptyState>
             ))}
         </div>
