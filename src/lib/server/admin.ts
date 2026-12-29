@@ -1,5 +1,5 @@
 import { expireAccountPages } from '@/lib/payloadCacheHooks';
-import { memberType } from '@/lib/memberType';
+import { memberType, memberTypeLabel } from '@/lib/memberType';
 import { verificationKeys, verificationLabels } from '../memberVerification';
 import { verificationBilling } from './verificationBilling';
 import { subscriptionSource } from '@/lib/membership';
@@ -12,7 +12,8 @@ import { getPayload } from 'payload';
 import { generateExpiredPayloadCookie, generatePayloadCookie } from 'payload/shared';
 import { result, isRecord } from './result';
 import { findInvitationAccounts } from './invitationAccounts';
-import { generateTemporaryPassword, sendCredentialApproval, sendCredentialRejection,sendNewMemberCredentials, smtpFailureHint } from './mailer';
+import { generateTemporaryPassword, sendCredentialApproval, sendCredentialRejection, sendStaffInvite, smtpFailureHint, STAFF_INVITE_HOURS } from './mailer';
+import { clientIp, overLimit, TOO_MANY_REQUESTS } from './rateLimit';
 import { PROMOTION_ACTIONS, promotionsControlRequest } from './promotions';
 
 const controlUsers = (user: any) =>
@@ -115,6 +116,23 @@ function serializeControlMember(member: any) {
   };
 }
 
+function serializeStaff(staff: any) {
+  return {
+    id: staff.id,
+    name: staff.name || staff.email,
+    email: staff.email,
+    controlRole: staff.role,
+    adminCreated: true,
+    adminAccess: true,
+    isSuspended: staff.isSuspended === true,
+    invitePending: staff.mustChangePassword === true,
+  };
+}
+
+const ACCOUNT_TYPES = ['all', 'staff', 'buyer', 'broker', 'agency', 'developer'];
+const ACCOUNT_STATUSES = ['all', 'active', 'suspended', 'invite-pending'];
+const ACCOUNTS_PAGE_SIZE = 25;
+
 const ANALYTICS_DAYS = 90;
 const dayKey = (value: string | Date) => new Date(value).toISOString().slice(0, 10);
 
@@ -196,6 +214,21 @@ async function buildDashboardAnalytics(payload: any) {
   };
 }
 
+/**
+ * Emails a staff member a one-time link to choose their password (Payload's reset token, valid for
+ * STAFF_INVITE_HOURS). Each new link replaces the previous one.
+ */
+async function sendStaffInviteLink(payload: any, staff: { email: string; name?: string; role: string }) {
+  const token = await payload.forgotPassword({
+    collection: 'users',
+    data: { email: staff.email },
+    disableEmail: true,
+    expiration: STAFF_INVITE_HOURS * 60 * 60 * 1000,
+  });
+  if (!token) throw new Error('Could not create the invite link.');
+  await sendStaffInvite({ to: staff.email, name: staff.name || staff.email, role: staff.role, token });
+}
+
 async function authControlUser(payload: any, headers: Headers) {
   const { user } = await payload.auth({ headers });
   if (controlUsers(user)) {
@@ -272,6 +305,45 @@ export async function adminRequest(body: unknown, headers: Headers) {
       }
     }
     return result({ error: 'Control Room access is limited to approved admin accounts.' }, { status: 401 });
+  }
+
+  // Accepting a staff invite: the emailed one-time token sets the first password and signs the user in.
+  if (body.action === 'accept-staff-invite') {
+    if (await overLimit(payload, `staff-invite:${clientIp(headers)}`, 10, 15 * 60)) {
+      return result({ error: TOO_MANY_REQUESTS }, { status: 429 });
+    }
+    if (typeof body.token !== 'string' || !body.token || body.token.length > 200) {
+      return result({ error: 'This invite link is invalid.' }, { status: 400 });
+    }
+    if (typeof body.password !== 'string' || body.password.length < 12) {
+      return result({ error: 'Your new password must be at least 12 characters.' }, { status: 400 });
+    }
+    const invalidLink = () => result({ error: 'This invite link is invalid or has expired. Ask an administrator to send a new invite.' }, { status: 400 });
+    let reset: any;
+    try {
+      reset = await payload.resetPassword({ collection: 'users', data: { token: body.token, password: body.password }, overrideAccess: true });
+    } catch (error) {
+      // The users beforeLogin hook rejects suspended accounts with a 403.
+      if ((error as any)?.status === 403 && /suspended/i.test(String((error as any)?.message))) {
+        return result({ error: 'This account has been suspended. Contact an administrator.' }, { status: 403 });
+      }
+      return invalidLink();
+    }
+    const staffUser: any = reset?.user;
+    if (!staffUser) return invalidLink();
+    if (staffUser.mustChangePassword === true) {
+      await payload.update({ collection: 'users', id: staffUser.id, overrideAccess: true, data: { mustChangePassword: false } as any });
+    }
+    const response = result({ user: controlUser({ ...staffUser, mustChangePassword: false }) });
+    if (reset.token) {
+      response.cookie = generatePayloadCookie({
+        returnCookieAsObject: true,
+        collectionAuthConfig: config.collections.find((c) => c.slug === 'users')?.auth,
+        cookiePrefix: config.cookiePrefix || 'payload',
+        token: reset.token,
+      });
+    }
+    return response;
   }
 
   const current = await authControlUser(payload, headers);
@@ -370,7 +442,18 @@ export async function adminRequest(body: unknown, headers: Headers) {
       overrideAccess: true,
       data: { password: body.password, mustChangePassword: false } as any,
     });
-    return result({ ok: true });
+    // Payload revokes every session when the password changes; sign in again so the user stays signed in.
+    const response = result({ ok: true });
+    const login = await payload.login({ collection: 'users', data: { email: current.email, password: body.password } });
+    if (login.token) {
+      response.cookie = generatePayloadCookie({
+        returnCookieAsObject: true,
+        collectionAuthConfig: config.collections.find((c) => c.slug === 'users')?.auth,
+        cookiePrefix: config.cookiePrefix || 'payload',
+        token: login.token,
+      });
+    }
+    return response;
   }
 
   if (body.action === 'member') {
@@ -433,15 +516,7 @@ export async function adminRequest(body: unknown, headers: Headers) {
         media: media.totalDocs,
       },
       members: memberList.docs.map(serializeControlMember),
-      staff: staffList.docs.map((staff: any) => ({
-        id: staff.id,
-        name: staff.name || staff.email,
-        email: staff.email,
-        controlRole: staff.role,
-        adminCreated: true,
-        adminAccess: true,
-        isSuspended: staff.isSuspended === true,
-      })),
+      staff: staffList.docs.map(serializeStaff),
       properties: propertyList.docs.map((property: any) => ({
         id: property.id,
         title: property.title,
@@ -561,6 +636,62 @@ export async function adminRequest(body: unknown, headers: Headers) {
     return result({ error: 'Select suspend, unsuspend or delete.' }, { status: 400 });
   }
 
+  // Accounts directory: staff (all matches, page 1 only) plus a page of public member accounts.
+  if (body.action === 'accounts-directory') {
+    if (verifierUser(current)) return result({ error: 'The accounts directory requires admin access.' }, { status: 403 });
+    const type = ACCOUNT_TYPES.includes(String(body.type)) ? String(body.type) : 'all';
+    const status = ACCOUNT_STATUSES.includes(String(body.status)) ? String(body.status) : 'all';
+    const page = Number.isSafeInteger(Number(body.page)) && Number(body.page) > 0 ? Number(body.page) : 1;
+    const query = typeof body.query === 'string' ? body.query.trim().slice(0, 100) : '';
+    const search = query ? [{ or: [{ name: { like: query } }, { email: { like: query } }] }] : [];
+    const notTrue = (field: string) => ({ or: [{ [field]: { equals: false } }, { [field]: { exists: false } }] });
+    const suspension = status === 'suspended' ? [{ isSuspended: { equals: true } }] : status === 'all' ? [] : [notTrue('isSuspended')];
+
+    const includeStaff = type === 'all' || type === 'staff';
+    const includeMembers = type !== 'staff' && status !== 'invite-pending';
+    const staffInvite = status === 'invite-pending' ? [{ mustChangePassword: { equals: true } }] : status === 'active' ? [notTrue('mustChangePassword')] : [];
+    const [staffMatches, memberMatches] = await Promise.all([
+      includeStaff
+        ? payload.find({
+            collection: 'users',
+            where: { and: [{ role: { in: ['subadmin', 'verifier'] } }, ...search, ...suspension, ...staffInvite] },
+            limit: 200, sort: '-createdAt', depth: 0, overrideAccess: true,
+          })
+        : null,
+      includeMembers
+        ? payload.find({
+            collection: 'members',
+            where: { and: [notTrue('adminCreated'), ...(type === 'all' ? [] : [{ accountType: { equals: type } }]), ...search, ...suspension] },
+            page, limit: ACCOUNTS_PAGE_SIZE, sort: '-createdAt', depth: 0, overrideAccess: true,
+          })
+        : null,
+    ]);
+    return result({
+      staff: page === 1 ? (staffMatches?.docs || []).map(serializeStaff) : [],
+      members: (memberMatches?.docs || []).map(serializeControlMember),
+      staffTotal: staffMatches?.totalDocs || 0,
+      memberTotal: memberMatches?.totalDocs || 0,
+      page,
+      totalPages: Math.max(1, memberMatches?.totalPages || 1),
+    });
+  }
+
+  if (body.action === 'resend-staff-invite') {
+    if (verifierUser(current)) return result({ error: 'Verifiers cannot manage Control Room accounts.' }, { status: 403 });
+    if (!Number.isSafeInteger(Number(body.id)) || Number(body.id) <= 0) return result({ error: 'Choose a valid staff account.' }, { status: 400 });
+    const staffUser: any = await payload.findByID({ collection: 'users', id: body.id, overrideAccess: true, disableErrors: true });
+    if (!staffUser || !['subadmin', 'verifier'].includes(staffUser.role)) return result({ error: 'Staff account not found.' }, { status: 404 });
+    if (staffUser.mustChangePassword !== true) return result({ error: 'This account is already active.' }, { status: 400 });
+    if (staffUser.isSuspended === true) return result({ error: 'Reactivate this account before resending the invite.' }, { status: 400 });
+    try {
+      await sendStaffInviteLink(payload, staffUser);
+    } catch (error) {
+      console.error('[control-room] Staff invite resend failed:', error instanceof Error ? error.message : error);
+      return result({ error: `The invite could not be sent because ${smtpFailureHint(error).toLowerCase()}` }, { status: 502 });
+    }
+    return result({ ok: true });
+  }
+
   if (body.action === 'create-member') {
     if (verifierUser(current)) return result({ error: 'Verifiers cannot create Control Room accounts.' }, { status: 403 });
     if (
@@ -578,28 +709,27 @@ export async function adminRequest(body: unknown, headers: Headers) {
       return result({ error: 'Select either Subadmin or Verifier.' }, { status: 400 });
     const email = body.email.trim().toLowerCase();
     const existing = await findInvitationAccounts(payload, email);
+    // Invitations are only for new people: any existing account (staff or member of any type) blocks it.
     if (existing.hasStaffAccount || existing.member) {
-      return result({ error: 'An account with this email already exists.' }, { status: 409 });
+      const kind = existing.hasStaffAccount ? 'Control Room staff' : memberTypeLabel(existing.member).toLowerCase() || 'member';
+      const article = /^[aeiou]/i.test(kind) ? 'an' : 'a';
+      return result({ error: `This email already belongs to ${article} ${kind} account. Invitations can only be sent to new users.` }, { status: 409 });
     }
-    const temporaryPassword = generateTemporaryPassword();
     let member: any;
     try {
+      // The account starts with a random password nobody knows; the user chooses theirs from the emailed link.
       member = await payload.create({
         collection: 'users',
         overrideAccess: true,
         data: {
           name: body.name.trim(),
           email,
-          password: temporaryPassword,
+          password: generateTemporaryPassword(32),
           role: body.controlRole,
           mustChangePassword: true,
         } as any,
       });
-      await sendNewMemberCredentials({
-        to: member.email,
-        name: member.name,
-        temporaryPassword,
-      });
+      await sendStaffInviteLink(payload, member);
       return result({ member: { id: member.id, name: member.name, email: member.email } }, { status: 201 });
     } catch (error) {
       console.error('[control-room] New member welcome email failed:', error instanceof Error ? error.message : error);

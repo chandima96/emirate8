@@ -22,6 +22,8 @@ import {
   ControlTableBones,
 } from '@/components/workspace/PageSkeletons';
 import { SECTION_LABELS, type ControlSection } from './ControlSidebar';
+import { AccountsDirectory } from './accounts/AccountsDirectory';
+import { Avatar, EmptyState } from './ui';
 import { ControlShell, sectionUrl } from './ControlShell';
 
 type Stats = Record<string, number>;
@@ -47,6 +49,7 @@ type Staff = {
   adminCreated: boolean;
   adminAccess: boolean;
   isSuspended?: boolean;
+  invitePending?: boolean;
 };
 type Property = {
   id: string | number;
@@ -181,7 +184,8 @@ export default function ControlRoomPage() {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [dashboardLoaded, setDashboardLoaded] = useState(false);
-  const [pendingAccount, setPendingAccount] = useState<{ key: string; actionType: string } | null>(null);
+  // Bumped after a staff invite so the accounts directory reloads.
+  const [accountsVersion, setAccountsVersion] = useState(0);
 
   const loadDashboard = async () => {
     try {
@@ -271,34 +275,9 @@ export default function ControlRoomPage() {
     setBusy(false);
     if (result.error) return setError(result.error);
     setNewMember({ name: '', email: '', controlRole: 'subadmin' });
-    setNotice('Admin-created member added. Temporary sign-in credentials were emailed to the new user.');
-    await loadDashboard();
-  };
-
-  const accountAction = async (account: Member | Staff, actionType: 'suspend' | 'unsuspend' | 'delete') => {
-    const kind = 'accountType' in account ? 'member' : 'staff';
-    if (actionType === 'delete' && !window.confirm(`Permanently delete ${account.name} (${account.email})? This cannot be undone.`)) return;
-    const key = `${kind}-${account.id}`;
-    setError('');
-    setNotice('');
-    setPendingAccount({ key, actionType });
-    try {
-      const result = await control('account-action', { id: account.id, kind, actionType });
-      if (result.error) return setError(result.error);
-      const matches = (item: Member | Staff) => item.id === account.id;
-      if (actionType === 'delete') {
-        if (kind === 'member') setMembers((list) => list.filter((item) => !matches(item)));
-        else setStaff((list) => list.filter((item) => !matches(item)));
-      } else {
-        const isSuspended = actionType === 'suspend';
-        if (kind === 'member') setMembers((list) => list.map((item) => (matches(item) ? { ...item, isSuspended } : item)));
-        else setStaff((list) => list.map((item) => (matches(item) ? { ...item, isSuspended } : item)));
-      }
-      setNotice(actionType === 'delete' ? `${account.name} was deleted.` : actionType === 'suspend' ? 'Account suspended.' : 'Account reactivated.');
-      refreshInBackground();
-    } finally {
-      setPendingAccount(null);
-    }
+    setNotice('Staff account created. An invite link to set their password was emailed to them.');
+    setAccountsVersion((value) => value + 1);
+    refreshInBackground();
   };
 
   if (!user) return <ControlRoomSkeleton />;
@@ -730,7 +709,7 @@ export default function ControlRoomPage() {
             </span>
             <h2 className="mt-4 font-display text-xl font-semibold">Invite staff</h2>
             <p className="mt-2 text-sm text-muted">
-              A secure temporary password is generated and emailed to the new user.
+              The new user gets an email with a one-time link to set their password. The link expires in 72 hours.
             </p>
             <div className="mt-5 space-y-3">
               <input
@@ -771,83 +750,13 @@ export default function ControlRoomPage() {
               </button>
             </div>
           </form>
-          <div className="col-span-full rounded-2xl border border-line bg-white p-6 lg:col-span-3">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <p className="eyebrow">Access directory</p>
-                <h2 className="mt-2 font-display text-xl font-semibold">Staff and registered accounts</h2>
-              </div>
-              <span className="rounded-full bg-mist px-3 py-1 text-xs font-semibold text-muted">
-                {staff.length} staff · {members.filter((member) => !member.adminCreated).length} members
-              </span>
-            </div>
-            <div className="cr-stagger mt-5 space-y-2.5">
-              {[...staff, ...members.filter((member) => !member.adminCreated)].map((member) => {
-                const rowKey = `${'accountType' in member ? 'member' : 'staff'}-${member.id}`;
-                const busyAction = pendingAccount?.key === rowKey ? pendingAccount.actionType : null;
-                return (
-                <div
-                  key={rowKey}
-                  aria-busy={busyAction ? true : undefined}
-                  className={`flex flex-wrap items-center gap-3 rounded-xl border p-3.5 transition ${busyAction === 'delete' ? 'border-danger/30 bg-danger-soft/60 opacity-70' : busyAction ? 'border-line opacity-70' : 'border-line hover:border-ink/20 hover:bg-paper/60'}`}
-                >
-                  <Avatar name={member.name || member.email} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-semibold">{member.name}</p>
-                    <p className="truncate text-xs text-muted">
-                      {member.email} · {member.controlRole ? <span className="capitalize">{member.controlRole}</span> : 'accountType' in member ? memberTypeLabel(member) : 'Control Room staff'}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {member.adminAccess && <span className="badge badge-ok">Control access</span>}
-                    {member.isSuspended && <span className="badge badge-danger">Suspended</span>}
-                    {member.adminCreated && 'accountType' in member && (
-                      <button
-                        className="btn btn-outline btn-sm"
-                        onClick={() => updateMember(member.id, { adminAccess: !member.adminAccess })}
-                      >
-                        {member.adminAccess ? 'Disable' : 'Enable'}
-                      </button>
-                    )}
-                    {['admin', 'subadmin'].includes(user.role) && (
-                      <>
-                        <button
-                          className="btn btn-outline btn-sm"
-                          disabled={Boolean(busyAction)}
-                          onClick={() => accountAction(member, member.isSuspended ? 'unsuspend' : 'suspend')}
-                        >
-                          {busyAction === 'suspend' || busyAction === 'unsuspend' ? (
-                            <>
-                              <Spinner /> {busyAction === 'suspend' ? 'Suspending…' : 'Reactivating…'}
-                            </>
-                          ) : member.isSuspended ? (
-                            'Reactivate'
-                          ) : (
-                            'Suspend'
-                          )}
-                        </button>
-                        <button
-                          className="btn btn-outline btn-sm text-danger"
-                          disabled={Boolean(busyAction)}
-                          onClick={() => accountAction(member, 'delete')}
-                          aria-label={`Delete ${member.name}`}
-                        >
-                          {busyAction === 'delete' ? (
-                            <>
-                              <Spinner /> Deleting…
-                            </>
-                          ) : (
-                            <Icon name="trash3" />
-                          )}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-                );
-              })}
-            </div>
-          </div>
+          <AccountsDirectory
+            role={user.role}
+            refreshKey={accountsVersion}
+            onChanged={refreshInBackground}
+            setError={setError}
+            setNotice={setNotice}
+          />
         </section>
       )}
     </ControlShell>
@@ -911,23 +820,6 @@ function KpiTile({
   );
 }
 
-const AVATAR_TONES = ['bg-sage/20 text-[#178a73]', 'bg-[#6399f8]/20 text-[#2f6fe0]', 'bg-[#c77dd4]/20 text-[#9b45ab]', 'bg-[#f2b544]/25 text-[#a5700c]'];
-
-function Avatar({ name }: { name: string }) {
-  const letters = name
-    .split(/[\s@.]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join('');
-  const tone = AVATAR_TONES[[...name].reduce((sum, char) => sum + char.charCodeAt(0), 0) % AVATAR_TONES.length];
-  return (
-    <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold ${tone}`} aria-hidden="true">
-      {letters || '?'}
-    </span>
-  );
-}
-
 function StatusPill({ status }: { status: string }) {
   const styles =
     status === 'verified'
@@ -943,18 +835,3 @@ function StatusPill({ status }: { status: string }) {
   );
 }
 
-function Spinner() {
-  return <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-r-transparent" aria-hidden="true" />;
-}
-
-function EmptyState({ icon, title, text }: { icon: string; title: string; text: string }) {
-  return (
-    <div className="flex flex-col items-center px-6 py-16 text-center">
-      <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-mist text-2xl text-ink">
-        <Icon name={icon} />
-      </span>
-      <p className="mt-4 font-semibold">{title}</p>
-      <p className="mt-1 max-w-sm text-sm text-muted">{text}</p>
-    </div>
-  );
-}

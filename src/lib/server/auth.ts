@@ -152,7 +152,18 @@ export async function authenticate(body: unknown, requestHeaders: Headers) {
       overrideAccess: true,
       data: { password: body.password, mustChangePassword: false } as any,
     });
-    return result({ ok: true });
+    // Payload revokes every session when the password changes; sign in again so the member stays signed in.
+    const response = result({ ok: true });
+    const login = await payload.login({ collection: 'members', data: { email: member.email, password: body.password } });
+    if (login.token) {
+      response.cookie = generatePayloadCookie({
+        returnCookieAsObject: true,
+        collectionAuthConfig: members.auth,
+        cookiePrefix: config.cookiePrefix || 'payload',
+        token: login.token,
+      });
+    }
+    return response;
   }
 
   // Google sign-ups have no password of their own until they create one here (Account → Security).

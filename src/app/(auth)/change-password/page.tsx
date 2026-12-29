@@ -17,31 +17,44 @@ function ChangePasswordForm() {
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState(false);
   const [controlAccount, setControlAccount] = useState(false);
+  // Which endpoint to use depends on the account, so submitting waits until it is known.
+  const [accountReady, setAccountReady] = useState(false);
+  const minLength = controlAccount ? 12 : 8;
 
   useEffect(() => {
     void (async () => {
-      const response = await fetch('/api/app-session', {
-        credentials: 'same-origin',
-        cache: 'no-store',
-      });
-      const result = await response.json();
-      if (result.user) return;
-      const adminResponse = await fetch('/api/admin', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({ action: 'session' }),
-      });
-      const adminResult = await adminResponse.json();
-      if (adminResult.user) setControlAccount(true);
-      else router.replace('/login');
+      try {
+        const response = await fetch('/api/app-session', {
+          credentials: 'same-origin',
+          cache: 'no-store',
+        });
+        const result = await response.json().catch(() => ({}));
+        if (result.user) {
+          setAccountReady(true);
+          return;
+        }
+        const adminResponse = await fetch('/api/admin', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ action: 'session' }),
+        });
+        const adminResult = await adminResponse.json().catch(() => ({}));
+        if (adminResult.user) {
+          setControlAccount(true);
+          setAccountReady(true);
+        } else router.replace('/login');
+      } catch {
+        router.replace('/login');
+      }
     })();
   }, [router]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (!accountReady) return;
     const nextErrors: Errors = {};
-    if (password.length < 8) nextErrors.password = 'Your new password must be at least 8 characters.';
+    if (password.length < minLength) nextErrors.password = `Your new password must be at least ${minLength} characters.`;
     if (!confirmation) nextErrors.confirmation = 'Confirm your new password.';
     else if (password !== confirmation) nextErrors.confirmation = 'The passwords do not match.';
     setErrors(nextErrors);
@@ -95,7 +108,7 @@ function ChangePasswordForm() {
               <PasswordInput
                 id="cp-new"
                 autoComplete="new-password"
-                placeholder="At least 8 characters"
+                placeholder={`At least ${minLength} characters`}
                 value={password}
                 onChange={(event) => {
                   setPassword(event.target.value);
@@ -131,8 +144,8 @@ function ChangePasswordForm() {
               </p>
             )}
 
-            <button type="submit" className="btn btn-dark btn-lg mt-5 w-full" disabled={busy}>
-              {busy ? 'Updating password…' : 'Set new password'}
+            <button type="submit" className="btn btn-dark btn-lg mt-5 w-full" disabled={busy || !accountReady}>
+              {busy ? 'Updating password…' : !accountReady ? 'Loading…' : 'Set new password'}
             </button>
           </form>
         </div>

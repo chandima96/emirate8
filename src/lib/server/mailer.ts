@@ -281,6 +281,70 @@ function credentialApprovalBody({ to, from, name, trialEnds, appUrl }: { to: str
   return multipartMessage({ to, from, subject, text, html });
 }
 
+/** How long a Control Room staff invite link stays valid. */
+export const STAFF_INVITE_HOURS = 72;
+
+function staffInviteBody({ to, from, name, role, token, appUrl }: { to: string; from: string; name: string; role: string; token: string; appUrl: string }) {
+  const roleLabel = role === 'verifier' ? 'Verifier' : 'Subadmin';
+  const subject = 'Set up your Emirate08 Control Room account';
+  const actionUrl = `${appUrl}/staff-invite?token=${encodeURIComponent(token)}`;
+  const text = [
+    `Hello ${name},`,
+    '',
+    `An administrator has invited you to the Emirate08 Control Room as a ${roleLabel}.`,
+    '',
+    `Email: ${to}`,
+    '',
+    `Choose your password to activate your account: ${actionUrl}`,
+    '',
+    `The link works once and expires in ${STAFF_INVITE_HOURS} hours. If it expires, ask an administrator to send a new invite.`,
+    '',
+    'Emirate08',
+  ].join('\r\n');
+  const html = `<!doctype html>
+<html lang="en"><body style="margin:0;padding:0;background:#f2f4f0;font-family:Arial,Helvetica,sans-serif;color:#172627;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">Choose your password to activate your Control Room account.</div>
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f2f4f0;border-collapse:collapse">
+    <tr><td align="center" style="padding:32px 14px">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="width:100%;max-width:600px;border-collapse:separate;border-spacing:0;background:#ffffff;border:1px solid #e1e6df;border-radius:16px;overflow:hidden">
+        <tr><td style="padding:28px 34px;background:#142326">
+          <div style="font-size:20px;line-height:1.2;font-weight:700;letter-spacing:2px;color:#ffffff">EMIRATE<span style="color:#b6c9b3">08</span></div>
+          <div style="margin-top:9px;font-size:12px;line-height:1.5;letter-spacing:.5px;color:#d1ddd5">REAL ESTATE, MADE CLEAR</div>
+        </td></tr>
+        <tr><td style="padding:34px 34px 12px">
+          <p style="margin:0 0 10px;font-size:12px;line-height:1.5;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#718175">Control Room invitation</p>
+          <h1 style="margin:0;font-size:27px;line-height:1.25;font-weight:700;color:#172627">Set up your account</h1>
+          <p style="margin:17px 0 0;font-size:15px;line-height:1.7;color:#586663">Hello ${htmlEscape(name)},<br>An administrator has invited you to the Emirate08 Control Room as a <strong>${roleLabel}</strong>. Choose your password to activate your account.</p>
+        </td></tr>
+        <tr><td style="padding:18px 34px 8px">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:separate;border-spacing:0;background:#f6f8f4;border:1px solid #e1e7df;border-radius:12px">
+            <tr><td style="padding:18px 20px 8px;font-size:11px;line-height:1.4;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#718175">Invitation for</td></tr>
+            <tr><td style="padding:5px 20px 16px;font-size:14px;line-height:1.65;color:#172627"><span style="overflow-wrap:anywhere">${htmlEscape(to)}</span><br><span style="color:#65726d">You’ll choose your own password when you open the link.</span></td></tr>
+          </table>
+        </td></tr>
+        <tr><td style="padding:20px 34px 10px">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tr><td align="center" bgcolor="#173b36" style="border-radius:8px">
+            <a href="${htmlEscape(actionUrl)}" style="display:inline-block;padding:14px 23px;border:1px solid #173b36;border-radius:8px;color:#ffffff;font-size:14px;line-height:1.2;font-weight:700;text-decoration:none">Set your password</a>
+          </td></tr></table>
+        </td></tr>
+        <tr><td style="padding:12px 34px 30px">
+          <p style="margin:0;font-size:13px;line-height:1.7;color:#687571">The link works once and expires in ${STAFF_INVITE_HOURS} hours. If it expires, ask an administrator to send a new invite. If you weren’t expecting this email, you can ignore it.</p>
+        </td></tr>
+        <tr><td style="padding:18px 34px;border-top:1px solid #e8ece7;background:#fbfcfa">
+          <p style="margin:0;font-size:12px;line-height:1.6;color:#7b8781">Emirate08 · Real estate workspace<br>This is an automated account email. Please don’t reply directly.</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body></html>`;
+  return multipartMessage({ to, from, subject, text, html });
+}
+
+export async function sendStaffInvite({ to, name, role, token }: { to: string; name: string; role: string; token: string }) {
+  const config = smtpConfig();
+  await deliver(config, to, staffInviteBody({ to, from: config.from, name, role, token, appUrl: config.appUrl }));
+}
+
 export async function sendCredentialApproval({ to, name, trialEnds }: { to: string; name: string; trialEnds?: string }) {
   const config = smtpConfig();
   await deliver(config, to, credentialApprovalBody({ to, from: config.from, name, trialEnds, appUrl: config.appUrl }));
