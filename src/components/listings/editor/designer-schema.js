@@ -840,6 +840,21 @@ E08.ProfileService = { getProfile: () => ({ portfolios: [] }) };
         return c.off && !U.isBlank(d.progressPct);
       },
     }),
+    // B6: shown on the off-plan due-diligence panel as supplied, until Emirate08 staff verify them.
+    F('projectNumber', 'DLD project number', 'text', {
+      max: 40,
+      when: function (c) {
+        return c.off;
+      },
+      help: 'As registered with the Dubai Land Department. Shown to buyers as supplied until Emirate08 verifies it.',
+    }),
+    F('escrowRef', 'Escrow account reference', 'text', {
+      max: 80,
+      when: function (c) {
+        return c.off;
+      },
+      help: 'The project escrow account and bank, e.g. "Emirates NBD · 1234". Shown as supplied until verified.',
+    }),
     F('plannedSpec', 'Planned furnishing & specifications', 'textarea', {
       max: 1000,
       when: function (c) {
@@ -1425,6 +1440,8 @@ E08.ProfileService = { getProfile: () => ({ portfolios: [] }) };
             'progressPct',
             'progressSource',
             'progressDate',
+            'projectNumber',
+            'escrowRef',
             'plannedSpec',
           ],
         },

@@ -163,7 +163,14 @@ const wholeNumber = (value: string | null) => {
   const n = Math.floor(Number(value));
   return Number.isFinite(n) && n > 0 && n < 1e7 ? String(n) : '';
 };
-const slugParam = (value: string | null) => (value && /^[a-z0-9-]{1,80}$/.test(value) ? value : '');
+/** A typed price (“2,500,000”, “2.5m”, “800k”) as a whole number of AED, or '' when blank or invalid. */
+export function priceValue(value: string | null | undefined) {
+  const m = /^([\d.]+)\s*([km]?)$/.exec(String(value ?? '').toLowerCase().replace(/[\s,]|aed/g, ''));
+  if (!m) return '';
+  const n = Math.floor(Number(m[1]) * (m[2] === 'm' ? 1e6 : m[2] === 'k' ? 1e3 : 1));
+  return Number.isFinite(n) && n > 0 && n < 1e11 ? String(n) : '';
+}
+const slugParam =(value: string | null) => (value && /^[a-z0-9-]{1,80}$/.test(value) ? value : '');
 
 /** Reads the filters from the URL (the source of truth), sanitising each value. */
 export function fromParams(sp: ParamReader): SearchFilters {
@@ -179,8 +186,8 @@ export function fromParams(sp: ParamReader): SearchFilters {
     completion: oneOf(sp.get('completion') || '', [['ready', ''], ['offplan', '']]),
     beds: oneOf(sp.get('beds') || '', BED_OPTIONS),
     baths: oneOf(sp.get('baths') || '', BATH_OPTIONS),
-    min: oneOf(sp.get('min') || '', minOptions(purpose)),
-    max: oneOf(sp.get('max') || '', maxOptions(purpose)),
+    min: priceValue(sp.get('min')),
+    max: priceValue(sp.get('max')),
     minSize: wholeNumber(sp.get('minSize')),
     maxSize: wholeNumber(sp.get('maxSize')),
     community: slugParam(sp.get('community')),

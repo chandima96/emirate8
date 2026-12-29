@@ -338,6 +338,13 @@ export function projectListing(l) {
       authority: authority.name,
     },
     media: { ...(l.media || {}), tour: val('tourUrl') || '' },
+    // B6 off-plan due diligence: developer-reported progress and the project / escrow references as supplied.
+    constructionProgress:
+      c.off && !U.isBlank(val('progressPct')) && Number.isFinite(U.parsePct(val('progressPct')))
+        ? { pct: U.parsePct(val('progressPct')) / 100, source: val('progressSource') || '', date: val('progressDate') || '' }
+        : null,
+    projectNumber: String(val('projectNumber') || '').trim(),
+    escrowRef: String(val('escrowRef') || '').trim(),
     offplan: {
       ...(l.offplan || {}),
       project: c.off ? (d.proposing ? d.propName : d.buildingName) || '' : '',

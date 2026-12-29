@@ -1107,6 +1107,20 @@ export function inbox(user = undefined) {
     return q.scope === 'agency' || String(q.brokerId) === String(user.id);
   });
 }
+/** Move a viewing along (B5) and keep the cached enquiry in step with the server's answer. */
+export async function updateViewing(id, action, details = {}) {
+  const response = await fetch('/api/app-enquiries/viewing', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id, action, ...details }),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || `Could not update the viewing (${response.status}).`);
+  const list = read('enquiries', []).map((q) => (q.id === id ? { ...q, ...result.enquiry, scope: q.scope } : q));
+  cache('enquiries', list);
+  return result.enquiry;
+}
 export function setEnquiryStatus(id, status) {
   const list = read('enquiries', []);
   list.forEach(function (q) {

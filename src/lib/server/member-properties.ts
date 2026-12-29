@@ -62,6 +62,7 @@ export function listingFromProperty(doc: any) {
     'description',
     'permit',
     'offplan',
+    'offplanVerification',
     'display',
     'rent',
     'ownerType',
@@ -87,6 +88,17 @@ export function listingFromProperty(doc: any) {
   // not yet have the document relationship still retain their uploaded file.
   if (doc.permit || doc.appData?.permit) {
     listing.permit = { ...(doc.appData?.permit || {}), ...(doc.permit || {}) };
+  }
+  // Staff verification (B6) is read-only for members: who verified it and internal notes stay in Payload admin.
+  if (listing.offplanVerification && typeof listing.offplanVerification === 'object') {
+    const { note: _note, verifiedBy: _by, ...verification } = listing.offplanVerification;
+    listing.offplanVerification = verification;
+  }
+  // The offplan column group holds only developer, handover and paymentPlan; the payment plan milestones
+  // (`plan`), project and stage live in the workspace snapshot, so keep both (B4 compares the plan).
+  if (doc.offplan || doc.appData?.offplan) {
+    const stored = Object.fromEntries(Object.entries(doc.offplan || {}).filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && !v.length)));
+    listing.offplan = { ...(doc.appData?.offplan || {}), ...stored };
   }
   listing.highlights = (doc.highlights || []).map((item: any) => item.highlight);
   listing.amenities = (doc.amenities || []).map((item: any) => item.amenity);
@@ -168,7 +180,8 @@ export function propertyData(listing: any, memberId: number) {
   const permitDocument = sourcePermit?.document;
   const permitDocumentId =
     permitDocument && typeof permitDocument === 'object' ? permitDocument.id || permitDocument.mediaId : permitDocument;
-  const { primaryBroker: _retiredPrimaryBroker, ...rest } = listing;
+  // Staff verification lives only in its own columns; a workspace snapshot can never set it.
+  const { primaryBroker: _retiredPrimaryBroker, offplanVerification: _staffOnly, ...rest } = listing;
   const appData = {
     ...rest,
     brokers: brokers.map(String),

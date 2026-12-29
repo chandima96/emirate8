@@ -11,6 +11,27 @@ import { MAX_PROPERTY_BROKERS } from '@/lib/propertyBrokers';
 const notifySavedSearches: CollectionAfterChangeHook = async (args) =>
   (await import('@/lib/server/savedSearches')).notifySavedSearches(args);
 
+/** The handover a listing states: exact date first, then the quarter (“Q4 2027”). */
+const handoverOf = (snapshot: any) => String(snapshot?.handoverDate || snapshot?.offplan?.handover || '').trim();
+
+/**
+ * Off-plan handover history (B6): every change of the stated handover, oldest first, with when it changed.
+ * The first entry of a listing that predates the history is dated from the listing's creation.
+ */
+function handoverHistory(originalDoc: any, next: any) {
+  const previous: { handover: string; at: string }[] = Array.isArray(originalDoc?.appData?.handoverHistory)
+    ? originalDoc.appData.handoverHistory.filter((h: any) => h && typeof h.handover === 'string')
+    : [];
+  const current = handoverOf(next);
+  const history = previous.length
+    ? [...previous]
+    : handoverOf(originalDoc?.appData)
+      ? [{ handover: handoverOf(originalDoc.appData), at: originalDoc.createdAt || new Date().toISOString() }]
+      : [];
+  if (current && history[history.length - 1]?.handover !== current) history.push({ handover: current, at: new Date().toISOString() });
+  return history.slice(-24);
+}
+
 /*
  * Public REST reads see only published, visible listings; a member also sees their own; staff see all
  * (security audit H-3). Server code reads properties through the Local API, which skips these rules.
@@ -45,7 +66,17 @@ export const Properties: CollectionConfig = {
     delete: staffEdit,
   },
   hooks: {
-    beforeChange: [({ data, originalDoc }) => {
+    beforeChange: [({ data, originalDoc, req }) => {
+      // B6: handover date history, built from the stored record only (a client cannot rewrite it).
+      if (data.appData && typeof data.appData === 'object') {
+        const history = handoverHistory(originalDoc, data.appData);
+        data.appData = { ...data.appData, handoverHistory: history };
+      }
+      // B6: record which staff member verified the project and escrow references.
+      const verification = data.offplanVerification;
+      if (verification && verification.verifiedAt && verification.verifiedAt !== originalDoc?.offplanVerification?.verifiedAt) {
+        data.offplanVerification = { ...verification, verifiedBy: req.user?.collection === 'users' ? req.user.id : verification.verifiedBy };
+      }
       const snapshot = data.appData ?? originalDoc?.appData;
       if (snapshot && (data.status === 'published' || originalDoc?.status === 'published' || hasPublished(snapshot) || originalDoc?.appData?.slugLocked)) {
         data.appData = { ...snapshot };
@@ -304,6 +335,24 @@ export const Properties: CollectionConfig = {
             { name: 'percent', type: 'number', label: '% of Total' },
           ],
         },
+      ],
+    },
+    // ── Off-plan verification (B6, staff only) ───────────────
+    {
+      name: 'offplanVerification',
+      type: 'group',
+      label: 'Off-plan verification (staff)',
+      admin: {
+        condition: (data) => data.completion === 'offplan',
+        description:
+          'Fill in after checking the project and escrow account yourself. Buyers then see these values as “Verified by Emirate08 on [date]”. Clear the date to withdraw it.',
+      },
+      fields: [
+        { name: 'projectNumber', type: 'text', label: 'DLD project number (as checked)' },
+        { name: 'escrowReference', type: 'text', label: 'Escrow account reference (as checked)' },
+        { name: 'verifiedAt', type: 'date', label: 'Verified on' },
+        { name: 'verifiedBy', type: 'relationship', relationTo: 'users', label: 'Verified by', admin: { readOnly: true } },
+        { name: 'note', type: 'textarea', label: 'Internal note', access: { read: ({ req: { user } }) => isActiveStaff(user) } },
       ],
     },
     // ── Display & Visibility ──────────────────────────────────

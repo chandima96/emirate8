@@ -102,6 +102,14 @@ export const Enquiries: CollectionConfig = {
       index: true,
       admin: { description: "Set when the enquiry came through a partner website's embedded form (property feed API)." },
     },
+    {
+      name: 'viewing',
+      type: 'json',
+      label: 'Viewing schedule',
+      admin: {
+        description: 'Set by the broker and buyer (B5): proposed times, the confirmed time, reschedules and cancellation. Times are UTC; shown in Dubai time.',
+      },
+    },
     { name: 'notes', type: 'textarea', label: 'Internal Notes' },
     {
       name: 'source',

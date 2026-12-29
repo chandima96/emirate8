@@ -8,7 +8,9 @@ import { Wordmark } from './Wordmark';
 import { MEGA, LEFT_MENUS, RAIL_BUYER, RAIL_BROKER } from '@/config/navigation';
 import { useSession } from '@/components/providers/SessionProvider';
 import { UserAvatar } from '@/components/ui/UserAvatar';
-import { signOut } from '@/lib/store';
+import { enquiries, inbox, signOut } from '@/lib/store';
+import { read } from '@/lib/storage';
+import { useStoreVersion } from '@/hooks/useStore';
 import { cx } from '@/lib/utils';
 
 /** Workspace routes only professionals can open (see app/(workspace)). */
@@ -67,6 +69,17 @@ function AccountMenu({ user, role, onHover }) {
   const ref = useRef(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const router = useRouter();
+  const { ready } = useSession();
+  useStoreVersion();
+  // Counts fill in once the store has loaded (saved and recent are ids; inbox counts enquiries awaiting a reply).
+  const counts = !ready
+    ? {}
+    : {
+        saved: read('saved', []).length,
+        recent: read('recent', []).length,
+        enquiries: enquiries().length,
+        inbox: role === 'broker' ? inbox().filter((q) => q.status !== 'replied').length : 0,
+      };
   const hoverable = () => window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
   useEffect(() => {
     if (!open) return undefined;
@@ -137,6 +150,11 @@ function AccountMenu({ user, role, onHover }) {
             >
               <Icon name={it.icon} className="h-4 w-4" />
               {it.label}
+              {counts[it.key] > 0 && (
+                <span className="menu-count ml-auto" aria-label={`${counts[it.key]} ${it.label.toLowerCase()}`}>
+                  {counts[it.key]}
+                </span>
+              )}
             </Link>
           ))}
           <div className="my-1 h-px bg-line" />

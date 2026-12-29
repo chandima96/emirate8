@@ -5,6 +5,7 @@ import { Gallery } from './detail/Gallery';
 import { Characteristics } from './detail/Characteristics';
 import { Description, Highlights } from './detail/Description';
 import { PaymentPlan } from './detail/PaymentPlan';
+import { OffplanDiligence } from './detail/OffplanDiligence';
 import { Features } from './detail/Features';
 import { ContactSidebar } from './detail/ContactSidebar';
 import { Details } from './detail/Details';
@@ -37,6 +38,7 @@ export function PropertyDetail({ listing: l, preview = false }) {
           <Description listing={l} />
           <Highlights listing={l} />
           <PaymentPlan listing={l} />
+          <OffplanDiligence listing={l} />
           <Features listing={l} />
         </div>
         {hasAssignedBroker && <ContactSidebar listing={l} brokers={brokers} preview={preview} />}

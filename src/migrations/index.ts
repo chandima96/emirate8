@@ -5,6 +5,8 @@ import * as searchTerms from './20261217_000001_search_terms';
 import * as enableRls from './20261217_000002_enable_rls';
 import * as authAttempts from './20261227_000000_auth_attempts';
 import * as savedSearches from './20261228_000000_saved_searches';
+import * as offplanVerification from './20261228_000001_offplan_verification';
+import * as enquiryViewing from './20261228_000002_enquiry_viewing';
 import * as brokerAgencyMemberships from './20261130_000001_broker_agency_memberships';
 import * as feedRequestWindows from './20261130_000000_feed_request_windows';
 import * as aiCredits from './20261118_000000_ai_credits';
@@ -117,4 +119,6 @@ export const migrations = [
   { up: enableRls.up, down: enableRls.down, name: '20261217_000002_enable_rls' },
   { up: authAttempts.up, down: authAttempts.down, name: '20261227_000000_auth_attempts' },
   { up: savedSearches.up, down: savedSearches.down, name: '20261228_000000_saved_searches' },
+  { up: offplanVerification.up, down: offplanVerification.down, name: '20261228_000001_offplan_verification' },
+  { up: enquiryViewing.up, down: enquiryViewing.down, name: '20261228_000002_enquiry_viewing' },
 ];

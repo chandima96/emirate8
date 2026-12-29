@@ -12,12 +12,18 @@ import { Field } from '@/components/ui/Field';
 import { currentUser, inbox, relTime, setEnquiryStatus } from '@/lib/store';
 import { routes } from '@/lib/routes';
 import { Paragraphs } from './shared';
+import { ViewingPanel } from '@/components/enquiries/ViewingPanel';
+import { ENQUIRY_STATUS_LABELS } from '@/lib/viewing';
 
 const FILTERS = [
   ['all', 'All'],
   ['new', 'New'],
+  ['in_progress', 'In progress'],
   ['replied', 'Replied'],
+  ['closed', 'Closed'],
 ];
+const STATUS_BADGE = { new: 'badge-sage', in_progress: 'badge-muted', replied: 'badge-ok', closed: 'badge-muted' };
+const statusOf = (e) => (ENQUIRY_STATUS_LABELS[e.status] ? e.status : 'new');
 
 /** Inbox of enquiries and viewing requests sent to the signed-in broker (old enquiries.html + enquiries.js). */
 export function Enquiries() {
@@ -25,21 +31,17 @@ export function Enquiries() {
   const { toast } = useFeedback();
   const [filter, setFilter] = useState('all');
   const all = inbox();
-  const count = {
-    all: all.length,
-    new: all.filter((e) => e.status !== 'replied').length,
-    replied: all.filter((e) => e.status === 'replied').length,
-  };
-  const list = all.filter(
-    (e) => filter === 'all' || (filter === 'replied' ? e.status === 'replied' : e.status !== 'replied'),
+  const count = Object.fromEntries(
+    FILTERS.map(([k]) => [k, k === 'all' ? all.length : all.filter((e) => statusOf(e) === k).length]),
   );
+  const list = all.filter((e) => filter === 'all' || statusOf(e) === filter);
 
   const [replying, setReplying] = useState(null);
 
-  const toggle = (e) => {
-    const replied = e.status === 'replied';
-    setEnquiryStatus(e.id, replied ? 'new' : 'replied');
-    toast(replied ? 'Marked as new' : 'Marked as replied');
+  // The buyer sees this status on their Saved › Enquiries page (B5).
+  const changeStatus = (e, status) => {
+    setEnquiryStatus(e.id, status);
+    toast(`Marked as ${ENQUIRY_STATUS_LABELS[status].toLowerCase()}. The buyer sees this status.`);
   };
 
   return (
@@ -62,7 +64,7 @@ export function Enquiries() {
           <Link className="link" href="/brokers/me">
             your portfolio
           </Link>
-          . In production these would also arrive by email or WhatsApp notification.
+          . Buyers see the status you set and can confirm viewing times you propose.
         </span>
       </p>
       <div className="mt-6 flex items-center gap-2 border-b border-line" role="tablist" aria-label="Filter enquiries">
@@ -84,7 +86,8 @@ export function Enquiries() {
       <div className="mt-5 grid gap-3" role="tabpanel" id="eq-panel" aria-labelledby={'eq-tab-' + filter}>
         {list.length ? (
           list.map((e) => {
-            const replied = e.status === 'replied';
+            const status = statusOf(e);
+            const readOnly = isAgencyViewer(currentUser());
             return (
               <article key={e.id} className="card p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -97,9 +100,7 @@ export function Enquiries() {
                       {e.phone ? ' · ' + e.phone : ''} · {relTime(e.at)}
                     </p>
                   </div>
-                  <span className={'badge ' + (replied ? 'badge-ok' : 'badge-sage')}>
-                    {replied ? 'Replied' : 'New'}
-                  </span>
+                  <span className={'badge ' + STATUS_BADGE[status]}>{ENQUIRY_STATUS_LABELS[status]}</span>
                 </div>
                 {e.scope === 'agency' ? (
                   <p className="mt-3 flex flex-wrap items-center gap-2 text-[13px] text-muted">
@@ -139,14 +140,27 @@ export function Enquiries() {
                 <div className="mt-2 space-y-2 text-[14px] leading-[1.6] text-text">
                   <Paragraphs text={e.message} />
                 </div>
-                {!isAgencyViewer(currentUser()) && <div className="mt-4 flex flex-wrap gap-2">
+                <ViewingPanel enquiry={e} side="broker" readOnly={readOnly} />
+                {!readOnly && <div className="mt-4 flex flex-wrap items-center gap-2">
                   <button type="button" className="btn btn-dark btn-sm" onClick={() => setReplying(e)}>
                     <Icon name="envelope" />
                     Reply by email
                   </button>
-                  <button type="button" className="btn btn-outline btn-sm" onClick={() => toggle(e)}>
-                    {replied ? 'Mark as new' : 'Mark as replied'}
-                  </button>
+                  <label className="sr-only" htmlFor={'eq-status-' + e.id}>
+                    Status
+                  </label>
+                  <select
+                    id={'eq-status-' + e.id}
+                    className="select h-9 w-auto text-[13px]"
+                    value={status}
+                    onChange={(ev) => changeStatus(e, ev.target.value)}
+                  >
+                    {Object.entries(ENQUIRY_STATUS_LABELS).map(([value, text]) => (
+                      <option key={value} value={value}>
+                        {text}
+                      </option>
+                    ))}
+                  </select>
                 </div>}
               </article>
             );

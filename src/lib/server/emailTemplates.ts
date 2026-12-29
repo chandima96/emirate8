@@ -252,3 +252,64 @@ export function savedSearchAlertEmail({
     }),
   };
 }
+
+/** Viewing update for the buyer (B5): proposed times, a confirmed time (with an .ics attached) or a cancellation. */
+export function viewingUpdateEmail({
+  name,
+  propertyTitle,
+  action,
+  slots,
+  confirmed,
+  note,
+  manageUrl,
+  hasAccount,
+}: {
+  name: string;
+  propertyTitle: string;
+  action: string;
+  slots: string[];
+  confirmed: string;
+  note: string;
+  manageUrl: string;
+  hasAccount: boolean;
+}) {
+  const first = escapeHtml((name || '').trim().split(/\s+/)[0] || 'there');
+  const property = escapeHtml(propertyTitle);
+  const heading =
+    action === 'propose' ? 'Choose a viewing time' : action === 'cancel' ? 'Viewing cancelled' : 'Your viewing is confirmed';
+  const subject =
+    action === 'propose' ? `Viewing times for ${propertyTitle}` : action === 'cancel' ? `Viewing cancelled: ${propertyTitle}` : `Viewing confirmed: ${propertyTitle}`;
+  const intro =
+    action === 'propose'
+      ? hasAccount
+        ? `The broker proposed these times to view <strong style="color:${INK};">${property}</strong>. Choose one in Emirate08 and you will get a calendar invite.`
+        : `The broker proposed these times to view <strong style="color:${INK};">${property}</strong>. Reply to the broker with the time that suits you.`
+      : action === 'cancel'
+        ? `The viewing of <strong style="color:${INK};">${property}</strong> has been cancelled.`
+        : `Your viewing of <strong style="color:${INK};">${property}</strong> is booked. The calendar invite is attached.`;
+  const list = (action === 'propose' ? slots : confirmed ? [confirmed] : [])
+    .map((s) => `<li style="margin:0 0 6px;font-size:14px;color:${INK};">${escapeHtml(s)}</li>`)
+    .join('');
+  const text = [
+    `Hi ${first},`,
+    '',
+    intro.replace(/<[^>]+>/g, ''),
+    ...(action === 'propose' ? slots.map((s) => `- ${s}`) : confirmed ? [`- ${confirmed}`] : []),
+    ...(note ? ['', `Note: ${note}`] : []),
+    ...(hasAccount ? ['', `Manage this viewing: ${manageUrl}`] : []),
+  ].join('\n');
+  return {
+    subject,
+    text,
+    html: layout({
+      preheader: subject,
+      footer: 'You received this email because you asked to view a property on Emirate08.',
+      body: `
+        <h1 style="margin:0 0 8px;font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:600;">${heading}</h1>
+        <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:${MUTED};">Hi ${first}, ${intro}</p>
+        ${list ? `<ul style="margin:0 0 16px;padding:12px 12px 6px 30px;border-radius:8px;background:${PAPER};border:1px solid ${LINE};">${list}</ul>` : ''}
+        ${note ? `<p style="margin:0 0 16px;font-size:13px;line-height:1.6;color:${MUTED};">Note: ${escapeHtml(note)}</p>` : ''}
+        ${hasAccount ? `<a href="${escapeHtml(manageUrl)}" style="display:inline-block;background:${INK};color:#FFFFFF;text-decoration:none;font-size:14px;font-weight:600;padding:12px 20px;border-radius:8px;">${action === 'propose' ? 'Choose a time' : 'View in Emirate08'} &rarr;</a>` : ''}`,
+    }),
+  };
+}

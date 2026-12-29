@@ -17,6 +17,15 @@ export function publicListing(source) {
       ...(l.permit.url ? { url: l.permit.url } : {}),
       ...(l.permit.authority ? { authority: l.permit.authority } : {}),
     };
+  // B6: staff verification is public only once dated, and without who verified it or internal notes.
+  const v = l.offplanVerification;
+  if (v && v.verifiedAt && (v.projectNumber || v.escrowReference))
+    l.offplanVerification = { projectNumber: v.projectNumber || '', escrowReference: v.escrowReference || '', verifiedAt: v.verifiedAt };
+  else delete l.offplanVerification;
+  if (Array.isArray(l.handoverHistory))
+    l.handoverHistory = l.handoverHistory
+      .filter((h) => h && typeof h.handover === 'string')
+      .map((h) => ({ handover: h.handover, at: h.at || '' }));
   // Price drops stay public as a date only (saved-search alerts, B1); the history itself is private.
   const history = Array.isArray(l.priceHistory) ? l.priceHistory : [];
   const lastChange = history[history.length - 1];
@@ -43,6 +52,10 @@ export function publicListing(source) {
     delete l.coordinates;
     delete l.mapLocation;
     if (l.offplan) l.offplan = { ...l.offplan, project: '' };
+    // The project number and escrow account identify the project as surely as its name (B6).
+    delete l.projectNumber;
+    delete l.escrowRef;
+    delete l.offplanVerification;
   }
   if (d.floorDisplay !== 'exact') {
     delete l.floor;

@@ -19,10 +19,9 @@ import {
   handoverYears,
   listingAreas,
   listingDevelopers,
-  maxOptions,
-  minOptions,
   pageCount,
   pageSlice,
+  priceValue,
   searchListings,
 } from '@/lib/propertySearch';
 import { EmptyState } from './EmptyState';
@@ -75,14 +74,22 @@ export function PropertySearch({
   const pathname = usePathname();
   const sp = useSearchParams();
   const f = fromParams(sp);
-  /* The search box and size inputs follow the URL; typing is debounced (search) or applied on blur (sizes). */
+  /* The search box, price and size inputs follow the URL; typing is debounced (search) or applied on blur / Enter (prices, sizes). */
   const [qInput, setQInput] = useState(f.q);
   const [sizeInput, setSizeInput] = useState({ min: f.minSize, max: f.maxSize });
-  const [synced, setSynced] = useState({ q: f.q, minSize: f.minSize, maxSize: f.maxSize });
-  if (synced.q !== f.q || synced.minSize !== f.minSize || synced.maxSize !== f.maxSize) {
-    setSynced({ q: f.q, minSize: f.minSize, maxSize: f.maxSize });
+  const [priceInput, setPriceInput] = useState({ min: f.min, max: f.max });
+  const [synced, setSynced] = useState({ q: f.q, minSize: f.minSize, maxSize: f.maxSize, min: f.min, max: f.max });
+  if (
+    synced.q !== f.q ||
+    synced.minSize !== f.minSize ||
+    synced.maxSize !== f.maxSize ||
+    synced.min !== f.min ||
+    synced.max !== f.max
+  ) {
+    setSynced({ q: f.q, minSize: f.minSize, maxSize: f.maxSize, min: f.min, max: f.max });
     setQInput(f.q);
     setSizeInput({ min: f.minSize, max: f.maxSize });
+    setPriceInput({ min: f.min, max: f.max });
   }
   const moreCount = MORE_KEYS.filter((k) => (Array.isArray(f[k]) ? f[k].length : f[k])).length;
   const [more, setMore] = useState(moreCount > 0);
@@ -92,9 +99,10 @@ export function PropertySearch({
   const update = (patch) => {
     // Any filter change starts again from the first page.
     const next = { ...f, page: 1, ...patch };
-    if (patch.purpose !== undefined) {
-      if (!maxOptions(next.purpose).some((x) => String(x[0]) === String(next.max))) next.max = '';
-      if (!minOptions(next.purpose).some((x) => String(x[0]) === String(next.min))) next.min = '';
+    // Sale and rent budgets are not comparable, so a purpose change clears the price range.
+    if (patch.purpose !== undefined && patch.purpose !== f.purpose) {
+      next.min = patch.min ?? '';
+      next.max = patch.max ?? '';
     }
     router.replace(pathname + filterQuery(next), { scroll: false });
   };
@@ -112,11 +120,24 @@ export function PropertySearch({
     const maxSize = sizeValue(sizeInput.max);
     if (minSize !== f.minSize || maxSize !== f.maxSize) update({ minSize, maxSize });
   };
+  /** Typed prices: a min above the max is swapped rather than giving an empty result. */
+  const typedPrices = () => {
+    let min = priceValue(priceInput.min);
+    let max = priceValue(priceInput.max);
+    if (min && max && +min > +max) [min, max] = [max, min];
+    return { min, max };
+  };
+  const commitPrices = () => {
+    const { min, max } = typedPrices();
+    if (min !== f.min || max !== f.max) update({ min, max });
+    else setPriceInput({ min, max });
+  };
   const reset = () => {
     clearTimeout(timer.current);
     setQInput('');
     setSizeInput({ min: '', max: '' });
-    setSynced({ q: '', minSize: '', maxSize: '' });
+    setPriceInput({ min: '', max: '' });
+    setSynced({ q: '', minSize: '', maxSize: '', min: '', max: '' });
     router.replace(pathname, { scroll: false });
   };
   const toggleAmenity = (key) =>
@@ -164,6 +185,25 @@ export function PropertySearch({
     </div>
   );
 
+  /* Typed prices: digits with optional commas, or shorthand like “800k” / “2.5m”; applied on blur or Enter. */
+  const priceField = (id, text, key: 'min' | 'max', placeholder) => (
+    <div>
+      <label className="sr-only" htmlFor={id}>
+        {text}
+      </label>
+      <input
+        id={id}
+        className="input"
+        inputMode="decimal"
+        autoComplete="off"
+        placeholder={placeholder}
+        value={priceInput[key] && /^\d+$/.test(priceInput[key]) ? Number(priceInput[key]).toLocaleString('en-AE') : priceInput[key]}
+        onChange={(e) => setPriceInput((s) => ({ ...s, [key]: e.target.value.replace(/,/g, '') }))}
+        onBlur={commitPrices}
+      />
+    </div>
+  );
+
   return (
     <>
       <section className="border-b border-line bg-white" aria-label="Search filters">
@@ -174,7 +214,12 @@ export function PropertySearch({
           onSubmit={(e) => {
             e.preventDefault();
             clearTimeout(timer.current);
-            update({ q: qInput.trim(), minSize: sizeValue(sizeInput.min), maxSize: sizeValue(sizeInput.max) });
+            update({
+              q: qInput.trim(),
+              minSize: sizeValue(sizeInput.min),
+              maxSize: sizeValue(sizeInput.max),
+              ...typedPrices(),
+            });
           }}
         >
           <div className="flex h-11 items-center rounded border border-line bg-white pr-1 pl-3 focus-within:border-ink">
@@ -220,8 +265,8 @@ export function PropertySearch({
               ],
               (completion) => update({ completion }),
             )}
-            {select('ps-min', 'Minimum price', f.min, minOptions(f.purpose), (min) => update({ min }), f.purpose === 'all')}
-            {select('ps-max', 'Maximum price', f.max, maxOptions(f.purpose), (max) => update({ max }), f.purpose === 'all')}
+            {priceField('ps-min', 'Minimum price (AED)', 'min', 'Min price (AED)')}
+            {priceField('ps-max', 'Maximum price (AED)', 'max', 'Max price (AED)')}
             {select(
               'ps-sort',
               'Sort by',

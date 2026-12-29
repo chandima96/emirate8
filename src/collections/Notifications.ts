@@ -28,6 +28,7 @@ export const Notifications: CollectionConfig = {
         'broker_assigned',
         'subscription',
         'saved_search',
+        'enquiry_update',
         'general',
       ],
     },
