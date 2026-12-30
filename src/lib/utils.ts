@@ -48,7 +48,36 @@ export const RX = {
   email:
     /^(?!.*\.\.)[\w!#$%&'*+/=?^`{|}~-](?:[\w!#$%&'*+/=?^`{|}~.-]*[\w!#$%&'*+/=?^`{|}~-])?@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}$/i,
   uaeMobile: /^(?:971|0)?5[024568]\d{7}$/,
+  // Any country: an optional leading + (or 00), then digits with spaces, dots, dashes or brackets between them.
+  phone: /^(?:\+|00)?[\d\s().-]+$/,
 };
+
+export const EMAIL_MAX = 200;
+export const PHONE_MAX = 40;
+
+/** A well-formed email address (same rule as Payload's email field). */
+export function isValidEmail(value) {
+  const v = String(value || '').trim();
+  return v.length <= EMAIL_MAX && RX.email.test(v);
+}
+
+/**
+ * A plausible phone number from any country: international (+44 20 7946 0958, 0044…) or local
+ * (050 123 4567) format, 7–15 digits (the E.164 maximum), and nothing but digits and separators.
+ */
+export function isValidPhone(value) {
+  const v = String(value || '').trim();
+  if (!v || v.length > PHONE_MAX || !RX.phone.test(v)) return false;
+  const d = digits(v).replace(v.startsWith('00') ? /^00/ : /^$/, '');
+  return d.length >= 7 && d.length <= 15;
+}
+
+/** Shared error text for the optional phone field; '' when the value is empty or valid. */
+export function phoneError(value) {
+  return String(value || '').trim() && !isValidPhone(value)
+    ? 'Enter a valid phone number, e.g. +971 50 123 4567 or +44 20 7946 0958.'
+    : '';
+}
 
 export function normaliseMobile(value) {
   let d = digits(value);

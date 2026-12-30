@@ -7,7 +7,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Icon } from '@/components/ui/Icon';
 import { Field, invalidProps } from '@/components/ui/Field';
 import { addEnquiry, currentUser } from '@/lib/store';
-import { RX } from '@/lib/utils';
+import { EMAIL_MAX, PHONE_MAX, isValidEmail, phoneError } from '@/lib/utils';
 import { enquiryBrokers } from '@/lib/propertyBrokers';
 
 type EnquiryOptions = {
@@ -77,7 +77,10 @@ export function EnquiryProvider({ children }) {
     const err: Record<string, string> = {};
     if (!b) err.to = 'Choose a broker to receive your enquiry.';
     if (form.name.trim().length < 2) err.name = 'Enter your name.';
-    if (!RX.email.test(form.email.trim())) err.email = 'Enter a valid email address.';
+    if (!form.email.trim()) err.email = 'Enter your email address.';
+    else if (!isValidEmail(form.email)) err.email = 'Enter a valid email address, e.g. name@example.com.';
+    const phoneErr = phoneError(form.phone);
+    if (phoneErr) err.phone = phoneErr;
     if (form.message.trim().length < 10) err.message = 'Add a short message (10+ characters).';
     if (state.kind === 'viewing' && !form.date) err.date = 'Choose a preferred date.';
     if (!form.consent) err.consent = 'Please agree so we can share your details with the broker.';
@@ -204,21 +207,26 @@ export function EnquiryProvider({ children }) {
                       type="email"
                       className="input"
                       autoComplete="email"
+                      inputMode="email"
+                      maxLength={EMAIL_MAX}
                       value={form.email}
                       onChange={set('email')}
                       {...invalidProps('enq-email', errors.email)}
                     />
                   </Field>
-                  <Field id="enq-phone" label="Phone" optional="optional">
+                  <Field id="enq-phone" label="Phone" optional="optional" error={errors.phone}>
                     <input
                       id="enq-phone"
                       name="phone"
                       type="tel"
                       className="input"
                       autoComplete="tel"
+                      inputMode="tel"
+                      maxLength={PHONE_MAX}
                       placeholder="+971 50 123 4567"
                       value={form.phone}
                       onChange={set('phone')}
+                      {...invalidProps('enq-phone', errors.phone)}
                     />
                   </Field>
                 </div>

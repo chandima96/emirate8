@@ -41,7 +41,7 @@ export function ContactSidebar({ listing: l, brokers, preview }) {
               {single ? 'Contact the broker' : 'Enquire about this property'}
             </button>
             {(directContact?.phone || directContact?.whatsapp) && (
-              <div className="mt-2 flex flex-wrap gap-2">
+              <div className="mt-2 grid auto-cols-fr grid-flow-col gap-2">
                 {directContact.phone && (
                   <a
                     className="btn btn-outline"

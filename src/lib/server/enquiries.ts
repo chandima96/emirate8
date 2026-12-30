@@ -14,6 +14,7 @@ import { clientIp, overLimit, TOO_MANY_REQUESTS } from './rateLimit';
 import { MAX_SLOTS, VIEWING_DURATIONS, dubaiLocalToIso, fmtSlot, viewingIcs, type Viewing, type ViewingSlot } from '@/lib/viewing';
 import { viewingUpdateEmail } from './emailTemplates';
 import { absoluteUrl } from '@/lib/siteUrl';
+import { isValidEmail, phoneError } from '@/lib/utils';
 
 // Agency roles that oversee the whole agency inbox. `agency_broker` members only see their own enquiries.
 const AGENCY_INBOX_ROLES = ['agency_admin', 'agency_manager', 'agency_viewer'];
@@ -187,7 +188,10 @@ export async function createEnquiry(body: unknown, requestHeaders: Headers) {
     }
   }
   // Public form: bounded fields and a shared per-IP limit (security audit L-3).
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(body.email.trim())) return result({ error: 'Enter a valid email address.' }, { status: 400 });
+  if (!isValidEmail(body.email)) return result({ error: 'Enter a valid email address.' }, { status: 400 });
+  if (body.phone != null && typeof body.phone !== 'string') return result({ error: 'Enter a valid phone number.' }, { status: 400 });
+  const phoneErr = phoneError(body.phone);
+  if (phoneErr) return result({ error: phoneErr }, { status: 400 });
   if (body.name.length > 120 || body.email.length > 200 || body.message.length > 5000) {
     return result({ error: 'Your message is too long. Please shorten it and try again.' }, { status: 400 });
   }
@@ -470,7 +474,6 @@ async function notifyViewing(payload: any, doc: any, viewing: Viewing, by: 'buye
 
 /* ---------- Enquiries from a partner website's embedded form ---------- */
 
-const EMAIL_RX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const clip = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
 
 /** Validate the embedded form's fields. Returns the clean values or a list of field errors. */
@@ -486,7 +489,9 @@ export function readPartnerEnquiry(body: unknown) {
     preferredDate: clip(body.preferredDate, 80),
   };
   if (value.name.length < 2) errors.name = 'Enter your name.';
-  if (!EMAIL_RX.test(value.email)) errors.email = 'Enter a valid email address.';
+  if (!isValidEmail(value.email)) errors.email = 'Enter a valid email address.';
+  const phoneErr = phoneError(body.phone);
+  if (phoneErr) errors.phone = phoneErr;
   if (value.message.length < 10) errors.message = 'Add a short message (10+ characters).';
   if (value.kind === 'viewing' && !value.preferredDate) errors.preferredDate = 'Choose a preferred date.';
   if (body.consent !== true) errors.consent = 'Please agree so we can share your details with the broker.';

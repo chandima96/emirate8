@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { Field, invalidProps } from '@/components/ui/Field';
 import { EMBED_RESIZE_MESSAGE } from '@/lib/propertyFeed';
+import { EMAIL_MAX, PHONE_MAX, isValidEmail, phoneError } from '@/lib/utils';
 
 /*
  * The enquiry form partner websites embed for each feed property (an iframe on our origin).
@@ -71,7 +72,10 @@ export function EmbedEnquiryForm({ property, feedId, token }: { property: EmbedP
     const err: Record<string, string> = {};
     if (needsBroker) err.to = 'Choose a broker to receive your enquiry.';
     if (form.name.trim().length < 2) err.name = 'Enter your name.';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email.trim())) err.email = 'Enter a valid email address.';
+    if (!form.email.trim()) err.email = 'Enter your email address.';
+    else if (!isValidEmail(form.email)) err.email = 'Enter a valid email address, e.g. name@example.com.';
+    const phoneErr = phoneError(form.phone);
+    if (phoneErr) err.phone = phoneErr;
     if (form.message.trim().length < 10) err.message = 'Add a short message (10+ characters).';
     if (viewing && !form.date) err.date = 'Choose a preferred date.';
     if (!form.consent) err.consent = 'Please agree so we can share your details with the broker.';
@@ -184,21 +188,26 @@ export function EmbedEnquiryForm({ property, feedId, token }: { property: EmbedP
                 type="email"
                 className="input"
                 autoComplete="email"
+                inputMode="email"
+                maxLength={EMAIL_MAX}
                 value={form.email}
                 onChange={set('email')}
                 {...invalidProps('emb-email', errors.email)}
               />
             </Field>
-            <Field id="emb-phone" label="Phone" optional="optional">
+            <Field id="emb-phone" label="Phone" optional="optional" error={errors.phone}>
               <input
                 id="emb-phone"
                 name="phone"
                 type="tel"
                 className="input"
                 autoComplete="tel"
+                inputMode="tel"
+                maxLength={PHONE_MAX}
                 placeholder="+971 50 123 4567"
                 value={form.phone}
                 onChange={set('phone')}
+                {...invalidProps('emb-phone', errors.phone)}
               />
             </Field>
           </div>
