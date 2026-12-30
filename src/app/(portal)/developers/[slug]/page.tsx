@@ -7,6 +7,7 @@ import { brokerProfilesOf } from '@/lib/brokerRelation';
 import { seoForDeveloper } from '@/lib/server/seoContent';
 import { SeoFaq, SeoKeyFacts } from '@/components/portal/SeoFaq';
 import { SITE_NAME, SITE_URL, absoluteUrl, jsonLdScript, metaDescription } from '@/lib/siteUrl';
+import { shareImages, shareMetadata } from '@/lib/shareImage';
 
 /*
  * /developers/[slug] — a developer's public portfolio, the same page agencies and brokers have. The developer
@@ -158,8 +159,20 @@ export async function generateMetadata({ params }) {
     alternates: { canonical: s.url },
     ...(own?.keywords ? { keywords: [own.keywords.primary, ...own.keywords.secondary] } : {}),
     robots: s.indexable ? { index: true, follow: true, 'max-image-preview': 'large' } : { index: false, follow: false },
-    openGraph: { type: 'profile', siteName: SITE_NAME, title, description, url: s.url, images: [s.image] },
-    twitter: { card: 'summary_large_image', title, description, images: [s.image] },
+    ...shareMetadata({
+      title,
+      description,
+      url: s.url,
+      type: 'profile',
+      // Cover photo first (wide, suits previews), then the logo; else a branded card with the name.
+      images: shareImages({
+        candidates: [d.cover, d.photo],
+        alt: d.name,
+        cardTitle: d.name,
+        cardSubtitle: 'Property developer in the UAE',
+        max: 1,
+      }),
+    }),
   };
 }
 

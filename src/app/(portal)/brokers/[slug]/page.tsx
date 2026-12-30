@@ -5,7 +5,8 @@ import { getBroker, getProperties } from '@/lib/cms';
 import { listingFromProperty } from '@/lib/server/member-properties';
 import { DEFAULT_BROKER_COVER, listJoin, profileExtras } from '@/lib/brokerProfile';
 
-import { SITE_URL as SITE } from '@/lib/siteUrl';
+import { SITE_URL as SITE, metaDescription } from '@/lib/siteUrl';
+import { shareImages, shareMetadata } from '@/lib/shareImage';
 import { seoForBroker } from '@/lib/server/seoContent';
 import { SeoFaq, SeoKeyFacts } from '@/components/portal/SeoFaq';
 import { brokerIdsOf } from '@/lib/propertyBrokers';
@@ -165,10 +166,11 @@ export async function generateMetadata({ params }) {
   if (!loaded) return { title: 'Broker not found', robots: { index: false, follow: false } };
   const { publicBroker: b, initialListings } = loaded;
   if (b.type === 'agency') {
-    return {
-      title: `${b.name} — ${b.title} | Emirate08`,
-      description: b.bio || `${b.name} on Emirate08. View active properties and contact details.`,
-    };
+    const title = `${b.name} — ${b.title} | Emirate08`;
+    const description = metaDescription(b.bio || `${b.name} on Emirate08. View active properties and contact details.`);
+    const url = SITE + '/brokers/' + encodeURIComponent(b.slug || slug);
+    const images = shareImages({ candidates: [b.photo], alt: b.name, cardTitle: b.name, cardSubtitle: 'Real estate agency in Dubai' });
+    return { title: { absolute: title }, description, ...shareMetadata({ title, description, url, type: 'profile', images }) };
   }
   const s = seo(b, initialListings.filter((l: any) => l.status === 'published').length);
   // The portfolio's own SEO content (Profile builder), else reviewed admin content, while it fits the profile.
@@ -181,8 +183,19 @@ export async function generateMetadata({ params }) {
     alternates: { canonical: s.url },
     ...(agentSeo?.keywords ? { keywords: [agentSeo.keywords.primary, ...agentSeo.keywords.secondary] } : {}),
     robots: s.indexable ? { index: true, follow: true, 'max-image-preview': 'large' } : { index: false, follow: false },
-    openGraph: { type: 'profile', siteName: 'Emirate08', title, description, url: s.url, images: [s.image] },
-    twitter: { card: 'summary_large_image', title, description, images: [s.image] },
+    ...shareMetadata({
+      title,
+      description,
+      url: s.url,
+      type: 'profile',
+      // The broker's own photo; without one, a branded card with their name.
+      images: shareImages({
+        candidates: [b.photo],
+        alt: b.name,
+        cardTitle: b.name,
+        cardSubtitle: [b.title || 'Real estate broker', b.agencyName].filter(Boolean).join(' · '),
+      }),
+    }),
   };
 }
 

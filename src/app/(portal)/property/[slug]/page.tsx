@@ -8,6 +8,7 @@ import { seoForProperty } from '@/lib/server/seoContent';
 import { SeoFaq, SeoKeyFacts } from '@/components/portal/SeoFaq';
 import { brokerProfilesOf } from '@/lib/brokerRelation';
 import { isAgencyProfile } from '@/lib/propertyBrokers';
+import { shareImages, shareMetadata } from '@/lib/shareImage';
 
 function decodeSlug(value: string) {
   try {
@@ -38,21 +39,26 @@ export async function generateMetadata({ params }) {
         `${property.type || 'Property'} ${purpose} in ${location || 'the UAE'}. View photos, price, key facts, amenities and the listing broker on Emirate08.`,
     );
   const url = absoluteUrl('/property/' + encodeURIComponent(property.slug || slug));
-  // Photos as the page shows them (the raw record keeps them elsewhere). Data URLs can't be fetched by
-  // crawlers or link previews.
+  // Photos as the page shows them (the raw record keeps them elsewhere); featured photo first. Without a
+  // usable photo the preview falls back to a branded card naming the listing.
   const listing = listingFromProperty(property);
-  const images = [...new Set([listing.featured, ...(listing.images || [])].map((src: any) => (typeof src === 'string' ? src : src?.src || '')))]
-    .filter((src: string) => src && !/^data:/.test(src))
-    .slice(0, 4)
-    .map(absoluteUrl);
+  const price =
+    property.priceOnRequest || !Number(property.price)
+      ? ''
+      : `AED ${Number(property.price).toLocaleString('en-US')}`;
+  const images = shareImages({
+    candidates: [listing.featured, ...(listing.images || [])],
+    alt: property.title || title,
+    cardTitle: property.title || title,
+    cardSubtitle: [price, property.purpose === 'rent' ? 'For rent' : 'For sale', location].filter(Boolean).join(' · '),
+  });
   return {
     title,
     description,
     alternates: { canonical: url },
     ...(seo?.keywords ? { keywords: [seo.keywords.primary, ...seo.keywords.secondary] } : {}),
     robots: { index: true, follow: true, 'max-image-preview': 'large' },
-    openGraph: { type: 'website', siteName: SITE_NAME, title, description, url, ...(images.length ? { images } : {}) },
-    twitter: { card: images.length ? 'summary_large_image' : 'summary', title, description, ...(images.length ? { images } : {}) },
+    ...shareMetadata({ title, description, url, images }),
   };
 }
 

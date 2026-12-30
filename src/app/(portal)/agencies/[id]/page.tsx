@@ -9,6 +9,7 @@ import { brokerProfilesOf } from '@/lib/brokerRelation';
 import { SITE_URL as SITE } from '@/lib/siteUrl';
 import { seoForAgency } from '@/lib/server/seoContent';
 import { SeoFaq, SeoKeyFacts } from '@/components/portal/SeoFaq';
+import { shareImages, shareMetadata } from '@/lib/shareImage';
 
 function decodeSlug(value: string) {
   try {
@@ -198,8 +199,20 @@ export async function generateMetadata({ params }) {
     description,
     alternates: { canonical: s.url },
     robots: s.indexable ? { index: true, follow: true, 'max-image-preview': 'large' } : { index: false, follow: false },
-    openGraph: { type: 'profile', siteName: 'Emirate08', title, description, url: s.url, images: [s.image] },
-    twitter: { card: 'summary_large_image', title, description, images: [s.image] },
+    ...shareMetadata({
+      title,
+      description,
+      url: s.url,
+      type: 'profile',
+      // Cover photo first (wide, suits previews), then the logo; else a branded card with the name.
+      images: shareImages({
+        candidates: [initialAgency.cover, initialAgency.photo],
+        alt: initialAgency.name,
+        cardTitle: initialAgency.name,
+        cardSubtitle: 'Real estate agency in Dubai',
+        max: 1,
+      }),
+    }),
   };
 }
 

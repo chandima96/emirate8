@@ -35,6 +35,14 @@ export const metadata = {
   },
   description:
     'Search Dubai properties for sale and rent, browse broker portfolios and contact licensed independent brokers.',
+  // Default link preview; listing, broker, agency and developer pages set their own primary image.
+  openGraph: {
+    type: 'website',
+    siteName: SITE_NAME,
+    locale: 'en_AE',
+    images: [{ url: '/og', width: 1200, height: 630, type: 'image/png', alt: SITE_NAME }],
+  },
+  twitter: { card: 'summary_large_image', images: ['/og'] },
   // Search console ownership tags, set per environment.
   verification: {
     ...(process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : {}),
