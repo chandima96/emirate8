@@ -32,7 +32,14 @@ export function MarketFooter() {
               </li>
               <li className="flex items-center gap-2">
                 <Icon name="geo-alt" className="h-4 w-4 text-mint" />
-                Dubai, United Arab Emirates
+                <a
+                  href="https://www.google.com/maps/search/?api=1&query=Dubai%2C+United+Arab+Emirates"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={styles.link}
+                >
+                  Dubai, United Arab Emirates
+                </a>
               </li>
             </ul>
             {SOCIAL_LINKS.length > 0 && (

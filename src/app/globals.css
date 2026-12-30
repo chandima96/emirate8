@@ -1286,8 +1286,10 @@ body:has(.home-hero) {
 body:has(.home-hero) .mkt-header {
   background-color: transparent;
   border-color: transparent;
+  /* Drop the border/shadow instantly when returning to the top: the white drains up from the bottom
+   * edge first, so a fading border would linger as a detached line. Fade in only when scrolling down. */
   transition-property: border-color, box-shadow;
-  transition-duration: 200ms;
+  transition-duration: 0s;
   transition-timing-function: ease-in-out;
 
   /* Blur just the bar so open menus can independently blur the page behind them. */
@@ -1334,9 +1336,8 @@ body:has(.home-hero) .mkt-header {
    * would show as a light line on the hero before the white pours in. */
   &[data-scrolled] {
     border-color: var(--color-line);
-  }
-  &[data-scrolled] {
     box-shadow: 0 4px 18px rgb(0 0 0 / 8%);
+    transition-duration: 200ms;
   }
   &:not([data-scrolled], [data-menu-open]) {
     .hdr-link,

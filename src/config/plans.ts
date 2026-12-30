@@ -157,6 +157,8 @@ const LEGACY_PLAN_IDS: Record<string, Record<string, string>> = {
 };
 
 export function planIdForAudience(planId: string | undefined, audience: AccountPlanAudience) {
+  // Accounts without a plan audience (buyers, staff) resolve to the broker default instead of throwing.
+  if (!LEGACY_PLAN_IDS[audience]) return 'broker-bronze';
   if (planId && PLAN_CATALOG[planId]?.roleAudience === audience) return planId;
   return LEGACY_PLAN_IDS[audience][planId || ''] || `${audience}-bronze`;
 }
