@@ -2,11 +2,20 @@ import Link from 'next/link';
 import { Icon } from '@/components/ui/Icon';
 import { IMG } from '@/config/images';
 import { WorkspaceLink } from '@/components/portal/WorkspaceLink';
+import { pageShareMetadata } from '@/lib/shareImage';
 
 export const metadata = {
   title: { absolute: 'Emirate08 for Professionals — Profiles and Listings for UAE Brokers' },
   description:
     'Create a verified broker or agency profile, publish listings and receive enquiries from buyers and tenants on Emirate08.',
+  ...pageShareMetadata({
+    title: 'Emirate08 for Professionals — Profiles and Listings for UAE Brokers',
+    description: 'Create a verified broker or agency profile, publish listings and receive enquiries from buyers and tenants on Emirate08.',
+    path: '/for-professionals',
+    bg: 'professionals',
+    cardTitle: 'Emirate08 for Professionals',
+    cardSubtitle: 'Verified profiles, listings and enquiries for UAE brokers',
+  }),
 };
 
 const ACCOUNTS = [

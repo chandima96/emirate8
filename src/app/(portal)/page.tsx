@@ -10,11 +10,20 @@ import { QueryToasts } from '@/components/portal/QueryToasts';
 import { IMG, PIMG } from '@/config/images';
 import agentBanner from './AgentBanner.module.css';
 import homePaths from './HomePaths.module.css';
+import { pageShareMetadata } from '@/lib/shareImage';
 
 export const metadata = {
   title: { absolute: 'Emirate08 — Find Property and Real Estate Agents in Dubai' },
   description:
     'Search homes for sale and rent across Dubai, discover verified brokers and agencies, and save the listings you love.',
+  ...pageShareMetadata({
+    title: 'Emirate08 — Find Property and Real Estate Agents in Dubai',
+    description: 'Search homes for sale and rent across Dubai, discover verified brokers and agencies, and save the listings you love.',
+    path: '/',
+    bg: 'home',
+    cardTitle: 'Find property and real estate agents in Dubai',
+    cardSubtitle: 'Homes for sale and rent · Verified brokers and agencies',
+  }),
 };
 
 const POPULAR = ['Dubai Marina', 'Downtown Dubai', 'Palm Jumeirah', 'Dubai Hills Estate'];

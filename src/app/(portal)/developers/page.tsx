@@ -4,12 +4,19 @@ import { DeveloperDirectory, type DeveloperCardData } from '@/components/portal/
 import { IMG } from '@/config/images';
 import { getDeveloperListingCounts, getDevelopers } from '@/lib/cms';
 import { developerExtras, portfolioFromDeveloper } from '@/lib/brokerProfile';
+import { pageShareMetadata } from '@/lib/shareImage';
 
 export const metadata = {
   title: 'Property Developers in the UAE',
   description: 'Browse UAE property developers by community or name, with key projects, delivery records and published properties on Emirate08.',
   alternates: { canonical: '/developers' },
-  openGraph: { type: 'website', siteName: 'Emirate08', title: 'Property Developers in the UAE', url: '/developers' },
+  ...pageShareMetadata({
+    title: 'Property Developers in the UAE',
+    description: 'Browse UAE property developers by community or name, with key projects, delivery records and published properties on Emirate08.',
+    path: '/developers',
+    bg: 'developers',
+    cardSubtitle: 'Key projects, delivery records and published properties',
+  }),
 };
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };

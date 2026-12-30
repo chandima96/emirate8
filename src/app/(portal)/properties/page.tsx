@@ -15,6 +15,7 @@ import {
 } from '@/lib/propertySearch';
 import { getSearchableAmenities } from '@/lib/cms';
 import { absoluteUrl, jsonLdScript } from '@/lib/siteUrl';
+import { backgroundForArea, pageShareMetadata } from '@/lib/shareImage';
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -57,7 +58,14 @@ export async function generateMetadata({ searchParams }: Props) {
     description,
     alternates: { canonical },
     robots: faceted ? { index: false, follow: true } : { index: true, follow: true, 'max-image-preview': 'large' },
-    openGraph: { type: 'website', siteName: 'Emirate08', title, description, url: absoluteUrl(canonical) },
+    ...pageShareMetadata({
+      title,
+      description,
+      path: canonical,
+      bg: backgroundForArea(f.q),
+      cardTitle: heading(f),
+      cardSubtitle: `${all.length} propert${all.length === 1 ? 'y' : 'ies'} from licensed brokers`,
+    }),
   };
 }
 

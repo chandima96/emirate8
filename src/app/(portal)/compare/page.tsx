@@ -1,10 +1,17 @@
 import { Suspense } from 'react';
 import { CompareProperties } from '@/components/portal/CompareProperties';
+import { pageShareMetadata } from '@/lib/shareImage';
 
 export const metadata = {
   title: 'Compare properties',
   description: 'Compare up to four saved properties side by side: price per sq ft, service charge, payment plan and handover.',
   robots: { index: false, follow: true },
+  ...pageShareMetadata({
+    title: 'Compare properties',
+    description: 'Compare up to four saved properties side by side: price per sq ft, service charge, payment plan and handover.',
+    path: '/compare',
+    bg: 'properties',
+  }),
 };
 
 export default function ComparePage() {

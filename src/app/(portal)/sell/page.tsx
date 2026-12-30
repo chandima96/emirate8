@@ -1,10 +1,18 @@
 import Link from 'next/link';
 import { IMG } from '@/config/images';
+import { pageShareMetadata } from '@/lib/shareImage';
 
 export const metadata = {
   title: 'Sell Your Property in Dubai',
   description:
     'A practical guide to selling property in Dubai and how to find a broker who already lists in your community.',
+  ...pageShareMetadata({
+    title: 'Sell Your Property in Dubai',
+    description: 'A practical guide to selling property in Dubai and how to find a broker who already lists in your community.',
+    path: '/sell',
+    bg: 'sell',
+    cardSubtitle: 'Find a broker who already lists in your community',
+  }),
 };
 
 const STEPS = [

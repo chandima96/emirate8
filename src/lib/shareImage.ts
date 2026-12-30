@@ -19,11 +19,45 @@ export function isShareableImage(src: unknown): src is string {
   return !/\.svgz?$/.test(path);
 }
 
-/** URL of the generated branded fallback card. */
-export function shareCardUrl(title: string, subtitle?: string) {
+/** Background photos for the branded card (files in public/images). Keys are the only accepted `bg` values. */
+export const SHARE_BACKGROUNDS = {
+  home: 'hero-dubai.webp',
+  properties: 'downtown-dubai.webp',
+  agents: 'business-bay.webp',
+  developers: 'downtown-aerial.webp',
+  professionals: 'register-architecture.webp',
+  sell: 'palm-jumeirah.webp',
+  info: 'cta-dubai-dusk.webp',
+  marina: 'dubai-marina.webp',
+  palm: 'palm-jumeirah.webp',
+  downtown: 'downtown-dubai.webp',
+  hills: 'dubai-hills.webp',
+  'business-bay': 'business-bay.webp',
+} as const;
+export type ShareBackground = keyof typeof SHARE_BACKGROUNDS;
+
+/** Card background for a community / area name, else the given default. */
+export function backgroundForArea(area: string | undefined, fallback: ShareBackground = 'properties'): ShareBackground {
+  const a = String(area || '').toLowerCase();
+  if (/marina|jbr|jumeirah beach residence/.test(a)) return 'marina';
+  if (/palm/.test(a)) return 'palm';
+  if (/downtown|burj khalifa/.test(a)) return 'downtown';
+  if (/hills/.test(a)) return 'hills';
+  if (/business bay/.test(a)) return 'business-bay';
+  return fallback;
+}
+
+/** URL of the generated branded card (photo background, logo, headline). */
+export function shareCardUrl(title: string, subtitle?: string, bg?: ShareBackground) {
   const params = new URLSearchParams({ t: title.slice(0, 120) });
   if (subtitle) params.set('s', subtitle.slice(0, 160));
+  if (bg && bg !== 'home') params.set('bg', bg);
   return absoluteUrl('/og?' + params.toString());
+}
+
+/** A branded card as an Open Graph image entry. */
+export function shareCard(title: string, subtitle?: string, bg?: ShareBackground, alt?: string) {
+  return { url: shareCardUrl(title, subtitle, bg), alt: alt || title, type: 'image/jpeg', ...OG_SIZE };
 }
 
 type ShareImageOptions = {
@@ -34,17 +68,18 @@ type ShareImageOptions = {
   /** Title and subtitle for the fallback card. */
   cardTitle: string;
   cardSubtitle?: string;
+  cardBackground?: ShareBackground;
   /** Maximum number of real photos to list (platforms use the first). */
   max?: number;
 };
 
 /** Open Graph image entries: the usable real images, or the branded fallback card. */
-export function shareImages({ candidates, alt, cardTitle, cardSubtitle, max = 4 }: ShareImageOptions) {
+export function shareImages({ candidates, alt, cardTitle, cardSubtitle, cardBackground, max = 4 }: ShareImageOptions) {
   const srcs = [...new Set(candidates.map((c: any) => (typeof c === 'string' ? c : c?.src || c?.url || '')).filter(isShareableImage))]
     .slice(0, max)
     .map((src) => absoluteUrl(src));
   if (srcs.length) return srcs.map((url) => ({ url, alt }));
-  return [{ url: shareCardUrl(cardTitle, cardSubtitle), alt, type: 'image/png', ...OG_SIZE }];
+  return [shareCard(cardTitle, cardSubtitle, cardBackground, alt)];
 }
 
 /** The `openGraph` + `twitter` metadata blocks for a shared page. */
@@ -65,4 +100,31 @@ export function shareMetadata({
     openGraph: { type, siteName: SITE_NAME, locale: 'en_AE', title, description, url, images },
     twitter: { card: 'summary_large_image' as const, title, description, images: images.map((i) => ({ url: i.url, alt: i.alt })) },
   };
+}
+
+/**
+ * Share metadata for a common public page (home, search, directories, guides, legal): the branded card
+ * with a Dubai photo, the logo and the page's headline.
+ */
+export function pageShareMetadata({
+  title,
+  description,
+  path,
+  bg = 'home',
+  cardTitle,
+  cardSubtitle,
+}: {
+  title: string;
+  description: string;
+  path: string;
+  bg?: ShareBackground;
+  cardTitle?: string;
+  cardSubtitle?: string;
+}) {
+  return shareMetadata({
+    title,
+    description,
+    url: absoluteUrl(path),
+    images: [shareCard(cardTitle || title, cardSubtitle, bg, title)],
+  });
 }

@@ -1,9 +1,16 @@
 import { LegalLayout, LegalSection } from '@/components/portal/LegalLayout';
 import credits from '@/config/credits.json';
+import { pageShareMetadata } from '@/lib/shareImage';
 
 export const metadata = {
   title: 'Terms of Service',
   description: 'The terms that govern use of the Emirate08 broker platform.',
+  ...pageShareMetadata({
+    title: 'Terms of Service',
+    description: 'The terms that govern use of the Emirate08 broker platform.',
+    path: '/terms',
+    bg: 'info',
+  }),
 };
 
 const TOC = [

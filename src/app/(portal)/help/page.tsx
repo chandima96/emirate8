@@ -1,11 +1,19 @@
 import Link from 'next/link';
 import { Icon } from '@/components/ui/Icon';
 import { HelpContact } from '@/components/portal/HelpContact';
+import { pageShareMetadata } from '@/lib/shareImage';
 
 export const metadata = {
   title: 'Help Centre',
   description:
     'Answers to common questions about searching, saving, contacting agents and broker accounts on Emirate08.',
+  ...pageShareMetadata({
+    title: 'Help Centre',
+    description: 'Answers to common questions about searching, saving, contacting agents and broker accounts on Emirate08.',
+    path: '/help',
+    bg: 'info',
+    cardSubtitle: 'Searching, saving, contacting agents and broker accounts',
+  }),
 };
 
 function Faq({ q, children }) {

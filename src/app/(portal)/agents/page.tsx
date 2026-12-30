@@ -5,13 +5,20 @@ import { IMG } from '@/config/images';
 import { loadPublicDataSafe } from '@/lib/server/publicData';
 import { publicBrokers } from '@/lib/server/landing';
 import { brokerAreas } from '@/lib/propertySearch';
+import { pageShareMetadata } from '@/lib/shareImage';
 
 export const metadata = {
   title: 'Find a Real Estate Agent or Agency in Dubai',
   description:
     'Search Dubai real estate brokers and agencies by community or name, with registration numbers, languages and current listings.',
   alternates: { canonical: '/agents' },
-  openGraph: { type: 'website', siteName: 'Emirate08', title: 'Find a Real Estate Agent or Agency in Dubai', url: '/agents' },
+  ...pageShareMetadata({
+    title: 'Find a Real Estate Agent or Agency in Dubai',
+    description: 'Search Dubai real estate brokers and agencies by community or name, with registration numbers, languages and current listings.',
+    path: '/agents',
+    bg: 'agents',
+    cardSubtitle: 'Brokers and agencies by community, language and listings',
+  }),
 };
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };

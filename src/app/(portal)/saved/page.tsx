@@ -1,9 +1,16 @@
 import { SavedActivity } from '@/components/portal/SavedActivity';
 import { QueryToasts } from '@/components/portal/QueryToasts';
+import { pageShareMetadata } from '@/lib/shareImage';
 
 export const metadata = {
   title: 'Saved Properties',
   description: 'Your saved properties, saved searches and alerts, recently viewed listings and enquiries, stored with your account.',
+  ...pageShareMetadata({
+    title: 'Saved Properties',
+    description: 'Your saved properties, saved searches and alerts, recently viewed listings and enquiries, stored with your account.',
+    path: '/saved',
+    bg: 'properties',
+  }),
 };
 
 export default function SavedPage() {

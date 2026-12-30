@@ -1,9 +1,16 @@
 import Link from 'next/link';
 import { LegalLayout, LegalSection } from '@/components/portal/LegalLayout';
+import { pageShareMetadata } from '@/lib/shareImage';
 
 export const metadata = {
   title: 'Privacy Policy',
   description: 'How Emirate08 collects, uses and protects personal data under the UAE PDPL.',
+  ...pageShareMetadata({
+    title: 'Privacy Policy',
+    description: 'How Emirate08 collects, uses and protects personal data under the UAE PDPL.',
+    path: '/privacy',
+    bg: 'info',
+  }),
 };
 
 const TOC = [

@@ -2,7 +2,8 @@ import { notFound } from 'next/navigation';
 import { AreaLanding, landingHeading, landingPath, landingSummary } from '@/components/portal/AreaLanding';
 import { loadLanding } from '@/lib/server/landing';
 import { filterQuery } from '@/lib/propertySearch';
-import { absoluteUrl, metaDescription } from '@/lib/siteUrl';
+import { metaDescription } from '@/lib/siteUrl';
+import { backgroundForArea, pageShareMetadata } from '@/lib/shareImage';
 
 export type LandingProps = {
   params: Promise<{ area: string; segment?: string }>;
@@ -22,13 +23,20 @@ export async function landingMetadata(props: LandingProps) {
   const canonical = landingPath(l) + filterQuery({ page: l.page });
   const title = landingHeading(l) + (l.page > 1 ? ` – page ${l.page}` : '');
   const description = metaDescription(landingSummary(l) + ' Photos, prices and the listing broker for every property.');
-  const image = l.listings.map((x) => x.featured || x.images?.[0]).find((src) => src && !/^data:/.test(src));
   return {
     title,
     description,
     alternates: { canonical },
     robots: { index: true, follow: true, 'max-image-preview': 'large' },
-    openGraph: { type: 'website', siteName: 'Emirate08', title, description, url: absoluteUrl(canonical), ...(image ? { images: [absoluteUrl(image)] } : {}) },
+    // Branded card: the area's photo, the logo and the heading.
+    ...pageShareMetadata({
+      title,
+      description,
+      path: canonical,
+      bg: backgroundForArea(l.area.name),
+      cardTitle: landingHeading(l),
+      cardSubtitle: 'Photos, prices and the listing broker for every property',
+    }),
   };
 }
 
