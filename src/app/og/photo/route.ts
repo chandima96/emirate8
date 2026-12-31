@@ -4,8 +4,8 @@ import { SITE_URL } from '@/lib/siteUrl';
 /**
  * A site photo re-encoded for link previews: 1200×630 JPEG (cover crop) under ~200 KB.
  *
- * Listing and profile photos are stored as WebP, which WhatsApp (and some other chat apps) won't show in
- * a link preview, and originals can be large. lib/shareImage.ts points og:image here instead.
+ * Many listing and profile photos are WebP or SVG, which WhatsApp (and some other chat apps) won't show
+ * in a link preview. lib/shareImage.ts points og:image here for those; JPEG/PNG are linked directly.
  *
  *   src  absolute URL of the photo. Only our own site and public object storage are fetched, so this
  *        route can't be used as an open image proxy.
@@ -46,11 +46,15 @@ export async function GET(request: Request) {
     if (!res.ok) return new Response('Image not found', { status: 404 });
     const input = Buffer.from(await res.arrayBuffer());
     if (input.length > MAX_BYTES) return new Response('Image too large', { status: 413 });
-    const jpeg = await sharp(input)
-      .rotate()
-      .resize(W, H, { fit: 'cover', position: 'attention' })
-      .flatten({ background: '#ffffff' })
-      .jpeg({ quality: 80, mozjpeg: true })
+    const image = sharp(input, { density: 144 }).rotate();
+    const { width = W, height = H } = await image.metadata();
+    // Landscape photos fill the card; portraits and square avatars (broker photos) sit whole on the
+    // brand navy instead of being cropped to a strip across the face.
+    const portrait = width / height < 1.3;
+    const jpeg = await image
+      .resize(W, H, portrait ? { fit: 'contain', background: '#02011c' } : { fit: 'cover' })
+      .flatten({ background: '#02011c' })
+      .jpeg({ quality: 80 })
       .toBuffer();
     return new Response(new Uint8Array(jpeg), {
       headers: {

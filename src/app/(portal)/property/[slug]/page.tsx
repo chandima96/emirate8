@@ -67,12 +67,14 @@ export default async function PropertyPage({ params }) {
   const property = await getProperty(decodeSlug(slug));
   if (!property) notFound();
 
+  // Started before the listing is shaped, so the SEO lookup overlaps the work below.
+  const seoPromise = seoForProperty(property.slug || decodeSlug(slug));
   const listing = listingFromProperty(property);
   const brokerProfiles = brokerProfilesOf(property).filter((profile: any) => !isAgencyProfile(profile));
   listing.broker = brokerProfiles.length === 1 ? brokerProfiles[0] : null;
   listing.brokerProfiles = brokerProfiles;
 
-  const seo = await seoForProperty(property.slug || decodeSlug(slug));
+  const seo = await seoPromise;
   // Agent-written alt text, matched to photos by src so a reordered gallery keeps the right text.
   if (seo?.imageAlts?.length)
     listing.photoAlts = Object.fromEntries(seo.imageAlts.filter((a) => a.src).map((a) => [a.src, a.alt]));

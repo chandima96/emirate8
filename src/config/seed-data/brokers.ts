@@ -1,4 +1,4 @@
-/* Sample brokers ΓÇö fictional records for demonstration. */
+/* Sample brokers — fictional records for demonstration. */
 import { slugify } from '@/lib/utils';
 import { im } from '@/config/images';
 
@@ -139,7 +139,7 @@ export const BROKERS = {
     specialties: ['Apartments', 'Rentals', 'First-time buyers'],
     cover: im('downtown-aerial'),
     headline: 'Downtown Dubai apartments for tenants and first-time buyers.',
-    bio: 'Daniel focuses on Downtown Dubai apartments for tenants and first-time buyers, with detailed knowledge of the Boulevard buildings and Old Town. He handles the full leasing process ΓÇö offer, tenancy contract and Ejari registration ΓÇö so clients know what to expect at each step.',
+    bio: 'Daniel focuses on Downtown Dubai apartments for tenants and first-time buyers, with detailed knowledge of the Boulevard buildings and Old Town. He handles the full leasing process — offer, tenancy contract and Ejari registration — so clients know what to expect at each step.',
   },
   b4: {
     slug: 'fatima-al-suwaidi',

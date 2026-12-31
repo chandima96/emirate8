@@ -10,13 +10,15 @@ import { SITE_NAME, absoluteUrl } from '@/lib/siteUrl';
 
 const OG_SIZE = { width: 1200, height: 630 };
 
-/** True when a crawler can fetch and render this image src in a link preview. */
+/** True when this image src can become a link-preview image (directly or converted by /og/photo). */
 export function isShareableImage(src: unknown): src is string {
   if (typeof src !== 'string' || !src.trim()) return false;
-  if (/^(data|blob):/i.test(src)) return false;
-  // Strip query/hash before checking the extension.
-  const path = src.split(/[?#]/)[0].toLowerCase();
-  return !/\.svgz?$/.test(path);
+  return !/^(data|blob):/i.test(src);
+}
+
+/** JPEG/PNG files every preview renderer shows as they are; anything else (WebP, SVG…) is converted. */
+function isPreviewReady(src: string) {
+  return /\.(jpe?g|png)$/i.test(src.split(/[?#]/)[0]);
 }
 
 /** Background photos for the branded card (files in public/images). Keys are the only accepted `bg` values. */
@@ -83,8 +85,12 @@ export function shareImages({ candidates, alt, cardTitle, cardSubtitle, cardBack
   const srcs = [...new Set(candidates.map((c: any) => (typeof c === 'string' ? c : c?.src || c?.url || '')).filter(isShareableImage))]
     .slice(0, max)
     .map((src) => absoluteUrl(src));
-  // Photos go through /og/photo, which serves them as 1200×630 JPEGs: WhatsApp drops WebP previews.
-  if (srcs.length) return srcs.map((src) => ({ url: sharePhotoUrl(src), alt, type: 'image/jpeg', ...OG_SIZE }));
+  // JPEG/PNG photos are linked directly: they load fast, and a slow first image makes WhatsApp drop the
+  // preview. WebP and SVG (which WhatsApp won't show) go through /og/photo, which returns a JPEG.
+  if (srcs.length)
+    return srcs.map((src) =>
+      isPreviewReady(src) ? { url: src, alt } : { url: sharePhotoUrl(src), alt, type: 'image/jpeg', ...OG_SIZE },
+    );
   return [shareCard(cardTitle, cardSubtitle, cardBackground, alt)];
 }
 

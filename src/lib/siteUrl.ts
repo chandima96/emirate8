@@ -9,9 +9,20 @@ export function absoluteUrl(path = '/') {
   return SITE_URL + (path.startsWith('/') ? '' : '/') + path;
 }
 
+// UTF-8 punctuation (E2 80 xx) that was decoded as code page 437, e.g. "ΓÇÖ" for "’". Keyed by the
+// CP437 character of the third byte.
+const CP437_PUNCTUATION: Record<string, string> = {
+  'ô': '–', 'ö': '—', 'ÿ': '‘', 'Ö': '’', '£': '“', '¥': '”', 'ª': '…', 'ó': '•', 'ï': '′',
+};
+
+/** Undo CP437 mojibake in punctuation ("residentsΓÇÖ" → "residents’"); other text is unchanged. */
+export function repairMojibake(text: string) {
+  return text.includes('ΓÇ') ? text.replace(/ΓÇ(.)/g, (m, c) => CP437_PUNCTUATION[c] ?? m) : text;
+}
+
 /** Plain-text meta description: tags and whitespace collapsed, cut at a word near `max` characters. */
 export function metaDescription(text: unknown, max = 158) {
-  const plain = String(text || '')
+  const plain = repairMojibake(String(text || ''))
     .replace(/<[^>]*>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();

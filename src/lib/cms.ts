@@ -12,6 +12,7 @@ import { isDeveloperBrokerRow } from './brokerRelation';
  * Every exported function falls back gracefully to null / [] when the DB is
  * unreachable, so builds and previews never break.
  */
+import { cache } from 'react';
 import { unstable_cache as nextCache } from 'next/cache';
 import configPromise from '@payload-config';
 import { getPayload } from 'payload';
@@ -60,8 +61,11 @@ export const getProperties = nextCache(
   { tags: ['cms'], revalidate: REVALIDATE },
 );
 
-/** Fetch a single property by slug without caching misses during publish/visibility changes. */
-export async function getProperty(slug: string) {
+/**
+ * Fetch a single property by slug without caching misses during publish/visibility changes.
+ * Deduped per request (React `cache`), so generateMetadata and the page share one query.
+ */
+export const getProperty = cache(async function getProperty(slug: string) {
   try {
     const payload = await getPayloadClient();
     const { docs } = await findActiveInventory(payload, {
@@ -81,7 +85,7 @@ export async function getProperty(slug: string) {
     console.error('[cms] getProperty error:', err);
     return null;
   }
-}
+});
 
 // ── Brokers ───────────────────────────────────────────────────────────────────
 

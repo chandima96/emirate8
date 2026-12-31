@@ -1,4 +1,4 @@
-/* Sample listings ΓÇö the broker network and the demo broker's seeded workspace. */
+/* Sample listings — the broker network and the demo broker's seeded workspace. */
 import { slugify, daysFromNow } from '@/lib/utils';
 import { TYPES } from '../reference';
 import { im } from '../images';
@@ -187,7 +187,7 @@ export const NETWORK_SRC = [
     },
     summary: 'Off-plan studio close to the canal with a 20/50/30 payment plan.',
     description:
-      'An off-plan studio in a mixed-use tower close to the Dubai Water Canal, suited to investors looking at a rental strategy after handover.\n\nThe plan shown is the developerΓÇÖs published structure for this sample: 20% on booking, 50% during construction and 30% on handover. Confirm the current schedule, fees and registration details with the listing broker before reserving.',
+      'An off-plan studio in a mixed-use tower close to the Dubai Water Canal, suited to investors looking at a rental strategy after handover.\n\nThe plan shown is the developer’s published structure for this sample: 20% on booking, 50% during construction and 30% on handover. Confirm the current schedule, fees and registration details with the listing broker before reserving.',
   }),
   L({
     id: 'jbr-sea-view-three-bedroom',
@@ -329,7 +329,7 @@ export const NETWORK_SRC = [
     feat: true,
     photos: gallery('prop-creek-towers', ['prop-waterfront-apartment', 'int-living-3', 'int-bedroom-1']),
     highlights: ['Payment plan', 'Waterfront'],
-    amenities: ['Balcony', 'Shared pool', 'Shared gym', 'Park nearby', 'ChildrenΓÇÖs play area'],
+    amenities: ['Balcony', 'Shared pool', 'Shared gym', 'Park nearby', 'Children’s play area'],
     offplan: {
       project: 'Harbour Edge (sample project)',
       developer: 'Sample Waterfront Developments',
@@ -354,7 +354,7 @@ export const NETWORK_SRC = [
     },
     summary: 'Off-plan one-bedroom with creek views and a 60/40 payment plan.',
     description:
-      'An off-plan one-bedroom apartment with views across the creek towards the city skyline. The layout includes an open kitchen, a living room leading to a balcony and an en-suite bedroom.\n\nThe sample payment plan is 60% during construction and 40% on handover. Handover is expected in Q4 2027, subject to the developerΓÇÖs schedule.',
+      'An off-plan one-bedroom apartment with views across the creek towards the city skyline. The layout includes an open kitchen, a living room leading to a balcony and an en-suite bedroom.\n\nThe sample payment plan is 60% during construction and 40% on handover. Handover is expected in Q4 2027, subject to the developer’s schedule.',
   }),
   L({
     id: 'canal-front-office-floor',
@@ -498,10 +498,10 @@ export const NETWORK_SRC = [
     days: 6,
     photos: gallery('downtown-aerial', ['int-living-3', 'int-dining-1', 'int-bedroom-1']),
     highlights: ['Burj Khalifa view', 'High floor', 'Corner unit'],
-    amenities: ['Balcony', 'MaidΓÇÖs room', 'Shared pool', 'Shared gym', 'Concierge', 'Covered parking'],
+    amenities: ['Balcony', 'Maid’s room', 'Shared pool', 'Shared gym', 'Concierge', 'Covered parking'],
     summary: 'Corner three-bedroom on a high floor with skyline views.',
     description:
-      'A corner three-bedroom residence on a high floor with wrap-around views of Burj Khalifa and the city skyline.\n\nThe layout includes a separate dining area, a maidΓÇÖs room and two parking spaces.',
+      'A corner three-bedroom residence on a high floor with wrap-around views of Burj Khalifa and the city skyline.\n\nThe layout includes a separate dining area, a maid’s room and two parking spaces.',
   }),
   /* b4 Fatima */
   L({
@@ -531,7 +531,7 @@ export const NETWORK_SRC = [
     highlights: ['Park view', 'Corner unit'],
     amenities: [
       'Study',
-      'MaidΓÇÖs room',
+      'Maid’s room',
       'Private garden',
       'Covered parking',
       'Pets allowed',
@@ -566,7 +566,7 @@ export const NETWORK_SRC = [
     days: 10,
     photos: gallery('prop-townhouse', ['int-dining-1', 'int-bedroom-2']),
     highlights: ['Private pool'],
-    amenities: ['Private garden', 'Private pool', 'MaidΓÇÖs room', 'Covered parking', 'Gated community'],
+    amenities: ['Private garden', 'Private pool', 'Maid’s room', 'Covered parking', 'Gated community'],
     summary: 'Three-bedroom villa with garden and pool, currently tenanted.',
     description:
       'A three-bedroom villa on a landscaped plot with a private pool and garden, in an established cluster close to the community centre.\n\nThe villa is currently tenanted; details of the tenancy are available from the listing broker.',
@@ -596,7 +596,7 @@ export const NETWORK_SRC = [
     days: 8,
     photos: gallery('int-kitchen-1', ['int-living-3', 'dubai-hills']),
     highlights: ['Park view', 'Vacant on transfer'],
-    amenities: ['Balcony', 'Shared pool', 'Shared gym', 'Park nearby', 'ChildrenΓÇÖs play area'],
+    amenities: ['Balcony', 'Shared pool', 'Shared gym', 'Park nearby', 'Children’s play area'],
     summary: 'Two-bedroom apartment overlooking the park, vacant.',
     description:
       'A two-bedroom apartment overlooking the park with an open kitchen and a large balcony. Walking distance to Dubai Hills Mall.',
@@ -627,7 +627,7 @@ export const NETWORK_SRC = [
     feat: true,
     photos: gallery('palm-villas', ['palm-aerial', 'villa-pool', 'prop-penthouse', 'int-bedroom-1']),
     highlights: ['Sea view', 'Private pool', 'Waterfront', 'Upgraded'],
-    amenities: ['Private pool', 'Beach access', 'MaidΓÇÖs room', 'Private garden', 'Covered parking', '24-hour security'],
+    amenities: ['Private pool', 'Beach access', 'Maid’s room', 'Private garden', 'Covered parking', '24-hour security'],
     summary: 'Upgraded beachfront villa with private pool and garden.',
     description:
       'A beachfront villa on one of the fronds with direct beach access, a private pool and a landscaped garden.\n\nThe villa has been upgraded with a new kitchen and bathrooms. Viewings by appointment through the listing broker.',
@@ -660,7 +660,7 @@ export const NETWORK_SRC = [
     amenities: ['Balcony', 'Beach access', 'Shared pool', 'Shared gym', 'Covered parking'],
     summary: 'Furnished two-bedroom with beach access.',
     description:
-      'A furnished two-bedroom apartment on the trunk with sea views and residentsΓÇÖ beach access. Available immediately.',
+      'A furnished two-bedroom apartment on the trunk with sea views and residents’ beach access. Available immediately.',
   }),
   L({
     id: 'jumeirah-waterfront-three-bedroom',
@@ -688,7 +688,7 @@ export const NETWORK_SRC = [
     photos: gallery('prop-jumeirah-waterfront', ['int-dining-1', 'int-bedroom-1']),
     highlights: ['Sea view', 'Waterfront'],
     amenities: ['Balcony', 'Beach access', 'Shared pool', 'Shared gym'],
-    summary: 'Three-bedroom with sea views and residentsΓÇÖ beach.',
+    summary: 'Three-bedroom with sea views and residents’ beach.',
     description: 'A three-bedroom waterfront apartment with sea views and private beach access for residents.',
   }),
   /* b6 Layla */
@@ -717,7 +717,7 @@ export const NETWORK_SRC = [
     feat: true,
     photos: gallery('villa-pool', ['prop-villa', 'int-living-3', 'int-dining-1', 'int-bedroom-1']),
     highlights: ['Private pool', 'Corner unit'],
-    amenities: ['Private pool', 'Private garden', 'MaidΓÇÖs room', 'Study', 'Covered parking', 'Gated community'],
+    amenities: ['Private pool', 'Private garden', 'Maid’s room', 'Study', 'Covered parking', 'Gated community'],
     summary: 'Six-bedroom villa with lakeside garden and guest wing.',
     description:
       'A six-bedroom villa set within mature landscaped grounds, with a lakeside garden, a pool terrace and a separate guest wing.',
@@ -748,9 +748,9 @@ export const NETWORK_SRC = [
     photos: gallery('int-kitchen-4', ['int-living-3', 'int-bedroom-2']),
     highlights: ['Upgraded'],
     amenities: ['Balcony', 'Shared pool', 'Shared gym', 'Retail nearby'],
-    summary: 'Two-bedroom above City WalkΓÇÖs shops and restaurants.',
+    summary: 'Two-bedroom above City Walk’s shops and restaurants.',
     description:
-      'A two-bedroom apartment above City WalkΓÇÖs shops and restaurants, with a balcony and access to the residentsΓÇÖ pool and gym.',
+      'A two-bedroom apartment above City Walk’s shops and restaurants, with a balcony and access to the residents’ pool and gym.',
   }),
   L({
     id: 'dubai-marina-penthouse',
@@ -777,7 +777,7 @@ export const NETWORK_SRC = [
     days: 15,
     photos: gallery('marina-night', ['prop-penthouse', 'int-bedroom-1', 'int-dining-1']),
     highlights: ['Marina view', 'High floor', 'Furnished'],
-    amenities: ['Terrace', 'Private pool', 'MaidΓÇÖs room', 'Concierge', 'Covered parking'],
+    amenities: ['Terrace', 'Private pool', 'Maid’s room', 'Concierge', 'Covered parking'],
     summary: 'Full-floor penthouse with terrace and private pool.',
     description:
       'A full-floor penthouse with a wraparound terrace, a private plunge pool and views over the marina and the sea.',
@@ -787,7 +787,7 @@ NETWORK_SRC.forEach(function (l) {
   l.brokerId = l.b;
 });
 
-/* Listings seeded into the demo brokerΓÇÖs workspace (Aisha Rahman) */
+/* Listings seeded into the demo broker’s workspace (Aisha Rahman) */
 export function seedListings() {
   refSeq = 51020;
   galleryCursor = 5;
@@ -858,7 +858,7 @@ export function seedListings() {
       amenities: [
         'Private pool',
         'Private garden',
-        'MaidΓÇÖs room',
+        'Maid’s room',
         'Study',
         'Covered parking',
         'Schools nearby',
@@ -866,7 +866,7 @@ export function seedListings() {
       ],
       summary: 'Five-bedroom villa with garden and pool, minutes from the central park.',
       description:
-        'A five-bedroom villa with a private garden and pool, minutes from the central park and community retail.\n\nThe ground floor has a double-height living room, a family kitchen and a guest suite; upstairs are four bedrooms, each with its own bathroom. A maidΓÇÖs room and two covered parking spaces are included.',
+        'A five-bedroom villa with a private garden and pool, minutes from the central park and community retail.\n\nThe ground floor has a double-height living room, a family kitchen and a guest suite; upstairs are four bedrooms, each with its own bathroom. A maid’s room and two covered parking spaces are included.',
     }),
     L({
       id: 'downtown-boulevard-apartment',
@@ -948,7 +948,7 @@ export function seedListings() {
       feat: true,
       photos: gallery('prop-waterfront-apartment', ['int-living-3', 'int-bedroom-3', 'int-kitchen-1']),
       highlights: ['Payment plan', 'Waterfront'],
-      amenities: ['Balcony', 'Shared pool', 'Shared gym', 'Park nearby', 'ChildrenΓÇÖs play area'],
+      amenities: ['Balcony', 'Shared pool', 'Shared gym', 'Park nearby', 'Children’s play area'],
       offplan: {
         project: 'Creekside Tower 2 (sample project)',
         developer: 'Sample Creekside Developments',
@@ -961,15 +961,15 @@ export function seedListings() {
         booking: 195000,
         plan: [
           { id: 'm1', label: 'Booking deposit', stage: 'booking', pct: 10, due: 'On reservation' },
-          { id: 'm2', label: 'Construction ΓÇö 30% complete', stage: 'construction', pct: 20, due: 'Q2 2026' },
-          { id: 'm3', label: 'Construction ΓÇö 60% complete', stage: 'construction', pct: 20, due: 'Q1 2027' },
+          { id: 'm2', label: 'Construction — 30% complete', stage: 'construction', pct: 20, due: 'Q2 2026' },
+          { id: 'm3', label: 'Construction — 60% complete', stage: 'construction', pct: 20, due: 'Q1 2027' },
           { id: 'm4', label: 'On handover', stage: 'handover', pct: 40, due: 'Q4 2027' },
           { id: 'm5', label: 'Post-handover', stage: 'post', pct: 10, due: '12 months after handover' },
         ],
       },
       summary: 'Off-plan one-bedroom with creek views and a post-handover plan.',
       description:
-        'An off-plan one-bedroom apartment with views over the creek. The developerΓÇÖs sample payment plan is 10% on booking, 40% during construction, 40% on handover and 10% within 12 months of handover.\n\nHandover is expected in Q4 2027, subject to the developerΓÇÖs schedule.',
+        'An off-plan one-bedroom apartment with views over the creek. The developer’s sample payment plan is 10% on booking, 40% during construction, 40% on handover and 10% within 12 months of handover.\n\nHandover is expected in Q4 2027, subject to the developer’s schedule.',
     }),
     L({
       id: 'jvc-garden-one-bedroom',
@@ -1025,7 +1025,7 @@ export function seedListings() {
       amenities: ['Terrace', 'Private pool', 'Concierge'],
       summary: 'Full-floor penthouse with wraparound terrace.',
       description:
-        'Full-floor penthouse with wraparound terrace. Unpublished at the sellerΓÇÖs request while terms are reviewed.',
+        'Full-floor penthouse with wraparound terrace. Unpublished at the seller’s request while terms are reviewed.',
     }),
     L({
       id: 'family-townhouse-near-the-park',
@@ -1093,7 +1093,7 @@ export function seedListings() {
         plan: plan3(10, 50, 40),
       },
       summary: '',
-      description: 'Draft ΓÇö waiting for floor plans and the payment plan from the developer.',
+      description: 'Draft — waiting for floor plans and the payment plan from the developer.',
     }),
   ];
   list.forEach(function (l) {
