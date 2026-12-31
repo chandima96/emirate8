@@ -55,6 +55,11 @@ export function shareCardUrl(title: string, subtitle?: string, bg?: ShareBackgro
   return absoluteUrl('/og?' + params.toString());
 }
 
+/** URL of a photo re-encoded as a 1200×630 JPEG for link previews (see app/og/photo/route.ts). */
+export function sharePhotoUrl(src: string) {
+  return absoluteUrl('/og/photo?' + new URLSearchParams({ src }).toString());
+}
+
 /** A branded card as an Open Graph image entry. */
 export function shareCard(title: string, subtitle?: string, bg?: ShareBackground, alt?: string) {
   return { url: shareCardUrl(title, subtitle, bg), alt: alt || title, type: 'image/jpeg', ...OG_SIZE };
@@ -78,7 +83,8 @@ export function shareImages({ candidates, alt, cardTitle, cardSubtitle, cardBack
   const srcs = [...new Set(candidates.map((c: any) => (typeof c === 'string' ? c : c?.src || c?.url || '')).filter(isShareableImage))]
     .slice(0, max)
     .map((src) => absoluteUrl(src));
-  if (srcs.length) return srcs.map((url) => ({ url, alt }));
+  // Photos go through /og/photo, which serves them as 1200×630 JPEGs: WhatsApp drops WebP previews.
+  if (srcs.length) return srcs.map((src) => ({ url: sharePhotoUrl(src), alt, type: 'image/jpeg', ...OG_SIZE }));
   return [shareCard(cardTitle, cardSubtitle, cardBackground, alt)];
 }
 
