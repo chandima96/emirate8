@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Field, invalidProps } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
-import { RX } from '@/lib/utils';
+import { EMAIL_MAX, isValidEmail } from '@/lib/utils';
 
 const TOPICS = ['Searching & saving', 'Broker or agency account', 'Listing a property', 'Something else'];
 const BLANK = { name: '', email: '', topic: TOPICS[0], msg: '', website: '' };
@@ -23,12 +23,19 @@ export function HelpContact() {
     setV((s) => ({ ...s, [k]: e.target.value }));
     setErr((s) => ({ ...s, [k]: '' }));
   };
+  const emailError = (value: string) => {
+    const t = value.trim();
+    if (!t) return 'This field is required.';
+    if (!isValidEmail(t)) return 'Enter a valid email address, like name@example.com.';
+    return '';
+  };
   const submit = async (e) => {
     e.preventDefault();
     if (status === 'sending') return;
     const next: Record<string, string> = {};
     if (!v.name.trim()) next.name = 'This field is required.';
-    if (!v.email.trim() || !RX.email.test(v.email.trim())) next.email = 'Enter a valid email address.';
+    const emailErr = emailError(v.email);
+    if (emailErr) next.email = emailErr;
     if (!v.msg.trim()) next.msg = 'This field is required.';
     setErr(next);
     setFailure('');
@@ -97,10 +104,12 @@ export function HelpContact() {
           type="email"
           className="input"
           required
-          maxLength={254}
+          maxLength={EMAIL_MAX}
           autoComplete="email"
+          inputMode="email"
           value={v.email}
           onChange={change('email')}
+          onBlur={() => v.email.trim() && setErr((s) => ({ ...s, email: emailError(v.email) }))}
           {...invalidProps('hc-email', err.email)}
         />
       </Field>

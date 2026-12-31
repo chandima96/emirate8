@@ -10,9 +10,11 @@ import { getPayload } from 'payload';
 import { PLAN_CATALOG } from '@/config/plans';
 import { googlePassword, ticketFromHeaders } from './proSignup';
 import { clientIp, overLimit, TOO_MANY_REQUESTS } from './rateLimit';
+import { passwordResetEmail } from './emailTemplates';
 
 const INCORRECT_CREDENTIALS = 'The email or password you entered is incorrect.';
 const INACTIVE_ACCOUNT = 'This account is inactive. Contact support to reactivate it.';
+const RESET_TOKEN_MINUTES = 60;
 
 /** The work of one Payload password check (current pbkdf2 settings), so unknown accounts answer no faster. */
 function simulatePasswordCheck(password: string) {
@@ -99,24 +101,61 @@ export async function authenticate(body: unknown, requestHeaders: Headers) {
   if (body.action === 'logout') return signedOutResult(config);
 
   if (body.action === 'forgot-password') {
-    if (typeof body.email !== 'string' || !body.email.includes('@')) {
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return result({ error: 'Enter a valid email address.' }, { status: 400 });
     }
-    await payload.forgotPassword({
-      collection: 'members',
-      data: { email: body.email.trim().toLowerCase() },
-    });
+    if (
+      (await overLimit(payload, `reset-ip:${clientIp(requestHeaders)}`, 10, 15 * 60)) ||
+      (await overLimit(payload, `reset-email:${email}`, 3, 15 * 60))
+    ) {
+      return result({ error: TOO_MANY_REQUESTS }, { status: 429 });
+    }
+    try {
+      // disableEmail: Payload's own email path holds a second pool client for its request-interval check
+      // (which times out with a small DATABASE_POOL_MAX) and links to /admin/reset, which members can't use.
+      // We rate-limit above and send our own email that opens the reset form on the website.
+      const token = await payload.forgotPassword({
+        collection: 'members',
+        data: { email },
+        disableEmail: true,
+        expiration: RESET_TOKEN_MINUTES * 60 * 1000,
+      });
+      if (token) {
+        const found = await payload.find({
+          collection: 'members',
+          where: { email: { equals: email } },
+          limit: 1,
+          depth: 0,
+          overrideAccess: true,
+        });
+        const member: any = found.docs[0];
+        if (member && !member.isSuspended) {
+          await payload.sendEmail({
+            to: email,
+            ...passwordResetEmail({ name: member.name || '', token, expiresMinutes: RESET_TOKEN_MINUTES }),
+          });
+        }
+      }
+    } catch (error) {
+      console.error('[auth] forgot-password failed:', error);
+      return result({ error: 'We could not send a reset email right now. Please try again in a moment.' }, { status: 500 });
+    }
+    // Same answer whether or not the account exists.
     return result({ ok: true });
   }
 
   if (body.action === 'reset-password') {
-    if (typeof body.token !== 'string' || typeof body.password !== 'string') {
+    if (typeof body.token !== 'string' || !body.token.trim() || typeof body.password !== 'string') {
       return result({ error: 'Reset token and new password are required.' }, { status: 400 });
+    }
+    if (body.password.length < 8 || body.password.length > 200 || !/[a-z]/.test(body.password) || !/[A-Z]/.test(body.password) || !/\d/.test(body.password)) {
+      return result({ error: 'Use 8+ characters with upper and lower case letters and a number.', field: 'password' }, { status: 400 });
     }
     try {
       const reset = await payload.resetPassword({
         collection: 'members',
-        data: { token: body.token, password: body.password },
+        data: { token: body.token.trim(), password: body.password },
         overrideAccess: true,
       });
       const response = result({ user: safeMember(withAgencySettings(reset.user, await agencyAccount(payload, reset.user))) });

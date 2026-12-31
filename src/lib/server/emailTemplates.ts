@@ -22,6 +22,24 @@ export function confirmationCodeEmail({ name, code }: { name: string; code: stri
   };
 }
 
+/** Password reset link for a member. The link opens the reset form on the website (not the Payload admin). */
+export function passwordResetEmail({ name, token, expiresMinutes }: { name: string; token: string; expiresMinutes: number }) {
+  const first = escapeHtml((name || '').trim().split(/\s+/)[0] || 'there');
+  const link = `${siteUrl()}/forgot-password?token=${encodeURIComponent(token)}`;
+  return {
+    subject: 'Reset your Emirate08 password',
+    text: `Hi ${first},\n\nWe received a request to reset the password for your Emirate08 account.\n\nChoose a new password: ${link}\n\nThe link expires in ${expiresMinutes} minutes and works once. If you didn't ask for this, you can ignore this email and your password stays the same.`,
+    html: layout({
+      preheader: 'Use this link to choose a new password.',
+      body: `
+        <h1 style="margin:0 0 8px;font-family:Georgia,'Times New Roman',serif;font-size:24px;font-weight:600;">Reset your password</h1>
+        <p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:${MUTED};">Hi ${first}, we received a request to reset the password for your Emirate08 account. Use the button below to choose a new one.</p>
+        <a href="${escapeHtml(link)}" style="display:inline-block;background:${INK};color:#FFFFFF;text-decoration:none;font-size:15px;font-weight:600;padding:13px 22px;border-radius:8px;">Choose a new password &rarr;</a>
+        <p style="margin:24px 0 0;font-size:13px;line-height:1.6;color:${MUTED};">The link expires in ${expiresMinutes} minutes and works once. If you didn't ask for this, you can safely ignore this email and your password stays the same.</p>`,
+    }),
+  };
+}
+
 /** Payment receipt for a membership payment (first payment and monthly renewals). */
 export function paymentReceiptEmail({
   name,

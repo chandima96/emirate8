@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { ForgotPassword } from '@/components/auth/ForgotPassword';
 
 export const metadata = {
@@ -6,5 +7,10 @@ export const metadata = {
 };
 
 export default function ForgotPasswordPage() {
-  return <ForgotPassword />;
+  // useSearchParams (the ?token= from the reset email) needs a Suspense boundary.
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-paper" />}>
+      <ForgotPassword />
+    </Suspense>
+  );
 }

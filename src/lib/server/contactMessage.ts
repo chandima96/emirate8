@@ -1,7 +1,7 @@
 import 'server-only';
 import configPromise from '@payload-config';
 import { getPayload } from 'payload';
-import { RX } from '@/lib/utils';
+import { isValidEmail } from '@/lib/utils';
 import { contactMessageEmail } from './emailTemplates';
 import { isRecord, result } from './result';
 
@@ -20,14 +20,16 @@ export async function sendContactMessage(body: unknown) {
   if (!isRecord(body)) return result({ error: 'Please check the form.' }, { status: 400 });
 
   const name = oneLine(body.name, 100);
-  const email = oneLine(body.email, 254).toLowerCase();
+  // Validate the raw value: truncating first could turn an over-long address into a "valid" one.
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   const topic = CONTACT_TOPICS.includes(body.topic) ? body.topic : 'Something else';
   const message = typeof body.message === 'string' ? body.message.replace(/\r\n?/g, '\n').trim().slice(0, 5000) : '';
   const page = oneLine(body.page, 300);
 
   const fields: Record<string, string> = {};
   if (!name) fields.name = 'This field is required.';
-  if (!email || !RX.email.test(email)) fields.email = 'Enter a valid email address.';
+  if (!email) fields.email = 'This field is required.';
+  else if (!isValidEmail(email)) fields.email = 'Enter a valid email address, like name@example.com.';
   if (!message) fields.msg = 'This field is required.';
   if (Object.keys(fields).length) return result({ error: 'Please check the form.', fields }, { status: 400 });
 
